@@ -1,0 +1,200 @@
+/**
+ * Mermaid diagram renderers for architecture graphs, architecture diffs,
+ * and sticky pull-request Markdown comments. Pure (zero I/O).
+ */
+
+import { compareCodepoints } from "../../contracts/errors";
+import type { Edge, GraphIngest, Node } from "../../contracts/graph-schema";
+import type { GraphDiffBody } from "./target-diff";
+
+export const PR_COMMENT_MARKER = "<!-- pragma-architecture-diff -->";
+
+function mermaidId(srn: string, index: Map<string, string>): string {
+  const existing = index.get(srn);
+  if (existing) return existing;
+  const safe = srn.replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "n_");
+  let candidate = safe || `n_${index.size}`;
+  let suffix = 1;
+  while ([...index.values()].includes(candidate)) {
+    candidate = `${safe}_${suffix++}`;
+  }
+  index.set(srn, candidate);
+  return candidate;
+}
+
+function escapeLabel(text: string): string {
+  return text.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
+}
+
+function nodeShape(id: string, node: Pick<Node, "kind" | "name">): string {
+  const label = escapeLabel(node.name);
+  switch (node.kind) {
+    case "service":
+      return `${id}["${label}"]`;
+    case "resource":
+      return `${id}[("${label}")]`;
+    case "config_key":
+      return `${id}{{"${label}"}}`;
+    case "contract":
+      return `${id}(["${label}"])`;
+    default:
+      return `${id}("${label}")`;
+  }
+}
+
+function edgeArrow(edge: Pick<Edge, "type" | "via">): string {
+  const label = edge.via ? `${edge.type} (${edge.via})` : edge.type;
+  const safe = escapeLabel(label);
+  return edge.type === "calls" ? `-->|"${safe}"|` : `-.->|"${safe}"|`;
+}
+
+export interface MermaidOptions {
+  readonly direction?: "LR" | "TB";
+  readonly includeConfigKeys?: boolean;
+}
+
+/** Render a full architecture graph as a grouped Mermaid flowchart. */
+export function renderGraphMermaid(graph: GraphIngest, opts: MermaidOptions = {}): string {
+  const dir = opts.direction ?? "LR";
+  const includeKeys = opts.includeConfigKeys ?? false;
+  const nodes = graph.nodes.filter((n) => includeKeys || n.kind !== "config_key");
+  const visible = new Set(nodes.map((n) => n.id));
+  const edges = graph.edges.filter((e) => visible.has(e.from) && visible.has(e.to));
+
+  const idMap = new Map<string, string>();
+  const lines: string[] = [
+    `flowchart ${dir}`,
+    "  classDef service fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc",
+    "  classDef resource fill:#1f3d2b,stroke:#4ade80,color:#f8fafc",
+    "  classDef contract fill:#3b2754,stroke:#c084fc,color:#f8fafc",
+    "  classDef config_key fill:#423117,stroke:#fbbf24,color:#fef3c7",
+    "  classDef other fill:#27272a,stroke:#a1a1aa,color:#f4f4f5",
+  ];
+
+  const groups = new Map<string, Node[]>();
+  for (const n of nodes) {
+    const arr = groups.get(n.kind) ?? [];
+    arr.push(n);
+    groups.set(n.kind, arr);
+  }
+  const knownClasses = new Set(["service", "resource", "contract", "config_key"]);
+  for (const kind of [...groups.keys()].sort(compareCodepoints)) {
+    const members = groups.get(kind)!;
+    lines.push(`  subgraph ${kind}s["${kind}"]`);
+    for (const n of members) {
+      const mid = mermaidId(n.id, idMap);
+      const cls = knownClasses.has(n.kind) ? n.kind : "other";
+      lines.push(`    ${nodeShape(mid, n)}:::${cls}`);
+    }
+    lines.push("  end");
+  }
+
+  for (const e of edges) {
+    const from = mermaidId(e.from, idMap);
+    const to = mermaidId(e.to, idMap);
+    lines.push(`  ${from} ${edgeArrow(e)} ${to}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/** Render a graph diff (baseline -> target or base -> head) as a color-coded Mermaid diagram. */
+export function renderDiffMermaid(
+  diff: GraphDiffBody,
+  contextGraph?: Pick<GraphIngest, "nodes">,
+): string {
+  const nodeLookup = new Map<string, Pick<Node, "id" | "kind" | "name">>();
+  for (const n of contextGraph?.nodes ?? []) nodeLookup.set(n.id, n);
+  for (const n of diff.nodes.added) nodeLookup.set(n.id, n);
+  for (const n of diff.nodes.removed) nodeLookup.set(n.id, n);
+
+  const addedNodes = new Set(diff.nodes.added.map((n) => n.id));
+  const removedNodes = new Set(diff.nodes.removed.map((n) => n.id));
+  const changedNodes = new Set(diff.nodes.changed.map((c) => c.id));
+
+  const touchedIds = new Set<string>([...addedNodes, ...removedNodes, ...changedNodes]);
+  for (const e of [...diff.edges.added, ...diff.edges.removed]) {
+    touchedIds.add(e.from);
+    touchedIds.add(e.to);
+  }
+
+  if (touchedIds.size === 0 && diff.edges.changed.length === 0) {
+    return 'flowchart LR\n  empty["No architecture changes"]\n';
+  }
+
+  const idMap = new Map<string, string>();
+  const lines: string[] = [
+    "flowchart LR",
+    "  classDef added fill:#14532d,stroke:#22c55e,color:#dcfce7,stroke-width:2px",
+    "  classDef removed fill:#7f1d1d,stroke:#ef4444,color:#fee2e2,stroke-dasharray:5 5",
+    "  classDef changed fill:#78350f,stroke:#f59e0b,color:#fef3c7,stroke-width:2px",
+    "  classDef unchanged fill:#1e293b,stroke:#64748b,color:#e2e8f0",
+  ];
+
+  for (const srn of [...touchedIds].sort(compareCodepoints)) {
+    const info = nodeLookup.get(srn) ?? {
+      id: srn,
+      kind: "resource" as const,
+      name: srn.split("/").at(-1) ?? srn,
+    };
+    const mid = mermaidId(srn, idMap);
+    const cls = addedNodes.has(srn)
+      ? "added"
+      : removedNodes.has(srn)
+        ? "removed"
+        : changedNodes.has(srn)
+          ? "changed"
+          : "unchanged";
+    const prefix = cls === "added" ? "+ " : cls === "removed" ? "- " : cls === "changed" ? "~ " : "";
+    lines.push(`  ${nodeShape(mid, { kind: info.kind, name: `${prefix}${info.name}` })}:::${cls}`);
+  }
+
+  let edgeIdx = 0;
+  const linkStyles: string[] = [];
+  for (const e of diff.edges.added) {
+    lines.push(`  ${mermaidId(e.from, idMap)} -->|"+ ${escapeLabel(e.via ? `${e.type} (${e.via})` : e.type)}"| ${mermaidId(e.to, idMap)}`);
+    linkStyles.push(`  linkStyle ${edgeIdx++} stroke:#22c55e,stroke-width:2px`);
+  }
+  for (const e of diff.edges.removed) {
+    lines.push(`  ${mermaidId(e.from, idMap)} -.->|"- ${escapeLabel(e.via ? `${e.type} (${e.via})` : e.type)}"| ${mermaidId(e.to, idMap)}`);
+    linkStyles.push(`  linkStyle ${edgeIdx++} stroke:#ef4444,stroke-width:2px,stroke-dasharray:5 5`);
+  }
+  lines.push(...linkStyles);
+  return `${lines.join("\n")}\n`;
+}
+
+export interface PrCommentInput {
+  readonly lintErrorCount: number;
+  readonly boundaryFindingCount: number;
+  readonly diff: GraphDiffBody;
+  readonly mermaidDiff: string;
+  readonly findingsSummary: readonly string[];
+}
+
+export function renderPrCommentMarkdown(input: PrCommentInput): string {
+  const statusIcon =
+    input.lintErrorCount === 0 && input.boundaryFindingCount === 0 ? "PASS" : "FAIL";
+  const lines: string[] = [
+    PR_COMMENT_MARKER,
+    `## Pragma Architecture Check — ${statusIcon}`,
+    "",
+    "| Check | Result |",
+    "|---|---|",
+    `| Pragma lint | ${input.lintErrorCount === 0 ? "clean (0 errors)" : `${input.lintErrorCount} error(s)`} |`,
+    `| Boundary policy | ${input.boundaryFindingCount === 0 ? "clean (0 findings)" : `${input.boundaryFindingCount} finding(s)`} |`,
+    `| Architecture diff | nodes +${input.diff.nodes.added.length} / -${input.diff.nodes.removed.length} / ~${input.diff.nodes.changed.length}, edges +${input.diff.edges.added.length} / -${input.diff.edges.removed.length} / ~${input.diff.edges.changed.length} |`,
+    "",
+    "```mermaid",
+    input.mermaidDiff.trimEnd(),
+    "```",
+  ];
+  if (input.findingsSummary.length > 0) {
+    lines.push("", "<details><summary>Findings</summary>", "", "```text");
+    lines.push(...input.findingsSummary.slice(0, 50));
+    if (input.findingsSummary.length > 50) {
+      lines.push(`... and ${input.findingsSummary.length - 50} more`);
+    }
+    lines.push("```", "</details>");
+  }
+  lines.push("");
+  return lines.join("\n");
+}
