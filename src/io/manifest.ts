@@ -33,7 +33,7 @@ function walkManifests(root: string, dir: string, out: string[]): void {
   const foundHere: string[] = [];
   for (const entry of entries) {
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) {
+      if (!entry.name.startsWith(".") && !SKIP_DIRS.has(entry.name)) {
         walkManifests(root, join(dir, entry.name), out);
       }
       continue;
