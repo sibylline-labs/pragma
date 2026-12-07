@@ -1,0 +1,53 @@
+# Object-act pragmas (`@pragma:acts`, `eris:acts`) for Python.
+id: python-acts-pragma
+language: python
+severity: hint
+message: acts pragma in function docstring
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: string
+  regex: '@?(?:pragma|eris):acts'
+  inside:
+    kind: expression_statement
+    nthChild: 1
+    inside:
+      kind: block
+      inside:
+        kind: function_definition
+        all:
+          - has: { field: name, pattern: $SYMBOL }
+          - any:
+              - inside:
+                  stopBy: end
+                  kind: class_definition
+                  has: { field: name, pattern: $CLASS }
+              - not:
+                  inside:
+                    stopBy: end
+                    kind: class_definition
+          - any:
+              - inside:
+                  stopBy: { kind: class_definition }
+                  kind: function_definition
+                  has: { field: name, pattern: $OUTER }
+              - not:
+                  inside:
+                    stopBy: { kind: class_definition }
+                    kind: function_definition
+---
+id: python-acts-marker
+language: python
+severity: hint
+message: acts marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma|eris):acts'
+  any:
+    - kind: string
+    - kind: comment

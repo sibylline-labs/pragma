@@ -1,0 +1,110 @@
+# Call / seam pragmas (`@pragma:calls`, `@pragma:seam`, `eris:seam`) for TypeScript & TSX.
+id: ts-seam-pragma
+language: typescript
+severity: hint
+message: call/seam pragma in JSDoc block
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: comment
+  all:
+    - regex: '^/\*\*'
+    - regex: '@?(?:pragma:(?:calls|seam)|eris:seam)'
+  precedes:
+    any:
+      - kind: export_statement
+        has:
+          stopBy: neighbor
+          field: declaration
+          any:
+            - has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+            - kind: lexical_declaration
+              has:
+                stopBy: neighbor
+                kind: variable_declarator
+                has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: function_declaration
+        has: { field: name, pattern: $SYMBOL }
+      - kind: lexical_declaration
+        has:
+          stopBy: neighbor
+          kind: variable_declarator
+          has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: method_definition
+        has: { field: name, pattern: $SYMBOL }
+      - kind: decorator
+        precedes:
+          kind: method_definition
+          has: { field: name, pattern: $SYMBOL }
+---
+id: tsx-seam-pragma
+language: tsx
+severity: hint
+message: call/seam pragma in JSDoc block
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: comment
+  all:
+    - regex: '^/\*\*'
+    - regex: '@?(?:pragma:(?:calls|seam)|eris:seam)'
+  precedes:
+    any:
+      - kind: export_statement
+        has:
+          stopBy: neighbor
+          field: declaration
+          any:
+            - has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+            - kind: lexical_declaration
+              has:
+                stopBy: neighbor
+                kind: variable_declarator
+                has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: function_declaration
+        has: { field: name, pattern: $SYMBOL }
+      - kind: lexical_declaration
+        has:
+          stopBy: neighbor
+          kind: variable_declarator
+          has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: method_definition
+        has: { field: name, pattern: $SYMBOL }
+      - kind: decorator
+        precedes:
+          kind: method_definition
+          has: { field: name, pattern: $SYMBOL }
+---
+id: ts-seam-marker
+language: typescript
+severity: hint
+message: call/seam marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma:(?:calls|seam)|eris:seam)'
+  any:
+    - kind: comment
+    - kind: string
+    - kind: template_string
+---
+id: tsx-seam-marker
+language: tsx
+severity: hint
+message: call/seam marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma:(?:calls|seam)|eris:seam)'
+  any:
+    - kind: comment
+    - kind: string
+    - kind: template_string

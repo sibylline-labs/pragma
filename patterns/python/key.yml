@@ -1,0 +1,63 @@
+# Config key pragmas (`@pragma:key`, `eris:key`) on Python settings fields.
+id: python-key-pragma
+language: python
+severity: hint
+message: key pragma on a settings field declaration
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, pattern: $FIELD }
+    - has:
+        field: right
+        kind: call
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: { field: name, regex: '^(alias|validation_alias)$' }
+              - has: { field: value, kind: string, pattern: $ALIAS }
+    - any:
+        - inside:
+            kind: expression_statement
+            follows:
+              stopBy:
+                not: { kind: comment }
+              kind: comment
+              regex: '^#[[:space:]]*@?(?:pragma|eris):key[[:space:]]*$'
+        - inside:
+            kind: expression_statement
+            nthChild: 1
+            inside:
+              kind: block
+              follows:
+                stopBy:
+                  not: { kind: comment }
+                kind: comment
+                regex: '^#[[:space:]]*@?(?:pragma|eris):key[[:space:]]*$'
+    - inside:
+        stopBy: end
+        kind: class_definition
+        all:
+          - has: { field: name, pattern: $CLASS }
+          - has:
+              field: superclasses
+              regex: 'SubConfig|SecretSubConfig|BaseSettings|Settings'
+---
+id: python-key-marker
+language: python
+severity: hint
+message: key marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma|eris):key'
+  any:
+    - kind: comment
+    - kind: string

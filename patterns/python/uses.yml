@@ -1,0 +1,44 @@
+# Consumption pragmas (`@pragma:uses`, `eris:uses`) for Python.
+id: python-uses-pragma
+language: python
+severity: hint
+message: uses pragma in function docstring
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: string
+  regex: '@?(?:pragma|eris):uses'
+  inside:
+    kind: expression_statement
+    nthChild: 1
+    inside:
+      kind: block
+      inside:
+        kind: function_definition
+        all:
+          - has: { field: name, pattern: $SYMBOL }
+          - any:
+              - inside:
+                  stopBy: end
+                  kind: class_definition
+                  has: { field: name, pattern: $CLASS }
+              - not:
+                  inside:
+                    stopBy: end
+                    kind: class_definition
+---
+id: python-uses-marker
+language: python
+severity: hint
+message: uses marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma|eris):uses'
+  any:
+    - kind: string
+    - kind: comment

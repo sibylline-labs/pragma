@@ -1,0 +1,33 @@
+# Settings field key-binding sites (`Field(alias=...)` / `Field(validation_alias=...)`) for Python.
+id: python-key-site
+language: python
+severity: hint
+message: a settings field bound to an env key by a literal alias
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+  - "**/test_*.py"
+  - "**/*_test.py"
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, pattern: $FIELD }
+    - has:
+        field: right
+        kind: call
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: { field: name, regex: '^(alias|validation_alias)$' }
+              - has: { field: value, kind: string, pattern: $ALIAS }
+    - inside:
+        stopBy: end
+        kind: class_definition
+        all:
+          - has: { field: name, pattern: $CLASS }
+          - has:
+              field: superclasses
+              regex: 'SubConfig|SecretSubConfig|BaseSettings|Settings'
