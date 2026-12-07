@@ -1,0 +1,9 @@
+service: acme
+kind: root
+repo:
+  github: example/acme-monorepo
+keys:
+  LOG_LEVEL:
+    type: plain
+    owner: platform
+    description: Structured log level

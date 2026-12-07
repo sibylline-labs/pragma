@@ -1,0 +1,21 @@
+{
+  "kind": "pragma.graph-target",
+  "version": 1,
+  "baseline": {
+    "file": "graph.json"
+  },
+  "edges": {
+    "add": [
+      {
+        "id": "calls:srn:service:acme-runner-egress->srn:service:acme-runner-ctrl",
+        "type": "calls",
+        "from": "srn:service:acme-runner-egress",
+        "to": "srn:service:acme-runner-ctrl",
+        "via": "binding"
+      }
+    ]
+  },
+  "why": {
+    "calls:srn:service:acme-runner-egress->srn:service:acme-runner-ctrl": "violation test: data plane calling isolated control plane"
+  }
+}

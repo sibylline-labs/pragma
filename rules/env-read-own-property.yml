@@ -1,0 +1,38 @@
+# Dynamic environment variable reads must go through an own-property reader
+# (`readEnv(env, key)` in `src/io/env.ts`) so inherited properties such as
+# `__proto__` or `constructor` never read as configured values.
+id: env-read-own-property
+language: typescript
+severity: error
+message: Read computed environment variable names via readEnv(env, name) (src/io/env.ts) instead of indexing an env object directly.
+note: An env object inherits Object.prototype properties unless checked with Object.hasOwn.
+files:
+  - bin/**/*.ts
+  - src/**/*.ts
+  - scripts/**/*.ts
+ignores:
+  - src/io/env.ts
+  - "**/node_modules/**"
+  - "**/dist/**"
+rule:
+  kind: subscript_expression
+  all:
+    - has:
+        field: object
+        regex: ^(?:[\w$.]+\.)?(?:env|\w*Env)$
+    - not:
+        has:
+          field: index
+          any:
+            - kind: string
+            - kind: number
+    - not:
+        inside:
+          kind: assignment_expression
+          field: left
+    - not:
+        inside:
+          kind: unary_expression
+          has:
+            field: operator
+            regex: ^delete$

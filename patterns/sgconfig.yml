@@ -1,0 +1,5 @@
+# Shipped pragma pattern packs for TypeScript, TSX, and Python.
+# Exclusions are declared per rule (`ignores:`) because top-level `ignores:` is inert.
+ruleDirs:
+  - ts
+  - python

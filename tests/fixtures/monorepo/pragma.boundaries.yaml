@@ -1,0 +1,23 @@
+rootService: acme
+ignoreResourcePrefixes:
+  - cloudflare/
+services:
+  gateway:
+    context: "public edge router"
+    vendors: []
+  billing:
+    context: "payment processing worker"
+    vendors: [stripe/service/stripe]
+    isolatedFrom: [web]
+  web:
+    context: "browser frontend"
+    vendors: []
+edgeKeys:
+  gateway:
+    PUBLIC_ORIGIN: "CORS origin for the web app"
+forbiddenImports:
+  - name: web-boundary
+    sourceDir: apps/web/src
+    forbiddenTargets:
+      - "^services/"
+    message: "web frontend must call backend services through gateway HTTP APIs"

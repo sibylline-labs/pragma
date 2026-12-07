@@ -1,0 +1,42 @@
+# Pure planes (`src/contracts/` and `src/core/`) never perform filesystem,
+# subprocess, or network I/O and never import adapters (`src/io/`) or CLI (`src/cli/`).
+id: no-core-io-imports
+language: typescript
+severity: error
+message: Pure modules under src/contracts/ and src/core/ must not import I/O builtins (node:fs, node:child_process, fs, child_process) or src/io/ / src/cli/.
+note: Keep side effects in src/io/ and pass pure data into src/core/. See docs/dev/LAYOUT.md.
+files:
+  - src/contracts/**/*.ts
+  - src/core/**/*.ts
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+utils:
+  import-specifier:
+    any:
+      - inside:
+          any:
+            - kind: import_statement
+            - kind: export_statement
+            - kind: import_require_clause
+          field: source
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            field: arguments
+            has:
+              field: function
+              any:
+                - kind: import
+                - kind: identifier
+                  regex: ^require$
+  forbidden-target:
+    regex: ^["'`](node:fs|fs|node:child_process|child_process|node:http|node:https|(\.\./)+io(/|["'`]$)|(\.\./)+cli(/|["'`]$))
+rule:
+  any:
+    - kind: string
+    - kind: template_string
+  all:
+    - matches: import-specifier
+    - matches: forbidden-target

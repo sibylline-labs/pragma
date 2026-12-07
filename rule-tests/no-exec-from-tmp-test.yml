@@ -1,0 +1,10 @@
+id: no-exec-from-tmp
+valid:
+  - spawnSync("ast-grep", ["scan", "--json=stream", "."]);
+  - Bun.spawn(["bun", "scripts/action-run.ts"]);
+  - execFileSync("git", ["status"]);
+invalid:
+  - spawnSync("bun", ["/tmp/run.ts"]);
+  - spawnSync("sh", ["$TMPDIR/probe.sh"]);
+  - Bun.spawn(["python3", "/private/tmp/check.py"]);
+  - execSync("sh /var/tmp/check.sh");

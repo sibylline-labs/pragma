@@ -1,0 +1,291 @@
+# Error Reference
+
+Every diagnostic and refusal emitted by `@sibylline-labs/pragma` carries a stable slug listed below.
+
+## Seam / Call Pragmas (`@pragma:calls`, `@pragma:seam`, `eris:seam`)
+
+### seam-marker-unlifted
+A call/seam pragma marker was found in source, but not in a liftable position (a Python function docstring or a TypeScript `/** */` JSDoc block immediately preceding a declaration).
+
+### seam-line-comment
+A call/seam pragma was authored in a `//` line comment. Move it into a `/** */` JSDoc block immediately above the function or method.
+
+### seam-duplicate-marker
+More than one call/seam pragma marker appears inside the same docstring or JSDoc block. Keep one call/seam pragma per block.
+
+### seam-duplicate-key
+A YAML key appears more than once at the top level of a call/seam pragma block. Remove the duplicate key.
+
+### seam-srn-invalid
+A `calls`, `gated_by`, `contract`, or `carries` value in a call/seam pragma does not match the SRN grammar.
+
+### seam-block-malformed
+A call/seam pragma block failed YAML parsing, was missing required `calls:`, contained an unknown key, or had a value with the wrong type.
+
+### seam-declared-twice
+The same service call edge is declared both in a code pragma and in the service manifest's `seams.calls`. Keep the declaration at the code site.
+
+## Config Key Pragmas (`@pragma:key`, `eris:key`)
+
+### key-marker-unlifted
+A key pragma marker was found outside a liftable position (a `#` comment run directly above a Python settings field with `Field(alias=...)` / `Field(validation_alias=...)`, or a `/** */` JSDoc block directly above a TypeScript type/interface member).
+
+### key-line-comment
+A key pragma was authored in a `//` line comment in TypeScript. Use a `/** */` JSDoc block directly above the property signature.
+
+### key-duplicate-marker
+More than one key pragma marker appears in the same comment block.
+
+### key-duplicate-key
+A YAML key appears more than once at the top level of a key pragma block.
+
+### key-block-malformed
+A key pragma block failed YAML parsing, omitted required `type:` or `owner:`, used an unknown key, or contained a value with the wrong type.
+
+### key-srn-invalid
+An `srn:` or `consumed_by:` value in a key pragma does not match the SRN grammar.
+
+### key-enum-invalid
+A `type`, `category`, `trust_boundary`, or `created_at` value is outside the closed schema vocabulary or date format (`YYYY-MM-DD`).
+
+### key-alias-computed
+A Python settings field uses a computed expression or f-string for `alias=` / `validation_alias=`. Use a plain quoted string literal so static scanning can attribute the key.
+
+### key-declared-twice
+Two pragma declaration sites under the same owning service declare the same environment key. Consolidate to a single declaration site.
+
+### key-unattributed
+A key pragma sits in a file not covered by any manifest's `discover.paths`. Add the directory to the owning service manifest.
+
+### key-consumed-by-on-plain
+A `plain` or `tf` key sets `consumed_by:`. Plain keys derive consumers automatically from inheritance and read scopes; `consumed_by:` applies only to `secret` keys.
+
+### key-ungoverned
+A key pragma exists in code without a corresponding entry in the owning manifest when strict manifest governance is enabled.
+
+### key-governed-elsewhere
+A key declared in a leaf service's code is still registered on the root manifest's `keys:` map. Move or retire the root entry so one owner holds the key.
+
+### key-site-drift
+A code key pragma disagrees with a manifest `keys:` entry on an incompatible resource field (for example `type` or `srn`).
+
+### key-grant-unread
+A `secret` key's `consumed_by:` names a service that neither owns nor reads the declaring file via `discover.reads`.
+
+### key-undeclared
+A TypeScript `*Env` scalar member or Python `BaseSettings` `Field(alias=...)` / `Field(validation_alias=...)` binding has no `@pragma:key`, no manifest `keys:` entry, and no `ungoverned:` exemption.
+
+## Consumption Pragmas (`@pragma:uses`, `eris:uses`)
+
+### uses-marker-unlifted
+A uses pragma marker was found outside a Python function docstring or TypeScript `/** */` JSDoc block preceding a declaration.
+
+### uses-line-comment
+A uses pragma was authored in a `//` line comment. Move it into a `/** */` JSDoc block.
+
+### uses-duplicate-marker
+More than one uses pragma marker appears in the same comment block.
+
+### uses-duplicate-key
+A YAML key appears more than once at the top level of a uses pragma block.
+
+### uses-srn-invalid
+A `uses:` entry does not match the SRN grammar.
+
+### uses-block-malformed
+A uses pragma block failed YAML parsing, omitted `uses:`, specified an empty list `[]`, contained an unknown key, or had a non-string entry.
+
+### uses-declared-twice
+The same consumption edge is declared both in `@pragma:uses` and in the manifest's `seams.consumes`.
+
+## Emission Pragmas (`@pragma:emits`, `eris:emits`)
+
+### emits-marker-unlifted
+An emits pragma marker was found outside a Python function docstring or TypeScript `/** */` JSDoc block preceding a declaration.
+
+### emits-line-comment
+An emits pragma was authored in a `//` line comment. Move it into a `/** */` JSDoc block.
+
+### emits-duplicate-marker
+More than one emits pragma marker appears in the same comment block.
+
+### emits-duplicate-key
+A YAML key appears more than once at the top level of an emits pragma block.
+
+### emits-block-malformed
+An emits pragma block failed YAML parsing, omitted `emits:`, used `[]`, contained an unknown key (such as `via`), or had a wrong value type.
+
+### emits-event-invalid
+A CDC event name is not `{domain}.{entity}.{action}` (or a valid `srn:contract:<owner>/event/<name>`), or a queue message kind is not `{a}.{b}[.{c}][@<major>]`.
+
+### emits-duplicate-event
+The same event or message kind appears more than once in one emits block (including after normalization).
+
+### emits-owner-unresolved
+A bare CDC event name was authored, but no service manifest declares an event vocabulary owner via `discover.events`. Use a full event contract SRN or configure `discover.events`.
+
+### emits-queue-invalid
+A `queue:` value is neither a valid queue name nor `srn:resource:cloudflare/queue/<name>`.
+
+### emits-unknown-event
+A CDC `@pragma:emits` names an event not present in the estate's declared event vocabulary.
+
+### emits-queue-unbound
+An `@pragma:emits` sends to a queue that the service's wrangler configuration does not bind as a producer.
+
+### emits-queue-declared-twice
+Two `@pragma:emits` sites on the same symbol declare conflicting sends to the same queue.
+
+## Queue Pragmas (`@pragma:queue`)
+
+### queue-marker-unlifted
+A queue pragma marker was found outside a Python function docstring or TypeScript `/** */` JSDoc block preceding a declaration.
+
+### queue-line-comment
+A queue pragma was authored in a `//` line comment. Move it into a `/** */` JSDoc block.
+
+### queue-duplicate-marker
+More than one queue pragma marker appears in the same comment block.
+
+### queue-duplicate-key
+A YAML key appears more than once at the top level of a queue pragma block.
+
+### queue-block-malformed
+A queue pragma block failed YAML parsing, omitted `queue:`, used an unknown key, or had a wrong value type.
+
+### queue-name-invalid
+A queue name or `dead_letter_queue:` value is neither a valid queue name nor `srn:resource:cloudflare/queue/<name>`.
+
+### queue-producer-undeclared
+A service's wrangler configuration binds a queue producer, but no `@pragma:emits` (with `queue:`) or `@pragma:queue` (with `role: producer`) in that service declares it.
+
+### queue-consumer-undeclared
+A service's wrangler configuration binds a queue consumer, but no `@pragma:queue` handler in that service declares consuming it.
+
+### queue-dlq-undeclared
+A service's wrangler queue consumer configures a `dead_letter_queue`, but no pragma declares it.
+
+### queue-consumer-unbound
+A `@pragma:queue` consumer declaration names a queue that the service's wrangler configuration does not consume.
+
+## Object-Act Pragmas (`@pragma:acts`, `eris:acts`)
+
+### acts-marker-unlifted
+An acts pragma marker was found outside a Python function docstring or TypeScript `/** */` JSDoc block preceding a declaration.
+
+### acts-line-comment
+An acts pragma was authored in a `//` line comment. Move it into a `/** */` JSDoc block.
+
+### acts-duplicate-marker
+More than one acts pragma marker appears in the same comment block.
+
+### acts-duplicate-key
+A YAML key appears more than once at the top level of an acts pragma block.
+
+### acts-block-malformed
+An acts pragma block failed YAML parsing, omitted `object:`, used a derived or unknown key, or gave a wrong value type.
+
+### acts-srn-invalid
+An `object` or `implements` value does not match the object or invariant contract SRN grammar.
+
+### acts-owner-unresolved
+A bare object name was authored with either an empty object registry or multiple services owning the same object name. Qualify it with `srn:contract:<owner>/object/<name>`.
+
+### acts-object-unresolved
+A bare object name does not match any `discover.objects` entry in the repository's manifests.
+
+### acts-fail-open-unreasoned
+An `@pragma:acts` block sets `fail: open` without a non-empty `because:` explanation.
+
+### acts-restates-derived
+An `@pragma:acts` block restates `fail: closed`, which is already the default fail floor on the object anchor.
+
+## Target Graph Deltas & Diff Gate
+
+### graph-target-invalid
+A target delta JSON document or baseline/rendered graph failed schema validation, attempted to mutate an immutable field (`id`, `kind`, `type`, `from`, `to`), unset a defaulted field, retired a node via `status`, or overlapped `change` and `remove`.
+
+### graph-target-conflict
+A delta attempted to `add` a node or edge whose `id` already exists in the baseline or is duplicated in the same delta.
+
+### graph-target-unknown-id
+A delta attempted to `remove` or `change` a node or edge `id` that does not exist in the baseline.
+
+### graph-target-orphan-edge
+Removing a node in a delta left one or more baseline edges pointing to or from that node without listing them in `edges.remove`.
+
+### graph-target-dangling-endpoint
+An edge in the applied target graph points to or from a node `id` that is not present in the resulting graph.
+
+### graph-target-baseline-drift
+The baseline file's SHA-256 digest does not match `baseline.sha256` stated in the target delta.
+
+### graph-gate-render-conflict
+Two rendered graph inputs disagree on the normalized fields of the same node or edge `id`.
+
+## Boundary Policy Rules (`pragma check`)
+
+### edge-key
+An edge or shared service holds or consumes a config key not allowlisted in `edgeKeys` (or consumes another service's config key).
+
+### vendor-edge
+A service reaches an external vendor resource (directly via `calls`/`consumes` or indirectly through one of its config keys) that is not listed in its policy row's `vendors`.
+
+### unknown-service
+A service present in the code graph has no row in the boundary policy (and is not `rootService`). Add its row naming its bounded context and allowed vendors.
+
+### stale-allow
+A boundary policy row, vendor entry, or `edgeKeys` entry no longer exists in the live code graph (and is not marked `planned`). Delete the stale allowlist entry so boundaries tighten over time.
+
+### planned-present
+A service row marked `planned` now exists in the live code graph. Remove the `planned` field from its policy row.
+
+### isolated-call
+A service reaches a service listed in its `isolatedFrom` array (or a config key owned by that service) via a `calls` or `consumes` edge.
+
+### delta-unapplied
+A changed `target.delta.json` file in the diff could not be parsed or applied cleanly against its baseline.
+
+### delta-unchecked
+An explicit `--base` ref (or `BASE_SHA`) could not be resolved by `git`, so changed `target.delta.json` files could not be enumerated.
+
+### forbidden-import
+A relative import inside a configured `forbiddenImports` source directory resolves into a forbidden target directory or module.
+
+### policy-invalid
+A boundary policy file (`.yaml`, `.yml`, `.json`, or `.ts`) failed schema validation or contained non-static TypeScript expressions that cannot be evaluated safely without executing user code.
+
+### policy-not-found
+No boundary policy file was found at the requested path or default locations (`pragma.boundaries.{yaml,yml,json,ts}`).
+
+## Runtime, Manifest & Transport Errors
+
+### manifest-invalid
+A `pragma.yaml` or `eris.yaml` manifest failed YAML parsing or schema validation.
+
+### manifest-ambiguous
+A directory contains both `pragma.yaml` and `eris.yaml`. Keep one manifest per service directory.
+
+### manifest-not-found
+No `pragma.yaml` or `eris.yaml` manifest was found under the target repository root.
+
+### wrangler-invalid
+A referenced `wrangler.{json,jsonc,toml}` file could not be parsed.
+
+### scanner-missing
+The `ast-grep` binary was not found on `PATH`. Install `ast-grep` so pragma scanning does not silently drop code-declared facts.
+
+### scanner-failed
+`ast-grep` exited non-zero, timed out, or returned malformed JSON stream output.
+
+### push-url-missing
+`pragma push` was invoked without an explicit target URL (`--url`, `PRAGMA_URL`, or manifest `registry.url`). Credentials are never sent without an explicit destination.
+
+### push-failed
+`pragma push` received a non-2xx HTTP response or network failure from the configured ingest endpoint.
+
+### verbose-fetch-set
+`BUN_CONFIG_VERBOSE_FETCH` is set in the environment, which causes Bun to print HTTP headers (including bearer tokens) to stderr. Unset it before running `pragma`.
+
+### cli-usage
+Invalid CLI command, unknown flag, or missing positional argument.

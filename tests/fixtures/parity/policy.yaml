@@ -1,0 +1,98 @@
+rootService: acme
+ignoreResourcePrefixes:
+  - cloudflare/
+services:
+  acme-gateway:
+    context: "public edge: authenticate, route, hand off"
+    vendors: [telemetry/service/otel]
+  acme-accounts:
+    context: "org plane: tenants, credentials, sessions, billing"
+    vendors: [tracker/service/tracker, billing/service/stripe, telemetry/service/otel]
+  acme-agents:
+    context: "inference plane: model calls and metered egress"
+    vendors: [ai/service/llm-api, telemetry/service/otel]
+  acme-approvals:
+    context: "human approval workflows"
+    vendors: [chat/service/slack, tracker/service/tracker, telemetry/service/otel]
+  acme-bus:
+    context: "event fan-out to subscribers"
+    vendors: [telemetry/service/otel]
+  acme-portal:
+    context: "web portal: speaks only to the gateway"
+    vendors: []
+  acme-events:
+    context: "events queue consumer feeding the bus"
+    vendors: [telemetry/service/otel]
+  acme-flags:
+    context: "per-org visibility flags"
+    vendors: [telemetry/service/otel]
+  acme-gates:
+    context: "verification receipts and checks"
+    vendors: [tracker/service/tracker, telemetry/service/otel]
+  acme-ingest-git:
+    context: "git webhook ingestion and repo sync"
+    vendors: [telemetry/service/otel, git/service/github]
+  acme-ingest-alerts:
+    context: "alert webhook ingestion"
+    vendors: [telemetry/service/otel]
+  acme-graph:
+    context: "architecture graph registry"
+    vendors: [telemetry/service/otel]
+  acme-bot:
+    context: "issue tracker automation sessions"
+    vendors: [tracker/service/tracker, telemetry/service/otel]
+  acme-grants:
+    context: "authorization grants"
+    vendors: [telemetry/service/otel]
+  acme-notify:
+    context: "web push notifications"
+    vendors: [push/service/webpush, telemetry/service/otel]
+  acme-docs:
+    context: "living documentation service"
+    vendors: [tracker/service/tracker, telemetry/service/otel]
+  acme-reports:
+    context: "tooling issue reports"
+    vendors: [tracker/service/tracker, telemetry/service/otel]
+  acme-runner-ctrl:
+    context: "runner control plane: sandbox leases and runs"
+    vendors: [storage/service/archive, telemetry/service/otel]
+  acme-runner-egress:
+    context: "runner data plane: metered egress for sandboxes"
+    vendors: [runtime/service/agent, git/service/github, telemetry/service/otel]
+    isolatedFrom: [acme-runner-ctrl]
+  acme-runner-proxy:
+    context: "runner data plane: attach traffic into sandboxes"
+    vendors: [storage/service/archive, telemetry/service/otel]
+    isolatedFrom: [acme-runner-ctrl]
+  acme-runner-git:
+    context: "runner git write-token custody"
+    vendors: [git/service/github, telemetry/service/otel]
+edgeKeys:
+  acme-gateway:
+    PORTAL_ORIGIN: "CORS origin of the portal"
+    TRACKER_WEBHOOK_SECRET: "edge webhook verification"
+    CHAT_SIGNING_SECRET: "edge webhook verification"
+    BILLING_WEBHOOK_SECRET: "edge webhook verification"
+    ENVIRONMENT: "deployment environment for telemetry"
+    OTEL_BASE_URL: "telemetry export"
+    OTEL_WRITE_TOKEN: "telemetry export"
+  acme-accounts:
+    BILLING_ENABLED: "billing switch"
+    BOOTSTRAP_SECRET_HASH: "bootstrap credential"
+    PORTAL_ORIGIN: "portal redirect origin"
+    TRACKER_CLIENT_ID: "shared OAuth app"
+    TRACKER_CLIENT_SECRET: "shared OAuth app"
+    TOKEN_KEK: "envelope encryption"
+    NOTIFY_FROM: "notification sender"
+    STRIPE_SECRET_KEY: "billing"
+    OTEL_READ_TOKEN: "operational dials"
+    ENVIRONMENT: "deployment environment for telemetry"
+    OTEL_BASE_URL: "telemetry export"
+    OTEL_WRITE_TOKEN: "telemetry export"
+forbiddenImports:
+  - name: portal-isolation
+    sourceDir: apps/portal/src
+    forbiddenTargets:
+      - "^apps/(?!portal(?:/|$))[^/]+(?:/|$)"
+      - "^packages/core/src/do(?:\\.[cm]?[jt]s)?(?:/|$)"
+    message: "portal must reach backend services only through the gateway"

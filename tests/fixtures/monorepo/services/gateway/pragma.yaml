@@ -1,0 +1,13 @@
+service: gateway
+governance:
+  owner: platform
+  tier: governed
+exclude_keys:
+  - LOG_LEVEL
+envs:
+  staging:
+    target: cloudflare-worker
+  production:
+    target: cloudflare-worker
+discover:
+  paths: [src]

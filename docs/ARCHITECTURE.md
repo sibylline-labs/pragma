@@ -1,0 +1,29 @@
+# Architecture & Graph Schema
+
+## Pipeline
+
+```text
+pragma.yaml / eris.yaml + wrangler.{json,jsonc,toml} + source files
+  -> ast-grep pooled scan (patterns/sgconfig.yml)
+  -> pure pragma lifters + non-crossing marker reconciliation (src/core/pragma/)
+  -> estate lint checks (src/core/lint/)
+  -> deterministic GraphIngest 0.7.0 assembler (src/core/graph/assemble.ts)
+  -> renderers (JSON, Mermaid, interactive HTML) & boundary checker (src/core/policy/)
+```
+
+## GraphIngest 0.7.0 Compatibility
+
+`pragma graph --format json` emits a deterministic `GraphIngest` (`schema_version: "0.7.0"`) payload:
+
+- **Nodes**: `service`, `config_key`, `resource`, `contract`, `flag`, `dynamic_config`, `chain_address`, `pint_scope`, `sri_resource`.
+- **Edges**: `calls`, `consumes`, `provides`, `inherits`, `shares_resource`, `maps_to` (keyed as `<type>:<from>-><to>`).
+- **Open `EnvSlug` & `env_mappings`**: any environment slug matching `/^[a-z0-9][a-z0-9._-]{0,63}$/` (for example `staging`, `production`, `eu-west-1`) is accepted in manifests and projected onto optional `env_mappings[]`.
+- **Secret Default-Deny**: `plain` and `tf` keys inherit across leaf services and `discover.reads` scopes; `secret` keys on a root manifest never fan out automatically unless explicitly granted via `consumed_by:`.
+
+## Pre-Code Target Deltas (`target.delta.json`)
+
+Both `kind: "pragma.graph-target"` and backwards-compatible `kind: "eris.graph-target"` (`version: 1`) are supported by `pragma diff` and `pragma check`:
+
+- `baseline.file` resolves relative to the delta file, and `baseline.sha256` fails closed on baseline drift (`graph-target-baseline-drift`).
+- Absent fields and explicit empty arrays (`[]`) stay distinct (`gated_by` omitted vs `gated_by: []`).
+- `gateDiff` enforces delta-invariance: scope and `measurement.unmeasured` selectors narrow only untouched background edges and never suppress intended additions, edits, removals, or unstated live output.

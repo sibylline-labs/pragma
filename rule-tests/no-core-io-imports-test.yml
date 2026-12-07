@@ -1,0 +1,14 @@
+id: no-core-io-imports
+valid:
+  - import { z } from "zod";
+  - import { createHash } from "node:crypto";
+  - import { posix } from "node:path";
+  - import { isSrn } from "../contracts/srn";
+  - import { checkGraph } from "./engine";
+invalid:
+  - import { readFileSync } from "node:fs";
+  - import { spawnSync } from "node:child_process";
+  - import { loadPolicy } from "../io/policy-loader";
+  - import { runMain } from "../../cli/main";
+  - const fsMod = await import("node:fs");
+  - const cp = require("child_process");

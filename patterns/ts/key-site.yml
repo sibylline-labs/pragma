@@ -1,0 +1,58 @@
+# Env key binding sites (`type *Env` / `interface *Env`) for TypeScript & TSX.
+id: ts-key-site
+language: typescript
+severity: hint
+message: a member of an env type
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+  - "**/worker-configuration.d.ts"
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  kind: property_signature
+  all:
+    - has: { field: name, pattern: $KEY }
+    - has: { field: type, pattern: $ANN }
+    - inside:
+        stopBy: end
+        any:
+          - kind: type_alias_declaration
+            has: { field: name, regex: 'Env$', pattern: $TYPE }
+          - kind: interface_declaration
+            has: { field: name, regex: 'Env$', pattern: $TYPE }
+    - not:
+        inside:
+          stopBy: end
+          kind: property_signature
+---
+id: tsx-key-site
+language: tsx
+severity: hint
+message: a member of an env type
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+  - "**/worker-configuration.d.ts"
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  kind: property_signature
+  all:
+    - has: { field: name, pattern: $KEY }
+    - has: { field: type, pattern: $ANN }
+    - inside:
+        stopBy: end
+        any:
+          - kind: type_alias_declaration
+            has: { field: name, regex: 'Env$', pattern: $TYPE }
+          - kind: interface_declaration
+            has: { field: name, regex: 'Env$', pattern: $TYPE }
+    - not:
+        inside:
+          stopBy: end
+          kind: property_signature
