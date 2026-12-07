@@ -1,0 +1,6 @@
+# Repository self-lint rules, run by `ast-grep scan` from the repository root.
+# Exclusions are declared per rule (`ignores:`), never at the top level here.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests

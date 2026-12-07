@@ -1,0 +1,33 @@
+# Repository Layout
+
+`@sibylline-labs/pragma` separates pure domain logic from I/O adapters and CLI wiring across four planes.
+
+## Directory Map
+
+```text
+bin/
+  pragma.ts               Executable entrypoint (--no-env-file --config=/dev/null)
+src/
+  contracts/              Pure Zod schemas, SRN grammar, and error slugs (zero I/O)
+  core/
+    pragma/               AST pragma lifters (calls/seam, key, uses, emits, queue, acts)
+    graph/                Graph assembler, wrangler facts, target delta apply/diff/gate, Mermaid & HTML renderers
+    lint/                 Estate-level lint checks over lifted pragmas, manifests, and wrangler bindings
+    policy/               Declarative boundary engine, relative forbidden-import checker, formatters
+  io/                     Bounded adapters (ast-grep runner, manifests, wrangler, static TS/YAML policy loader, git, HTTP push)
+  cli/                    Argument parser, structured output, and verb handlers (lint, graph, check, diff, push)
+patterns/                 Shipped ast-grep rule packs for TypeScript, TSX, and Python
+rules/                    Repository self-lint ast-grep rules (severity: error)
+rule-tests/               Unit tests for rules/
+scripts/                  GitHub Action runner (action-run.ts) and public hygiene gate (scrub-check.ts)
+docs/                     User and developer documentation
+tests/                    Unit, integration, parity, Action dry-run, and layout hygiene tests
+```
+
+## Plane Rules
+
+1. `src/contracts/` depends only on `zod` and sibling files in `src/contracts/`.
+2. `src/core/` depends only on `src/contracts/`, pure standard modules (`node:crypto`, `node:path`), and sibling files in `src/core/`. `rules/no-core-io-imports.yml` enforces this at `severity: error`.
+3. `src/io/` performs all filesystem, subprocess, git, and network operations with explicit bounds and containment checks.
+4. `src/cli/` connects parsed CLI options to `src/io/` and `src/core/`.
+5. Every file in `src/` stays at or below 300 lines (`tests/hygiene/repo-layout.test.ts`).

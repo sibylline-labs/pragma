@@ -1,0 +1,63 @@
+{
+  "name": "@sibylline-labs/pragma",
+  "version": "0.1.0",
+  "description": "Code-derived architecture graphs, inline pragma linting, and declarative boundary policies for TypeScript and Python monorepos.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sibylline-labs/pragma.git"
+  },
+  "homepage": "https://github.com/sibylline-labs/pragma",
+  "bugs": {
+    "url": "https://github.com/sibylline-labs/pragma/issues"
+  },
+  "keywords": [
+    "architecture",
+    "ast-grep",
+    "boundaries",
+    "cli",
+    "github-action",
+    "graph",
+    "linter",
+    "mermaid",
+    "pragma",
+    "python",
+    "typescript"
+  ],
+  "bin": {
+    "pragma": "./bin/pragma.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "patterns/",
+    "scripts/action-run.ts",
+    "action.yml",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "scripts": {
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test ./tests",
+    "lint:rules": "ast-grep scan && ast-grep test --skip-snapshot-tests",
+    "scrub": "bun scripts/scrub-check.ts",
+    "ci": "bun run typecheck && bun run lint:rules && bun run test && bun run scrub"
+  },
+  "dependencies": {
+    "yaml": "2.9.1",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "bun-types": "1.4.4",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,28 @@
+# Never spawn an interpreter against a script path in a world-writable temp
+# directory (`/tmp`, `/var/tmp`, `/private/tmp`, `$TMPDIR`).
+id: no-exec-from-tmp
+language: typescript
+severity: error
+message: Do not execute scripts from /tmp, /var/tmp, /private/tmp, or $TMPDIR.
+note: Run repo scripts directly or pass inline arguments without staging executables in world-writable temp directories.
+files:
+  - bin/**/*.ts
+  - src/**/*.ts
+  - scripts/**/*.ts
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: ^(?:(?:childProcess|cp|Bun)\.)?(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)$
+    - has:
+        field: arguments
+        has:
+          stopBy: end
+          any:
+            - kind: string
+            - kind: template_string
+          regex: (/tmp/|/var/tmp/|/private/tmp/|\$TMPDIR)

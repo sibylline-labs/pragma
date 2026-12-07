@@ -1,0 +1,12 @@
+id: env-read-own-property
+valid:
+  - const token = process.env.PRAGMA_TOKEN;
+  - const val = process.env["PRAGMA_URL"];
+  - process.env[key] = "x";
+  - delete process.env[key];
+  - const val = readEnv(process.env, key);
+invalid:
+  - const val = process.env[name];
+  - const val = Bun.env[tokenEnv];
+  - const val = ctx.env[key];
+  - const val = rawEnv[varName];
