@@ -120,6 +120,8 @@ describe("graph assembly, target delta engine, and renderers", () => {
 
     const g1 = assembleGraph({ manifests, lifted, generatedAt: "2026-01-01T00:00:00.000Z" });
     const g2 = assembleGraph({ manifests: [...manifests].reverse(), lifted, generatedAt: "2026-01-01T00:00:00.000Z" });
+    // A push is refused by the ingest server unless every node, referenced ones included, states both.
+    expect(g1.nodes.filter((n) => n.authority === undefined || n.provenance === undefined)).toEqual([]);
     expect(JSON.stringify(g1)).toBe(JSON.stringify(g2));
 
     const edgeIds = new Set(g1.edges.map((e) => e.id));
