@@ -1,0 +1,105 @@
+name: Pragma Architecture Check
+description: Run pragma lint, enforce declarative boundary policies, and post a Mermaid architecture diff comment on pull requests.
+
+inputs:
+  working-directory:
+    description: Repository directory to scan.
+    required: false
+    default: "."
+  policy:
+    description: Optional path to boundary policy file (pragma.boundaries.yaml|yml|json|ts).
+    required: false
+    default: ""
+  base-ref:
+    description: Git base ref or SHA for target delta and architecture diff comparisons.
+    required: false
+    default: ""
+  run-lint:
+    description: Run pragma lint (`true` or `false`).
+    required: false
+    default: "true"
+  run-check:
+    description: Run pragma check against the boundary policy (`true` or `false`).
+    required: false
+    default: "true"
+  comment:
+    description: Post or update a sticky Mermaid architecture diff PR comment (`true` or `false`).
+    required: false
+    default: "true"
+  dry-run:
+    description: Render the PR comment to disk without calling the GitHub API (`true` or `false`).
+    required: false
+    default: "false"
+  token:
+    description: GitHub token with pull-requests:write permission for posting PR comments.
+    required: false
+    default: ${{ github.token }}
+  ast-grep-version:
+    description: ast-grep release version to install when ast-grep is not on PATH.
+    required: false
+    default: "0.39.9"
+
+outputs:
+  lint-errors:
+    description: Number of pragma lint errors.
+    value: ${{ steps.pragma.outputs.lint-errors }}
+  boundary-findings:
+    description: Number of boundary policy findings.
+    value: ${{ steps.pragma.outputs.boundary-findings }}
+  comment-body-file:
+    description: Path to the rendered Markdown PR comment file.
+    value: ${{ steps.pragma.outputs.comment-body-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Ensure ast-grep is available
+      shell: bash
+      env:
+        ASTGREP_VERSION: ${{ inputs.ast-grep-version }}
+      run: |
+        set -euo pipefail
+        if command -v ast-grep >/dev/null 2>&1; then
+          ast-grep --version
+          exit 0
+        fi
+        case "$(uname -s)-$(uname -m)" in
+          Linux-x86_64) asset="app-x86_64-unknown-linux-gnu.zip" ;;
+          Linux-aarch64) asset="app-aarch64-unknown-linux-gnu.zip" ;;
+          Darwin-arm64) asset="app-aarch64-apple-darwin.zip" ;;
+          *) echo "::error::Unsupported runner platform for ast-grep auto-install: $(uname -s)-$(uname -m)"; exit 1 ;;
+        esac
+        dest="${RUNNER_TEMP:-$HOME/.cache}/pragma-ast-grep"
+        mkdir -p "$dest"
+        curl -fsSL -o "$dest/ast-grep.zip" "https://github.com/ast-grep/ast-grep/releases/download/${ASTGREP_VERSION}/${asset}"
+        unzip -q -o "$dest/ast-grep.zip" -d "$dest"
+        chmod +x "$dest/ast-grep"
+        echo "$dest" >> "$GITHUB_PATH"
+
+    - name: Ensure bun and action dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v bun >/dev/null 2>&1; then
+          echo "::error::bun is required on PATH (add oven-sh/setup-bun before sibylline-labs/pragma)"
+          exit 1
+        fi
+        if [ ! -d "$GITHUB_ACTION_PATH/node_modules" ]; then
+          (cd "$GITHUB_ACTION_PATH" && bun install --frozen-lockfile)
+        fi
+
+    - name: Run Pragma checks and render architecture diff
+      id: pragma
+      shell: bash
+      env:
+        PRAGMA_WORKDIR: ${{ inputs.working-directory }}
+        PRAGMA_POLICY: ${{ inputs.policy }}
+        PRAGMA_BASE_REF: ${{ inputs.base-ref }}
+        PRAGMA_RUN_LINT: ${{ inputs.run-lint }}
+        PRAGMA_RUN_CHECK: ${{ inputs.run-check }}
+        PRAGMA_COMMENT: ${{ inputs.comment }}
+        PRAGMA_DRY_RUN: ${{ inputs.dry-run }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        bun --no-env-file --config=/dev/null "$GITHUB_ACTION_PATH/scripts/action-run.ts"

@@ -1,0 +1,3 @@
+service: web
+discover:
+  paths: [src]

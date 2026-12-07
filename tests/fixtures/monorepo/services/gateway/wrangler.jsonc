@@ -1,0 +1,12 @@
+{
+  // Gateway Cloudflare bindings
+  "queues": {
+    "producers": [
+      { "binding": "BILLING_JOBS", "queue": "billing-jobs-production" }
+    ]
+  },
+  "env": {
+    "staging": {},
+    "production": {}
+  }
+}

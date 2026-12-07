@@ -1,0 +1,12 @@
+service: billing
+governance:
+  owner: finance
+  tier: governed
+envs:
+  eu-west-1:
+    target: gke
+discover:
+  paths: [.]
+provides:
+  - srn: srn:contract:billing/charge
+    path: services/billing/worker.py

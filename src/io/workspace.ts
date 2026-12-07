@@ -1,0 +1,57 @@
+/**
+ * Loads an estate workspace (manifests, wrangler configs, pooled AST pragma
+ * scan, and git metadata) for CLI verbs.
+ */
+
+import { resolve } from "node:path";
+import { PragmaCliError } from "../contracts/errors";
+import type { LoadedManifest } from "../contracts/manifest-schema";
+import {
+  collectObjectRegistry,
+  collectScanRoots,
+  resolveEventOwner,
+} from "../core/graph/read-scope";
+import type { ServiceWranglerConfig } from "../core/graph/wrangler-facts";
+import { liftAllPragmas, type LiftedPragmas } from "../core/pragma/index";
+import { createFileSource, scanPragmas } from "./ast-grep";
+import { getGitRepoSlug, getGitSha } from "./git";
+import { loadManifests } from "./manifest";
+import { loadWranglerConfigs } from "./wrangler";
+
+export interface LoadedEstate {
+  readonly rootDir: string;
+  readonly manifests: readonly LoadedManifest[];
+  readonly wranglers: readonly ServiceWranglerConfig[];
+  readonly lifted: LiftedPragmas;
+  readonly repo: string;
+  readonly commitSha: string;
+}
+
+export function loadEstate(rootDir: string, options: { readonly patternsConfig?: string } = {}): LoadedEstate {
+  const absRoot = resolve(rootDir);
+  const manifests = loadManifests(absRoot);
+  if (manifests.length === 0) {
+    throw new PragmaCliError({
+      slug: "manifest-not-found",
+      what: `no pragma.yaml or eris.yaml manifests found under ${absRoot}`,
+      fix: "add a root pragma.yaml (or service pragma.yaml files with discover.paths)",
+    });
+  }
+  const wranglers = loadWranglerConfigs(absRoot, manifests);
+  const scanRoots = collectScanRoots(manifests);
+  const matches = scanPragmas({
+    cwd: absRoot,
+    paths: scanRoots,
+    ...(options.patternsConfig ? { patternsConfig: options.patternsConfig } : {}),
+  });
+  const lifted = liftAllPragmas(matches, {
+    source: createFileSource(absRoot),
+    eventOwner: resolveEventOwner(manifests),
+    objects: collectObjectRegistry(manifests),
+  });
+  const rootDoc = manifests.find((m) => m.isRoot);
+  const repo = rootDoc?.manifest.repo?.github ?? getGitRepoSlug(absRoot) ?? "local";
+  const commitSha = getGitSha(absRoot) ?? "0000000000000000000000000000000000000000";
+
+  return { rootDir: absRoot, manifests, wranglers, lifted, repo, commitSha };
+}

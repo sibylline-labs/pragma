@@ -1,0 +1,10 @@
+/**
+ * Public programmatic entrypoints for `@sibylline-labs/pragma`.
+ */
+
+export * from "./contracts/index";
+export * from "./core/graph/index";
+export * from "./core/lint/index";
+export * from "./core/policy/index";
+export * from "./core/pragma/index";
+export * from "./io/index";
