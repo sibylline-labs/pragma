@@ -48,6 +48,9 @@ export function createGraphBuilder(commitSha: string, derivedAt: string): GraphB
       kind,
       name: nameOverride ?? defaultNameFromSrn(id),
       status: "active",
+      // Both are required by graph ingest servers; callers raise provenance for authored nodes.
+      authority: "git",
+      provenance: "derived",
       declarations: [],
     };
     nodes.set(id, node);
