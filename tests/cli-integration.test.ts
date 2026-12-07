@@ -186,4 +186,18 @@ describe("pragma CLI end-to-end integration", () => {
     const binSource = readFileSync(BIN_PATH, "utf8");
     expect(binSource.startsWith("#!/usr/bin/env -S bun --no-env-file --config=/dev/null")).toBe(true);
   });
+
+  // admits: boundary-io: verifies manifest discovery skips hidden dot-directories (e.g. .worktrees) so nested worktree manifests do not break workspace scans
+  test("skips hidden dot-directories when discovering manifests", () => {
+    const tmp = mkdtempSync(join(scratchBase, "cli-hidden-"));
+    tempDirs.push(tmp);
+    cpSync(MONOREPO_FIXTURE, tmp, { recursive: true });
+    mkdirSync(join(tmp, ".worktrees/stale/svc"), { recursive: true });
+    writeFileSync(join(tmp, ".worktrees/stale/svc/pragma.yaml"), "kind: [broken\n", "utf8");
+
+    const res = runPragma(["graph", "--cwd", tmp, "--format", "json"]);
+    expect(res.code).toBe(0);
+    const graph = GraphIngest.parse(JSON.parse(res.stdout));
+    expect(graph.nodes.length).toBeGreaterThanOrEqual(4);
+  });
 });
