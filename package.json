@@ -35,6 +35,7 @@
     "bin/",
     "src/",
     "patterns/",
+    "skills/",
     "scripts/action-run.ts",
     "action.yml",
     "docs/",

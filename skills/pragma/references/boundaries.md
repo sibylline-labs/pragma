@@ -1,0 +1,114 @@
+# Declarative Boundary Policies & Graphs Reference
+
+`pragma check` enforces bounded-context rules declared in `pragma.boundaries.yaml`, `pragma.boundaries.yml`, `pragma.boundaries.json`, or statically parsed `pragma.boundaries.ts` (discovered in that order at the repository root, or passed with `--policy <file>`).
+
+## Policy Schema (`pragma.boundaries.yaml`)
+
+```yaml
+rootService: acme
+ignoreResourcePrefixes:
+  - cloudflare/
+services:
+  gateway:
+    context: "public edge router"
+    vendors: []
+  billing:
+    context: "payment processing worker"
+    vendors: [stripe/service/stripe]
+    isolatedFrom: [web]
+  web:
+    context: "browser frontend"
+    vendors: []
+  analytics:
+    context: "planned analytics worker"
+    vendors: []
+    planned: "roadmap-analytics"
+edgeKeys:
+  gateway:
+    PUBLIC_ORIGIN: "CORS origin for browser requests"
+forbiddenImports:
+  - name: web-boundary
+    sourceDir: apps/web/src
+    forbiddenTargets:
+      - "^services/"
+    extensions: [".ts", ".tsx"]   # optional; defaults to .ts, .tsx, .mts, .cts, .js, .jsx
+    message: "web frontend must call backend services through gateway HTTP APIs"
+```
+
+### Fields
+
+- `rootService` (optional): root estate service name excluded from `unknown-service` checks. If omitted, `pragma check` defaults to the root `pragma.yaml` `service:` when present.
+- `ignoreResourcePrefixes` (optional, default `["cloudflare/"]`): segment-boundary resource locator prefixes excluded from `vendor-edge` checks (strip `srn:resource:` when matching, e.g. `cloudflare/` matches `srn:resource:cloudflare/queue/jobs`).
+- `services` (required; backwards-compatible alias `workers`, never both):
+  - `context`: non-empty bounded-context description.
+  - `vendors`: list of allowed external resource locators (after `srn:resource:`, e.g. `stripe/service/stripe`). Defaults to `[]`.
+  - `isolatedFrom`: optional list of service names this service must never reach via `calls` or `consumes` (including config keys owned by those services).
+  - `planned`: optional non-empty string marking a not-yet-implemented service so `stale-allow` allows its row until code lands.
+- `edgeKeys` (optional): map of `service -> { KEY_NAME: "reason" }`. Every key held or consumed by a listed edge/shared service must appear in its allowlist and be owned by that service.
+- `forbiddenImports` (optional): list of relative JS/TS import checks (`sourceDir`, `forbiddenTargets` regexes matched against POSIX repo-relative resolved paths, optional `extensions`, optional `name` and `message`).
+
+## Static TypeScript Policies (`pragma.boundaries.ts`)
+
+`pragma.boundaries.ts` is parsed **statically without executing user code** (`export const BOUNDARY_POLICY = ...`, `export const POLICY = ...`, or `export default ...`).
+
+Supported syntax:
+- Top-level `const` string/number/boolean/array/object bindings
+- Template literals interpolating top-level primitive `const`s
+- Computed keys `[IDENT]`, object/array spreads (`...`), `as const`, `satisfies`
+
+Forbidden (fail closed with `policy-invalid`):
+- Any function call
+- Unresolved imports or identifiers
+- Mutable `let` / `var` policy declarations
+
+## Boundary Rules (`pragma check`)
+
+| Rule | Checked on | Meaning & Resolution |
+|---|---|---|
+| `edge-key` | code & target | Edge/shared service listed in `edgeKeys` holds or consumes an unallowlisted key, or consumes another service's key. Remove the key from the edge service or allowlist an owned key in `edgeKeys`. |
+| `vendor-edge` | code & target | Service reaches an external vendor resource (via `@pragma:calls`, `@pragma:uses`, or a config key's `srn:`) not in `services.<svc>.vendors`. Move the call/key to the owning service or add the vendor if intentional. |
+| `isolated-call` | code & target | Service reaches a service in its `isolatedFrom` list (directly or by consuming its config key). Decouple via queue/event or remove the cross-boundary edge. |
+| `unknown-service` | code | A service in the code graph has no row in `services` (and is not `rootService`). Add its row with `context` and `vendors`. |
+| `stale-allow` | code | A `services` row (without `planned`), `vendors` entry, or `edgeKeys` entry no longer exists in the live code graph. Delete the stale allowlist entry. |
+| `planned-present` | code | A service marked `planned` now exists in the code graph. Remove `planned` from its row. |
+| `forbidden-import` | code | A relative import in `sourceDir` resolves to a path matching `forbiddenTargets`. Route through an API/package boundary instead of relative cross-service imports. |
+| `delta-unapplied` | target | A changed `target.delta.json` file failed schema validation, SHA verification, or apply cleanly. Fix the delta JSON or regenerate `baseline.sha256`. |
+| `delta-unchecked` | target | An explicit `--base <ref>` or `BASE_SHA` could not be resolved by `git`. Pass a valid git ref or fetch history (`fetch-depth: 0` in CI). |
+
+## CLI Workflows
+
+### Lint & Check
+
+```bash
+pragma lint --format text
+pragma lint --format json
+
+pragma check --base origin/main
+pragma check --policy path/to/pragma.boundaries.ts --format json
+pragma check --graph snapshot.json
+pragma check --delta proposal/target.delta.json
+```
+
+### Graph Export & Pre-Code Target Deltas
+
+```bash
+# Assemble GraphIngest 0.7.0 JSON, Mermaid flowchart, or interactive HTML
+pragma graph --format json --out architecture.json
+pragma graph --format mermaid --direction LR --include-keys
+pragma graph --format html --out architecture.html
+
+# Diff two snapshots or a pre-code target.delta.json
+pragma diff left.json right.json --format mermaid
+pragma diff target.delta.json --format text
+pragma diff target.delta.json --rendered architecture.json --format json
+```
+
+Target deltas use `kind: "pragma.graph-target"` (or backwards-compatible `kind: "eris.graph-target"`), `version: 1`, and verify `baseline.sha256` against `baseline.file` (resolved relative to the delta file).
+
+### GitHub Action
+
+Run `pragma lint` + `pragma check` and post a sticky Mermaid architecture diff on PRs using `sibylline-labs/pragma@v1` with `fetch-depth: 0`.
+
+### Optional Registry Push
+
+`pragma push` refuses to read credentials or make network calls unless an explicit URL is supplied via `--url`, `PRAGMA_URL`, or root manifest `registry.url`. Ensure `BUN_CONFIG_VERBOSE_FETCH` is unset (`verbose-fetch-set`).
