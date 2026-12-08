@@ -117,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          npm version "$version" --no-git-tag-version --ignore-scripts
+          npm pkg set version="$version" --ignore-scripts
           mkdir -p dist
           npm pack --ignore-scripts --pack-destination dist
           ls -la dist
@@ -206,7 +206,7 @@ jobs:
       - name: Stamp the version and dry-run publish
         run: |
           set -euo pipefail
-          npm version "${TAG#v}" --no-git-tag-version --ignore-scripts
+          npm pkg set version="${TAG#v}" --ignore-scripts
           if [[ "$PRERELEASE" == true ]]; then dist=next; else dist=latest; fi
           npm publish --dry-run --ignore-scripts --tag "$dist"
 
