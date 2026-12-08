@@ -1,0 +1,145 @@
+# Pragma Findings & Error Catalog
+
+Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragma check`, `pragma diff`, `pragma graph`, `pragma push`).
+
+**Exit behavior:**
+- `pragma lint`: exits `1` on any `error`; exits `0` when only `warning` findings are present.
+- `pragma check`: exits `1` on any boundary finding or policy error.
+- `pragma diff` / `pragma graph` / `pragma push`: exits `1` on CLI/runtime/target-gate errors.
+
+---
+
+## Call / Seam Pragmas (`@pragma:calls`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `seam-marker-unlifted` | error | Marker outside a Python function docstring or TS `/** */` JSDoc block above a declaration. Move into a liftable site or remove stray marker text. |
+| `seam-line-comment` | error | Marker inside a `//` line comment. Convert to a `/** ... */` JSDoc block directly above the declaration. |
+| `seam-duplicate-marker` | error | Multiple call/seam markers in one comment block. Keep one `@pragma:calls` per block. |
+| `seam-duplicate-key` | error | Duplicate top-level YAML key in the block. Remove the duplicate key. |
+| `seam-srn-invalid` | error | `calls`, `gated_by`, `contract`, or `carries` object does not match SRN grammar. Fix the SRN prefix/segments. |
+| `seam-block-malformed` | error | Invalid YAML, missing `calls:`, unknown key, empty `carries: []`, or wrong value type. Allowed keys: `calls`, `via`, `gated_by`, `contract`, `carries`. |
+| `seam-declared-twice` | error | Same `calls` edge exists in both `@pragma:calls` and `pragma.yaml` `seams.calls`. Keep the code pragma and delete the manifest entry. |
+
+## Config Key Pragmas (`@pragma:key`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `key-marker-unlifted` | error | Marker outside a `#` comment run directly above Python `Field(alias=...)` / `Field(validation_alias=...)` or TS `/** */` JSDoc above a `type`/`interface` property. |
+| `key-line-comment` | error | Key pragma in a TS `//` line comment. Convert to a `/** ... */` JSDoc block above the property signature. |
+| `key-duplicate-marker` | error | Multiple key markers in one comment block. Keep one `@pragma:key` per block. |
+| `key-duplicate-key` | error | Duplicate top-level YAML key in the block. Remove the duplicate key. |
+| `key-block-malformed` | error | Invalid YAML, missing `type:` or `owner:`, unknown key (e.g. `description`), or wrong value type. |
+| `key-srn-invalid` | error | `srn:` or `consumed_by:` entry is not a valid SRN. |
+| `key-enum-invalid` | error | Invalid `type` (`secret \| plain \| tf`), `category`, `trust_boundary`, or `created_at` (`YYYY-MM-DD`). |
+| `key-alias-computed` | error | Python `alias=` / `validation_alias=` is computed (e.g. f-string/variable), or TS property name is computed. Use a plain string literal or identifier. |
+| `key-declared-twice` | error | Two `@pragma:key` sites under the same owning service declare the same key name. Consolidate to one declaration site. |
+| `key-unattributed` | error | Key pragma file is not covered by any manifest's `discover.paths`. Add the directory to the owning service's `pragma.yaml` `discover.paths`. |
+| `key-consumed-by-on-plain` | warning | `consumed_by:` set on a `plain` or `tf` key; consumers are derived automatically. Remove `consumed_by:` (or change `type: secret` if it is a secret). |
+| `key-ungoverned` | error | Key pragma exists without a manifest entry when strict manifest governance is enforced. Register the key in the owning manifest or remove strict mode. |
+| `key-governed-elsewhere` | error | Key declared in a leaf service's code is still listed in the root manifest's `keys:`. Remove the stale key from the root manifest. |
+| `key-site-drift` | error | Code `@pragma:key` disagrees with the owning manifest's `keys:` entry on `type` or `srn`. Align or delete the redundant manifest field. |
+| `key-grant-unread` | error | `secret` key's `consumed_by:` names a leaf service that neither owns nor reads the declaring file via `discover.reads`. Add the file tree to the consumer's `discover.reads` or remove the grant. |
+| `key-undeclared` | error | TS `*Env` uppercase scalar property or Python `BaseSettings` `Field(alias=...)` lacks `@pragma:key`, manifest `keys:`, or `ungoverned:` exemption. Annotate or exempt it. |
+
+## Consumption Pragmas (`@pragma:uses`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `uses-marker-unlifted` | error | Marker outside a Python function docstring or TS `/** */` JSDoc block above a declaration. |
+| `uses-line-comment` | error | Marker inside a `//` line comment. Convert to `/** ... */`. |
+| `uses-duplicate-marker` | error | Multiple uses markers in one comment block. Keep one `@pragma:uses` per block. |
+| `uses-duplicate-key` | error | Duplicate top-level key in the block. |
+| `uses-srn-invalid` | error | A `uses:` entry does not match SRN grammar. |
+| `uses-block-malformed` | error | Invalid YAML, missing `uses:`, empty `uses: []`, unknown key, or non-string entry. |
+| `uses-declared-twice` | error | Same consumption edge declared in both `@pragma:uses` and `pragma.yaml` `seams.consumes`. Keep the code pragma and delete the manifest entry. |
+
+## Emission Pragmas (`@pragma:emits`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `emits-marker-unlifted` | error | Marker outside a Python function docstring or TS `/** */` JSDoc block above a declaration. |
+| `emits-line-comment` | error | Marker inside a `//` line comment. Convert to `/** ... */`. |
+| `emits-duplicate-marker` | error | Multiple emits markers in one comment block. |
+| `emits-duplicate-key` | error | Duplicate top-level key in the block. |
+| `emits-block-malformed` | error | Invalid YAML, missing `emits:`, empty `emits: []`, wrong type, or unknown key such as `via:` (transport is inferred from `queue:`). |
+| `emits-event-invalid` | error | CDC entry is not `{domain}.{entity}.{action}` / `srn:contract:<owner>/event/...`, or queue message kind is not `{a}.{b}[.{c}][@<major>]`. |
+| `emits-duplicate-event` | error | Same event or message kind appears twice in one `@pragma:emits` block. |
+| `emits-owner-unresolved` | error | Bare CDC event name used without a unique manifest declaring `discover.events`. Use `srn:contract:<owner>/event/<name>` or set `discover.events` on one manifest. |
+| `emits-queue-invalid` | error | `queue:` is neither a valid queue name nor `srn:resource:cloudflare/queue/<name>`. |
+| `emits-unknown-event` | error | CDC `@pragma:emits` names an event absent from the estate's declared event vocabulary. Register or fix the event name. |
+| `emits-queue-unbound` | error | `@pragma:emits` sends to a queue that the service's `wrangler` config does not bind as a producer. Add the producer binding or fix the queue name. |
+| `emits-queue-declared-twice` | error | Two `@pragma:emits` sites on the same symbol declare conflicting sends to the same queue. Consolidate into one block. |
+
+## Queue Pragmas (`@pragma:queue`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `queue-marker-unlifted` | error | Marker outside a Python function docstring or TS `/** */` JSDoc block above a declaration. |
+| `queue-line-comment` | error | Marker inside a `//` line comment. Convert to `/** ... */`. |
+| `queue-duplicate-marker` | error | Multiple queue markers in one comment block. |
+| `queue-duplicate-key` | error | Duplicate top-level key in the block. |
+| `queue-block-malformed` | error | Invalid YAML, missing `queue:`, invalid `role:` (`consumer \| producer`), empty `messages: []`, or unknown key. |
+| `queue-name-invalid` | error | `queue:` or `dead_letter_queue:` is neither a valid queue name nor `srn:resource:cloudflare/queue/<name>`. |
+| `queue-producer-undeclared` | error | Service `wrangler` config binds a queue producer without a matching `@pragma:emits` (`queue:`) or `@pragma:queue` (`role: producer`). |
+| `queue-consumer-undeclared` | error | Service `wrangler` config binds a queue consumer without a matching `@pragma:queue` handler (`role: consumer`). |
+| `queue-dlq-undeclared` | error | Service `wrangler` consumer configures `dead_letter_queue` without an `@pragma:queue` declaring `dead_letter_queue:`. |
+| `queue-consumer-unbound` | error | `@pragma:queue` consumer names a queue not bound as a consumer in that service's `wrangler` config. |
+
+## Object-Act Pragmas (`@pragma:acts`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `acts-marker-unlifted` | error | Marker outside a Python function docstring or TS `/** */` JSDoc block above a declaration. |
+| `acts-line-comment` | error | Marker inside a `//` line comment. Convert to `/** ... */`. |
+| `acts-duplicate-marker` | error | Multiple acts markers in one comment block. |
+| `acts-duplicate-key` | error | Duplicate top-level key in the block. |
+| `acts-block-malformed` | error | Invalid YAML, missing `object:`, derived key authored (`act`, `to`, `from`, `admits`, `enforces`, `raises`, `invariant`), `because:` without `fail: open`, or wrong type. |
+| `acts-srn-invalid` | error | `object:` or `implements:` does not match object/invariant SRN grammar or belongs to a different owner/object. |
+| `acts-owner-unresolved` | error | Bare `object:` name has zero `discover.objects` declarations or multiple owners. Declare `discover.objects` or pass `srn:contract:<owner>/object/<name>`. |
+| `acts-object-unresolved` | error | Bare `object:` name does not match any `discover.objects` entry. Fix the name or declare the anchor. |
+| `acts-fail-open-unreasoned` | error | `fail: open` authored without a non-empty `because:` string. Add `because: <reason>`. |
+| `acts-restates-derived` | error | `fail: closed` authored in `@pragma:acts`, restating the default fail floor. Delete the redundant `fail: closed` (or the block if nothing else remains). |
+
+## Boundary Policy Rules (`pragma check`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `edge-key` | boundary | Edge/shared service listed in `edgeKeys` holds or consumes an unallowlisted key, or consumes another service's key. |
+| `vendor-edge` | boundary | Service reaches an external vendor resource not listed in `services.<svc>.vendors`. |
+| `unknown-service` | boundary | Code graph service has no row in `services` (and is not `rootService`). Add its policy row. |
+| `stale-allow` | boundary | Policy row (not `planned`), `vendors` entry, or `edgeKeys` entry no longer exists in the live code graph. Delete the stale entry. |
+| `planned-present` | boundary | Service marked `planned` now exists in the code graph. Remove `planned` from its policy row. |
+| `isolated-call` | boundary | Service reaches a target in its `isolatedFrom` array via `calls` or `consumes` (including owned keys). Decouple via queue or event. |
+| `delta-unapplied` | boundary | Changed `target.delta.json` failed parsing, baseline SHA verification, or delta application. |
+| `delta-unchecked` | boundary | Explicit `--base` or `BASE_SHA` ref could not be resolved by `git`. Fetch full git history or pass a valid ref. |
+| `forbidden-import` | boundary | Relative JS/TS import in `forbiddenImports[].sourceDir` resolves into a `forbiddenTargets` regex match. |
+| `policy-invalid` | cli | Boundary policy failed schema validation or contained non-static TypeScript expressions. |
+| `policy-not-found` | cli | No policy file found at `--policy` or `pragma.boundaries.{yaml,yml,json,ts}`. |
+
+## Target Graph Deltas & Diff Gate (`pragma diff` / `pragma check`)
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `graph-target-invalid` | cli | Target delta or graph failed schema validation, mutated an immutable field (`id`, `kind`, `type`, `from`, `to`), unset a defaulted field, retired via `status`, or overlapped `change`/`remove`. |
+| `graph-target-conflict` | cli | Delta `add` collides with an existing baseline ID or duplicate add ID. |
+| `graph-target-unknown-id` | cli | Delta `change` or `remove` references an ID absent from the baseline. |
+| `graph-target-orphan-edge` | cli | Node removed without also listing incident baseline edges in `edges.remove`. |
+| `graph-target-dangling-endpoint` | cli | Applied graph contains an edge whose `from` or `to` node ID does not exist. |
+| `graph-target-baseline-drift` | cli | `baseline.file` SHA-256 digest does not match `baseline.sha256`. Regenerate the delta against the current baseline. |
+| `graph-gate-render-conflict` | cli | Multiple rendered graph inputs disagree on the normalized fields of the same node or edge ID. |
+
+## Runtime, Manifest & Transport Errors
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `manifest-invalid` | cli | `pragma.yaml` or `eris.yaml` failed YAML parsing or schema validation. |
+| `manifest-ambiguous` | cli | Directory contains both `pragma.yaml` and `eris.yaml`. Keep one manifest per directory. |
+| `manifest-not-found` | cli | No `pragma.yaml` or `eris.yaml` found under `--cwd`. Add at least a root `pragma.yaml`. |
+| `wrangler-invalid` | cli | Referenced `wrangler.{json,jsonc,toml}` failed to parse. Fix JSONC/TOML syntax. |
+| `scanner-missing` | cli | `ast-grep` binary not on `PATH`. Install `ast-grep` and ensure it is executable on `PATH`. |
+| `scanner-failed` | cli | `ast-grep` exited non-zero, timed out, or emitted invalid JSON stream output. |
+| `push-url-missing` | cli | `pragma push` invoked without `--url`, `PRAGMA_URL`, or manifest `registry.url`. |
+| `push-failed` | cli | `pragma push` received a non-2xx HTTP status or network error from the registry URL. |
+| `verbose-fetch-set` | cli | `BUN_CONFIG_VERBOSE_FETCH` is set, which can leak Authorization headers. Unset it before running `pragma`. |
+| `cli-usage` | cli | Unknown command, invalid flag, or wrong positional arguments. Run `pragma --help`. |

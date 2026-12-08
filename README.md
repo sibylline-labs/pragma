@@ -94,6 +94,22 @@ PRAGMA_TOKEN=... pragma push --url https://api.sibylline.group
 
 `pragma push` refuses to read credentials or make requests unless an explicit target URL is configured (`--url`, `PRAGMA_URL`, or `registry.url` in `pragma.yaml`).
 
+## Agent Skill (Claude Code / OpenCode / Cursor)
+
+Teach your coding agent how to author `@pragma:*` declarations, configure `pragma.yaml` and `pragma.boundaries.*`, and resolve lint or boundary findings locally with zero external accounts:
+
+```bash
+npx skills add sibylline-labs/pragma
+```
+
+Or copy the bundled standalone skill directly from an installed `@sibylline-labs/pragma` package:
+
+```bash
+cp -R node_modules/@sibylline-labs/pragma/skills/pragma .claude/skills/pragma
+```
+
+The standalone skill lives in [`skills/pragma/SKILL.md`](skills/pragma/SKILL.md) with self-contained syntax, boundary, and error references under [`skills/pragma/references/`](skills/pragma/references/).
+
 ## Documentation
 
 - [Docs Index](docs/README.md)
