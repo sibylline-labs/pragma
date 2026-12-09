@@ -90,11 +90,32 @@ const ObjectAnchorSchema = z
   })
   .passthrough();
 
+/** `path.ts#Symbol`: a repo-relative TypeScript file and a module-level symbol in it. */
+export const ANCHOR_REF_RE = /^[^#\s]+\.(?:ts|tsx|mts|cts)#[A-Za-z_$][A-Za-z0-9_$]*$/;
+const AnchorRef = z.string().regex(ANCHOR_REF_RE, "must be a repo-relative `path.ts#Symbol`");
+
+/** One transport's event catalogue: which queue or bus it governs and where its kinds live. */
+export const KindsEntrySchema = z
+  .object({
+    queue: z.string().min(1).optional(),
+    bus: z.string().min(1).optional(),
+    catalogue: AnchorRef,
+    subjects: AnchorRef.optional(),
+    envelope: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((e) => (e.queue === undefined) !== (e.bus === undefined), {
+    message: "a kinds entry names exactly one of `queue` or `bus`",
+  });
+export type KindsEntry = z.infer<typeof KindsEntrySchema>;
+
 const DiscoverSchema = z
   .object({
     paths: z.array(z.string().min(1)).optional(),
     reads: z.array(z.string().min(1)).optional(),
     events: z.union([z.string().min(1), z.array(z.string().min(1))]).optional(),
+    /** A scalar anchor governs every queue; a list scopes each catalogue to one transport. */
+    kinds: z.union([AnchorRef, z.array(KindsEntrySchema).min(1)]).optional(),
     objects: z.array(ObjectAnchorSchema).optional(),
     ungoverned: z.array(z.string().min(1)).optional(),
   })

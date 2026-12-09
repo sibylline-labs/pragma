@@ -15,6 +15,9 @@ services:
   billing:
     context: "payment worker"
     vendors: [stripe/service/stripe]
+    events:
+      emits: [invoice.paid@1]
+      consumes: [order.placed]
   data-plane:
     context: "sandbox execution plane"
     vendors: [github/service/github]
@@ -44,8 +47,9 @@ forbiddenImports:
 | `edge-key` | code & target | Edge/shared service holds an unallowlisted key or consumes another service's key. |
 | `vendor-edge` | code & target | Service reaches an external vendor resource (directly or via one of its config keys) not in `vendors`. |
 | `isolated-call` | code & target | Service reaches a service in its `isolatedFrom` list (or any config key owned by that service) via `calls` or `consumes`. |
+| `event-edge` | code & target | Service emits or consumes an event its row's `events.emits` / `events.consumes` does not list (rows without `events` are unchecked). |
 | `unknown-service` | code | Service in the code graph has no policy row (excluding `rootService`). |
-| `stale-allow` | code | Policy service, vendor, or `edgeKeys` entry no longer exists in code (unless `planned`). |
+| `stale-allow` | code | Policy service, vendor, `edgeKeys` or `events` entry no longer exists in code (unless `planned`). |
 | `planned-present` | code | Service marked `planned` has landed in code; remove `planned`. |
 | `forbidden-import` | code | Relative JS/TS import in `sourceDir` resolves into a `forbiddenTargets` regex. |
 | `delta-unapplied` | target | A changed `target.delta.json` failed to parse or apply against its baseline. |

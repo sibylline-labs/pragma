@@ -116,6 +116,55 @@ function isolatedCalls(graph: BoundaryGraph, policy: BoundaryPolicy): BoundaryFi
   return findings;
 }
 
+const EVENT_PREFIX = "srn:event:";
+
+/** `srn:event:<owner>/<kind>` -> `<kind>`. */
+const eventKind = (id: string): string => id.slice(id.indexOf("/") + 1);
+
+/** An allowlist entry names a kind (`member.left@1`, or bare `member.left` for any version) or a full SRN. */
+function eventAllowed(list: readonly string[], id: string): boolean {
+  const kind = eventKind(id);
+  const name = kind.replace(/@[0-9]+$/, "");
+  return list.some((e) => e === id || e === kind || e === name);
+}
+
+function eventEdges(graph: BoundaryGraph, policy: BoundaryPolicy, mode: "code" | "target"): BoundaryFinding[] {
+  const findings: BoundaryFinding[] = [];
+  const seen = new Map<string, { emits: Set<string>; consumes: Set<string> }>();
+  for (const e of graph.edges) {
+    if ((e.type !== "emits" && e.type !== "consumes") || !e.to.startsWith(EVENT_PREFIX) || !e.from.startsWith(SERVICE_PREFIX)) continue;
+    const service = e.from.slice(SERVICE_PREFIX.length);
+    const row = Object.hasOwn(policy.services, service) ? policy.services[service]!.events : undefined;
+    const dir = e.type === "emits" ? "emits" : "consumes";
+    const s = seen.get(service) ?? { emits: new Set<string>(), consumes: new Set<string>() };
+    s[dir].add(e.to);
+    seen.set(service, s);
+    const list = row?.[dir];
+    if (list === undefined || eventAllowed(list, e.to)) continue;
+    findings.push({
+      rule: "event-edge",
+      subject: `${e.from} -> ${e.to}`,
+      message: `${service} ${dir === "emits" ? "emits" : "consumes"} ${eventKind(e.to)}, which its policy row does not list under events.${dir}`,
+    });
+  }
+  if (mode === "code") {
+    for (const [service, row] of Object.entries(policy.services).sort(([a], [b]) => compareCodepoints(a, b))) {
+      for (const dir of ["emits", "consumes"] as const) {
+        for (const entry of row.events?.[dir] ?? []) {
+          const ids = [...(seen.get(service)?.[dir] ?? [])];
+          if (ids.some((id) => eventAllowed([entry], id))) continue;
+          findings.push({
+            rule: "stale-allow",
+            subject: `${service} -> ${entry}`,
+            message: `${service} no longer ${dir === "emits" ? "emits" : "consumes"} ${entry}; remove it from events.${dir}`,
+          });
+        }
+      }
+    }
+  }
+  return findings;
+}
+
 export function checkGraph(
   graph: BoundaryGraph,
   policy: BoundaryPolicy,
@@ -178,6 +227,7 @@ export function checkGraph(
   }
 
   findings.push(...isolatedCalls(graph, policy));
+  findings.push(...eventEdges(graph, policy, options.mode));
 
   if (options.mode === "code") {
     const services = new Set(

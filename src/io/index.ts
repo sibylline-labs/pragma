@@ -1,5 +1,6 @@
 export * from "./ast-grep";
 export * from "./env";
+export * from "./events";
 export * from "./git";
 export * from "./manifest";
 export * from "./policy-loader";

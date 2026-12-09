@@ -7,6 +7,10 @@ import type { LoadedManifest } from "../../contracts/manifest-schema";
 import { serviceSrn } from "../../contracts/srn";
 import { buildServiceScopes, owningService, type ServiceScope } from "../graph/read-scope";
 import { summarizeQueueBindings, type ServiceWranglerConfig } from "../graph/wrangler-facts";
+import type { DescriptorRead, EventDescriptor } from "../events/descriptors";
+import type { CatalogueSet } from "../events/catalogue-set";
+import { collectFlowSites, transportId } from "../events/flows";
+import { checkEventFlows } from "../events/gates";
 import type { LiftedPragmas } from "../pragma/index";
 import { checkEstateKeys } from "./key-checks";
 
@@ -25,6 +29,10 @@ export interface EstateLintInput {
   readonly manifests: readonly LoadedManifest[];
   readonly lifted: LiftedPragmas;
   readonly wranglers?: readonly ServiceWranglerConfig[];
+  /** Event catalogues per transport (`discover.kinds`). */
+  readonly catalogues?: CatalogueSet;
+  /** Declarative descriptors read from code, with the ones that could not be read. */
+  readonly descriptors?: DescriptorRead | readonly EventDescriptor[];
 }
 
 function pushPragmaErrors(findings: LintFinding[], lifted: LiftedPragmas): void {
@@ -35,6 +43,7 @@ function pushPragmaErrors(findings: LintFinding[], lifted: LiftedPragmas): void 
     lifted.emits_errors,
     lifted.queue_errors,
     lifted.acts_errors,
+    lifted.consumes_errors,
   ];
   for (const errs of groups) {
     for (const e of errs) {
@@ -56,6 +65,7 @@ function checkSeamsUsesActsQueues(
   lifted: LiftedPragmas,
   scopes: readonly ServiceScope[],
   wranglers: readonly ServiceWranglerConfig[],
+  descriptors: readonly EventDescriptor[] = [],
 ): void {
   const byService = new Map(manifests.map((m) => [m.manifest.service, m]));
 
@@ -146,6 +156,18 @@ function checkSeamsUsesActsQueues(
     add(q.role === "producer" ? emitted : consumed, svc, q.queue);
     if (q.dead_letter_queue) add(dlqs, svc, q.dead_letter_queue);
   }
+  for (const c of lifted.consumes) {
+    const svc = owningService(c.file, scopes);
+    if (!svc) continue;
+    if ("queue" in c.transport) add(consumed, svc, c.transport.queue);
+    if (c.dead_letter_queue) add(dlqs, svc, c.dead_letter_queue);
+  }
+  for (const d of descriptors) {
+    const svc = owningService(d.file, scopes);
+    if (!svc || !("queue" in d.transport)) continue;
+    add(d.direction === "emit" ? emitted : consumed, svc, transportId(d.transport));
+    if (d.dead_letter_queue) add(dlqs, svc, d.dead_letter_queue);
+  }
 
   for (const cfg of wranglers) {
     const summary = summarizeQueueBindings(cfg);
@@ -161,7 +183,7 @@ function checkSeamsUsesActsQueues(
           file: cfg.file,
           line: 1,
           symbol: serviceSrn(cfg.service),
-          message: `wrangler binds queue producer ${q} on ${cfg.service}, but no @pragma:emits or @pragma:queue declares it`,
+          message: `wrangler binds queue producer ${q} on ${cfg.service}, but no @pragma:emits, @pragma:queue or producer descriptor declares it`,
         });
       }
     }
@@ -185,7 +207,7 @@ function checkSeamsUsesActsQueues(
           file: cfg.file,
           line: 1,
           symbol: serviceSrn(cfg.service),
-          message: `wrangler consumes ${q} on ${cfg.service}, but no @pragma:queue handler declares it`,
+          message: `wrangler consumes ${q} on ${cfg.service}, but no @pragma:queue, @pragma:consumes or consumer descriptor declares it`,
         });
       }
     }
@@ -221,7 +243,23 @@ export function lintEstate(input: EstateLintInput): LintFinding[] {
   const scopes = buildServiceScopes(input.manifests);
   pushPragmaErrors(findings, input.lifted);
   checkEstateKeys(findings, input.manifests, input.lifted, scopes);
-  checkSeamsUsesActsQueues(findings, input.manifests, input.lifted, scopes, input.wranglers ?? []);
+  const read: DescriptorRead =
+    input.descriptors === undefined
+      ? { descriptors: [], errors: [] }
+      : "descriptors" in input.descriptors
+        ? input.descriptors
+        : { descriptors: [...input.descriptors], errors: [] };
+  checkSeamsUsesActsQueues(findings, input.manifests, input.lifted, scopes, input.wranglers ?? [], read.descriptors);
+  const owner = (f: string) => owningService(f, scopes);
+  findings.push(
+    ...checkEventFlows({
+      set: input.catalogues ?? { catalogues: [], failures: [] },
+      sites: collectFlowSites(input.lifted, read.descriptors, owner),
+      descriptorErrors: read.errors,
+      queues: input.lifted.queues,
+      owningService: owner,
+    }),
+  );
 
   findings.sort((a, b) =>
     a.file !== b.file

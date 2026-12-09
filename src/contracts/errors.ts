@@ -89,7 +89,31 @@ export const ACTS_SLUGS = [
 ] as const;
 export type ActsSlug = (typeof ACTS_SLUGS)[number];
 
-export type PragmaSlug = SeamSlug | KeySlug | UsesSlug | EmitsSlug | QueueSlug | ActsSlug;
+export const CONSUMES_SLUGS = [
+  "consumes-marker-unlifted",
+  "consumes-line-comment",
+  "consumes-duplicate-marker",
+  "consumes-duplicate-key",
+  "consumes-block-malformed",
+  "consumes-transport-invalid",
+  "consumes-kind-invalid",
+] as const;
+export type ConsumesSlug = (typeof CONSUMES_SLUGS)[number];
+
+/** Event-flow gates: catalogue, completeness and liveness. */
+export const EVENT_SLUGS = [
+  "kind-catalogue-unreadable",
+  "descriptor-unreadable",
+  "event-uncatalogued",
+  "emits-derived-redundant",
+  "consumes-derived-redundant",
+  "queue-messages-missing",
+  "event-unemitted",
+  "event-archive-only",
+] as const;
+export type EventSlug = (typeof EVENT_SLUGS)[number];
+
+export type PragmaSlug = SeamSlug | KeySlug | UsesSlug | EmitsSlug | QueueSlug | ActsSlug | ConsumesSlug;
 
 export const GRAPH_TARGET_SLUGS = [
   "graph-target-invalid",
@@ -112,6 +136,7 @@ export const BOUNDARY_RULES = [
   "delta-unapplied",
   "delta-unchecked",
   "forbidden-import",
+  "event-edge",
 ] as const;
 export type BoundaryRule = (typeof BOUNDARY_RULES)[number];
 
@@ -134,6 +159,7 @@ export type RuntimeSlug = (typeof RUNTIME_SLUGS)[number];
 
 export type ErrorSlug =
   | PragmaSlug
+  | EventSlug
   | GraphTargetSlug
   | BoundaryRule
   | PolicySlug
@@ -146,6 +172,8 @@ export const ALL_ERROR_SLUGS: readonly ErrorSlug[] = [
   ...EMITS_SLUGS,
   ...QUEUE_SLUGS,
   ...ACTS_SLUGS,
+  ...CONSUMES_SLUGS,
+  ...EVENT_SLUGS,
   ...GRAPH_TARGET_SLUGS,
   ...BOUNDARY_RULES,
   ...POLICY_SLUGS,

@@ -86,7 +86,7 @@ export function validateEmitsBlock(
       }
       if (!parseMessageKind(item)) {
         return {
-          reason: `\`emits[${i}]\` is not a valid queue message kind ({a}.{b}[.{c}][@<major>]): ${item}`,
+          reason: `\`emits[${i}]\` is not a valid queue message kind ({a}[.{b}[.{c}]][@<major>]): ${item}`,
           slug: "emits-event-invalid",
         };
       }

@@ -24,6 +24,7 @@ Inline pragmas live at the code site they describe so architectural facts move, 
 | `@pragma:key` | Env var or secret (`type`, `owner`, `required`, `srn`, `category`, `trust_boundary`, `consumed_by`) | TS/TSX `*Env` property JSDoc or Python `#` run above `Field(alias=...)` | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:uses` | Consumption of a governed surface (flag, dynamic config, contract, resource) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:emits` | CDC domain event (`{domain}.{entity}.{action}`) or Cloudflare Queue send (`queue:` + message kinds) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
+| `@pragma:consumes` | Typed event consumer from a queue (`queue:`) or a bus/service (`from:`); also `discover.kinds` catalogues and `defineEventProducer`/`defineEventConsumer` descriptors | TS/TSX `/** */` JSDoc or Python function docstring | [`../../docs/PRAGMAS.md`](../../docs/PRAGMAS.md) |
 | `@pragma:queue` | Queue consumer or producer handler and optional `dead_letter_queue` | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:acts` | Governed-object exception (`fail: open` with `because:`, `implements:`, `form:`) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 

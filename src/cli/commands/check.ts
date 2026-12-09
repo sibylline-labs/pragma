@@ -114,6 +114,8 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
     const graph = assembleGraph({
       manifests: estate.manifests,
       lifted: estate.lifted,
+      catalogues: estate.catalogues,
+      descriptors: estate.descriptors.descriptors,
       wranglers: estate.wranglers,
       repo: estate.repo,
       commitSha: estate.commitSha,

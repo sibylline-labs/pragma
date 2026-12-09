@@ -57,6 +57,8 @@ export async function runGraphCommand(argv: readonly string[]): Promise<number> 
     graph = assembleGraph({
       manifests: estate.manifests,
       lifted: estate.lifted,
+      catalogues: estate.catalogues,
+      descriptors: estate.descriptors.descriptors,
       wranglers: estate.wranglers,
       repo: estate.repo,
       commitSha: estate.commitSha,

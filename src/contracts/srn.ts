@@ -49,7 +49,8 @@ export const EVENT_NAME_RE = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){0,2}$/;
 export const EVENT_SRN_RE = /^srn:contract:([a-z0-9][a-z0-9_.-]*)\/event\/([^/]+)$/;
 export const QUEUE_NAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 export const QUEUE_SRN_PREFIX = "srn:resource:cloudflare/queue/";
-export const MESSAGE_KIND_RE = /^([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,2})(?:@([1-9][0-9]*))?$/;
+/** A message kind: an event name (one to three segments) and an optional `@<major>`. */
+export const MESSAGE_KIND_RE = /^([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){0,2})(?:@([1-9][0-9]*))?$/;
 
 export const serviceSrn = (name: string): string => `srn:service:${name}`;
 export const configKeySrn = (service: string, key: string): string => `srn:config:${service}/${key}`;
@@ -58,6 +59,14 @@ export const objectSrn = (owner: string, name: string): string => `srn:contract:
 export const invariantSrn = (owner: string, object: string, name: string): string =>
   `srn:contract:${owner}/invariant/${object}/${name}`;
 export const queueSrn = (name: string): string => `${QUEUE_SRN_PREFIX}${name}`;
+/** An `event` node SRN: `srn:event:<owner>/<kind>`, the kind keeping its `@<major>`. */
+export const eventNodeSrn = (owner: string, kind: string): string => `srn:event:${owner}/${kind}`;
+
+/** A bus is a service: a bare service name or a `srn:service:` SRN, normalized to the SRN. */
+export function normalizeServiceSrn(raw: string): string | null {
+  if (raw.startsWith("srn:service:")) return SERVICE_NAME_RE.test(raw.slice("srn:service:".length)) ? raw : null;
+  return SERVICE_NAME_RE.test(raw) ? serviceSrn(raw) : null;
+}
 
 export function normalizeQueueSrn(raw: string): string | null {
   if (raw.startsWith("srn:")) {

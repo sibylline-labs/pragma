@@ -168,6 +168,55 @@ A service's wrangler queue consumer configures a `dead_letter_queue`, but no pra
 ### queue-consumer-unbound
 A `@pragma:queue` consumer declaration names a queue that the service's wrangler configuration does not consume.
 
+## Event Consumer Pragmas (`@pragma:consumes`, `eris:consumes`)
+
+### consumes-marker-unlifted
+A `@pragma:consumes` marker sits somewhere it cannot be lifted. Fix: move it into a `/** */` JSDoc block (or a Python docstring) directly above the handler's declaration.
+
+### consumes-line-comment
+`@pragma:consumes` is authored in a `//` line comment. Fix: use a `/** */` JSDoc block.
+
+### consumes-duplicate-marker
+One comment block carries two `@pragma:consumes` markers. Fix: split them into one block per handler.
+
+### consumes-duplicate-key
+A key appears twice in one consumes block. Fix: keep one.
+
+### consumes-block-malformed
+The consumes block is not a YAML mapping of the allowed keys (`queue` or `from`, `consumes`, `subjects`, `dead_letter_queue`, `role`), names both or neither of `queue:` and `from:`, or carries an invalid `role`. Fix: name exactly one source and at least one kind.
+
+### consumes-transport-invalid
+`queue:`, `from:` or `dead_letter_queue:` is not a valid queue name, queue SRN, service name or service SRN. Fix: correct the name.
+
+### consumes-kind-invalid
+A `consumes:` entry is not a message kind (`{a}[.{b}[.{c}]][@<major>]`). Fix: use lowercase snake_case segments and an optional `@<major>`.
+
+## Event Flow Gates (`discover.kinds`, descriptors)
+
+### kind-catalogue-unreadable
+A `discover.kinds` catalogue (or its `subjects:` map) could not be read: a malformed `path.ts#Symbol`, a missing file, a missing or duplicated symbol, an unsupported shape, an element that is neither a string literal nor a call whose first argument is one, an invalid kind, or an empty catalogue. The catalogue gate for that transport is suppressed until it reads. Fix: point the anchor at a module-level `const` array or object, or a string-literal union `type`, that lists the kinds.
+
+### descriptor-unreadable
+A `defineEventProducer(…)` or `defineEventConsumer(…)` call could not be read statically: its argument is not one object literal, a value is not a string literal (or an array of them), a key is unknown, or the source does not lex. Fix: pass literals only, with exactly one of `queue` or `to` (producer) or `queue` or `from` (consumer).
+
+### event-uncatalogued
+A producer or consumer moves a kind its transport's catalogue does not list. Fix: correct the kind to one the catalogue lists (the message names the nearest), or add it to the catalogue.
+
+### emits-derived-redundant
+A `@pragma:emits` or `@pragma:queue` producer restates a kind a producer descriptor already derives for the same service and transport. Fix: delete the pragma.
+
+### consumes-derived-redundant
+A `@pragma:consumes` or `@pragma:queue` consumer restates a kind a consumer descriptor already derives for the same service and transport. Fix: delete the pragma.
+
+### queue-messages-missing
+A `@pragma:queue` handler on a queue an event catalogue governs does not say which kinds it moves. Fix: add `messages:`, or replace the pragma with a descriptor.
+
+### event-unemitted
+Warning: a catalogued event has no producer, descriptor or relay anywhere in the estate. Fix: emit it, or remove it from the catalogue.
+
+### event-archive-only
+Warning: every consumer of a catalogued event only archives it (`role: archive`), so nothing handles or relays it. Fix: add the handler, or drop the event.
+
 ## Object-Act Pragmas (`@pragma:acts`, `eris:acts`)
 
 ### acts-marker-unlifted
@@ -242,6 +291,9 @@ A service row marked `planned` now exists in the live code graph. Remove the `pl
 
 ### isolated-call
 A service reaches a service listed in its `isolatedFrom` array (or a config key owned by that service) via a `calls` or `consumes` edge.
+
+### event-edge
+A service emits or consumes an event its policy row's `events.emits` / `events.consumes` allowlist does not name. Rows without `events` are not checked. Fix: add the kind (or its bare name, for any version) to the row, or remove the flow.
 
 ### delta-unapplied
 A changed `target.delta.json` file in the diff could not be parsed or applied cleanly against its baseline.

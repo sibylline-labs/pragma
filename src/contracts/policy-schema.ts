@@ -11,6 +11,14 @@ export const ServicePolicySchema = z
     vendors: z.array(z.string().min(1)).default([]),
     planned: z.string().min(1).optional(),
     isolatedFrom: z.array(z.string().min(1)).optional(),
+    /** Event allowlists: the event kinds (or `srn:event:` SRNs) this service may emit and consume. */
+    events: z
+      .object({
+        emits: z.array(z.string().min(1)).optional(),
+        consumes: z.array(z.string().min(1)).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ServicePolicy = z.infer<typeof ServicePolicySchema>;
