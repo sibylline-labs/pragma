@@ -40,7 +40,7 @@ function pickDecl(decls: readonly ModuleDecl[], path: string, symbol: string): M
   if (decls.length === 0) {
     return { reason: `anchor-symbol-missing: no module-level \`const\` array or object, or string-literal union \`type\`, named ${symbol} in ${path}` };
   }
-  const other = decls.find((d) => d.kind === "other");
+  const other = decls.find((d) => d.kind === "other" || d.kind === "let" || d.kind === "var");
   if (other !== undefined) {
     return { reason: `kinds-shape-unreadable: ${path}:${other.line} ${symbol} is not a \`const\` array or object or a string-literal union \`type\`` };
   }
