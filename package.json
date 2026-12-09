@@ -29,7 +29,8 @@
     "pragma": "./bin/pragma.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./static": "./src/core/events/static.ts"
   },
   "files": [
     "bin/",

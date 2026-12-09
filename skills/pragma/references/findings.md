@@ -86,6 +86,31 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `queue-dlq-undeclared` | error | Service `wrangler` consumer configures `dead_letter_queue` without an `@pragma:queue` declaring `dead_letter_queue:`. |
 | `queue-consumer-unbound` | error | `@pragma:queue` consumer names a queue not bound as a consumer in that service's `wrangler` config. |
 
+## Event Consumer Pragmas (`@pragma:consumes`)
+
+| Slug | Tier | Meaning |
+|---|---|---|
+| `consumes-marker-unlifted` | error | `@pragma:consumes` is not in a JSDoc block or docstring directly above a declaration. |
+| `consumes-line-comment` | error | `@pragma:consumes` written in a `//` line comment. |
+| `consumes-duplicate-marker` | error | Two `@pragma:consumes` markers in one comment block. |
+| `consumes-duplicate-key` | error | A key repeated in one consumes block. |
+| `consumes-block-malformed` | error | Not a mapping of the allowed keys, or not exactly one of `queue:` / `from:`. |
+| `consumes-transport-invalid` | error | `queue:`, `from:` or `dead_letter_queue:` is not a valid queue or service. |
+| `consumes-kind-invalid` | error | A `consumes:` entry is not a message kind. |
+
+## Event Flow Gates (`discover.kinds`, descriptors)
+
+| Slug | Tier | Meaning |
+|---|---|---|
+| `kind-catalogue-unreadable` | error | A `discover.kinds` catalogue or subjects map cannot be read; its transport's catalogue gate is suppressed. |
+| `descriptor-unreadable` | error | A `defineEventProducer` / `defineEventConsumer` call is not static literals only. |
+| `event-uncatalogued` | error | A sent or consumed kind is not in its transport's catalogue. |
+| `emits-derived-redundant` | error | A pragma restates a producer descriptor. |
+| `consumes-derived-redundant` | error | A pragma restates a consumer descriptor. |
+| `queue-messages-missing` | error | A `@pragma:queue` handler on a catalogued queue has no `messages:`. |
+| `event-unemitted` | warning | A catalogued event nothing emits. |
+| `event-archive-only` | warning | A catalogued event only ever archived. |
+
 ## Object-Act Pragmas (`@pragma:acts`)
 
 | Slug | Severity | Cause & Fix |
@@ -113,6 +138,7 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `isolated-call` | boundary | Service reaches a target in its `isolatedFrom` array via `calls` or `consumes` (including owned keys). Decouple via queue or event. |
 | `delta-unapplied` | boundary | Changed `target.delta.json` failed parsing, baseline SHA verification, or delta application. |
 | `delta-unchecked` | boundary | Explicit `--base` or `BASE_SHA` ref could not be resolved by `git`. Fetch full git history or pass a valid ref. |
+| `event-edge` | boundary | A service emits or consumes an event its row's `events.emits` / `events.consumes` does not list. |
 | `forbidden-import` | boundary | Relative JS/TS import in `forbiddenImports[].sourceDir` resolves into a `forbiddenTargets` regex match. |
 | `policy-invalid` | cli | Boundary policy failed schema validation or contained non-static TypeScript expressions. |
 | `policy-not-found` | cli | No policy file found at `--policy` or `pragma.boundaries.{yaml,yml,json,ts}`. |

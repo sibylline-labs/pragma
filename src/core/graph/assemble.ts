@@ -13,7 +13,10 @@ import type { LoadedManifest, ManifestKeyMeta } from "../../contracts/manifest-s
 import { configKeySrn, serviceSrn } from "../../contracts/srn";
 import type { KeyEntry } from "../pragma/key";
 import type { LiftedPragmas } from "../pragma/index";
-import { applyPragmaEdges, applyWranglerEdges, createGraphBuilder } from "./assemble-builder";
+import type { EventDescriptor } from "../events/descriptors";
+import type { CatalogueSet } from "../events/catalogue-set";
+import { collectFlowSites, deriveEventGraph } from "../events/flows";
+import { applyEventGraph, applyPragmaEdges, applyWranglerEdges, createGraphBuilder } from "./assemble-builder";
 import { buildServiceScopes, owningService, readersOfFile } from "./read-scope";
 import type { ServiceWranglerConfig } from "./wrangler-facts";
 
@@ -21,6 +24,10 @@ export interface AssembleGraphInput {
   readonly manifests: readonly LoadedManifest[];
   readonly lifted: LiftedPragmas;
   readonly wranglers?: readonly ServiceWranglerConfig[];
+  /** Event catalogues per transport (`discover.kinds`). */
+  readonly catalogues?: CatalogueSet;
+  /** Declarative producer and consumer descriptors read from code. */
+  readonly descriptors?: readonly EventDescriptor[];
   readonly repo?: string;
   readonly commitSha?: string;
   readonly source?: string;
@@ -211,6 +218,8 @@ export function assembleGraph(input: AssembleGraphInput): GraphIngest {
 
   applyPragmaEdges(builder, input.lifted, scopes, defaultRepo);
   applyWranglerEdges(builder, input.wranglers ?? []);
+  const sites = collectFlowSites(input.lifted, input.descriptors ?? [], (f) => owningService(f, scopes));
+  applyEventGraph(builder, deriveEventGraph(input.catalogues ?? { catalogues: [], failures: [] }, sites), defaultRepo);
 
   const byId = (a: { id: string }, b: { id: string }) => compareCodepoints(a.id, b.id);
   return {

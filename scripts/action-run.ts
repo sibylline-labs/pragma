@@ -87,6 +87,8 @@ function assembleBaseGraph(cwd: string, baseRef: string): GraphIngest {
     return assembleGraph({
       manifests: baseEstate.manifests,
       lifted: baseEstate.lifted,
+      catalogues: baseEstate.catalogues,
+      descriptors: baseEstate.descriptors.descriptors,
       wranglers: baseEstate.wranglers,
       repo: baseEstate.repo,
       commitSha: baseEstate.commitSha,
@@ -156,6 +158,8 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const headGraph = assembleGraph({
     manifests: estate.manifests,
     lifted: estate.lifted,
+    catalogues: estate.catalogues,
+    descriptors: estate.descriptors.descriptors,
     wranglers: estate.wranglers,
     repo: estate.repo,
     commitSha: estate.commitSha,
@@ -167,6 +171,8 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
     const lintFindings = lintEstate({
       manifests: estate.manifests,
       lifted: estate.lifted,
+      catalogues: estate.catalogues,
+      descriptors: estate.descriptors,
       wranglers: estate.wranglers,
     });
     for (const f of lintFindings) {

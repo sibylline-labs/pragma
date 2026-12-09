@@ -3,7 +3,7 @@
  */
 
 import type { SeamSlug } from "../../contracts/errors";
-import { isSrn, OBJECT_NAME_RE, OBJECT_SRN_RE } from "../../contracts/srn";
+import { isSrn, OBJECT_NAME_RE, OBJECT_SRN_RE, parseMessageKind } from "../../contracts/srn";
 import {
   indexObjectRegistry,
   resolveObjectName,
@@ -31,7 +31,7 @@ export const SEAM_MARKERS = [
   "@eris:seam",
 ] as const;
 
-const SEAM_KEYS = ["calls", "carries", "contract", "gated_by", "via"] as const;
+const SEAM_KEYS = ["calls", "carries", "contract", "events", "gated_by", "via"] as const;
 const SEAM_PRAGMA_IDS = new Set(["python-seam-pragma", "ts-seam-pragma", "tsx-seam-pragma"]);
 const SEAM_MARKER_IDS = new Set(["python-seam-marker", "ts-seam-marker", "tsx-seam-marker"]);
 const NO_OBJECTS = indexObjectRegistry([], "seam lift");
@@ -53,6 +53,8 @@ export type SeamEntry = {
   gated_by?: string[];
   contract: string | null;
   carries?: SeamCarried[];
+  /** Message kinds this hop relays. */
+  events?: string[];
 };
 
 export type SeamError = PragmaError<SeamSlug>;
@@ -156,12 +158,29 @@ export function validateSeamBlock(
     }
   }
 
+  let events: string[] | undefined;
+  if ("events" in parsed && parsed.events !== null) {
+    const raw = Array.isArray(parsed.events) ? parsed.events : [parsed.events];
+    if (raw.length === 0) {
+      return { reason: "`events` must be non-empty when authored", slug: "seam-block-malformed" };
+    }
+    events = [];
+    for (let i = 0; i < raw.length; i++) {
+      const e = raw[i];
+      if (typeof e !== "string" || !parseMessageKind(e)) {
+        return { reason: `\`events[${i}]\` is not a valid message kind: ${String(e)}`, slug: "seam-block-malformed" };
+      }
+      if (!events.includes(e)) events.push(e);
+    }
+  }
+
   return {
     calls: parsed.calls,
     via,
     ...(gatedBy !== undefined ? { gated_by: gatedBy } : {}),
     contract,
     ...(carries !== undefined ? { carries } : {}),
+    ...(events !== undefined ? { events } : {}),
   };
 }
 

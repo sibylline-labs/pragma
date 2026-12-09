@@ -11,9 +11,12 @@ import {
   collectScanRoots,
   resolveEventOwner,
 } from "../core/graph/read-scope";
+import type { DescriptorRead } from "../core/events/descriptors";
+import type { CatalogueSet } from "../core/events/catalogue-set";
 import type { ServiceWranglerConfig } from "../core/graph/wrangler-facts";
 import { liftAllPragmas, type LiftedPragmas } from "../core/pragma/index";
 import { createFileSource, scanPragmas } from "./ast-grep";
+import { loadCatalogues, scanDescriptors } from "./events";
 import { getGitRepoSlug, getGitSha } from "./git";
 import { loadManifests } from "./manifest";
 import { loadWranglerConfigs } from "./wrangler";
@@ -23,6 +26,8 @@ export interface LoadedEstate {
   readonly manifests: readonly LoadedManifest[];
   readonly wranglers: readonly ServiceWranglerConfig[];
   readonly lifted: LiftedPragmas;
+  readonly catalogues: CatalogueSet;
+  readonly descriptors: DescriptorRead;
   readonly repo: string;
   readonly commitSha: string;
 }
@@ -49,9 +54,11 @@ export function loadEstate(rootDir: string, options: { readonly patternsConfig?:
     eventOwner: resolveEventOwner(manifests),
     objects: collectObjectRegistry(manifests),
   });
+  const catalogues = loadCatalogues(absRoot, manifests);
+  const descriptors = scanDescriptors(absRoot, scanRoots);
   const rootDoc = manifests.find((m) => m.isRoot);
   const repo = rootDoc?.manifest.repo?.github ?? getGitRepoSlug(absRoot) ?? "local";
   const commitSha = getGitSha(absRoot) ?? "0000000000000000000000000000000000000000";
 
-  return { rootDir: absRoot, manifests, wranglers, lifted, repo, commitSha };
+  return { rootDir: absRoot, manifests, wranglers, lifted, catalogues, descriptors, repo, commitSha };
 }

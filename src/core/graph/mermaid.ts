@@ -57,8 +57,15 @@ function nodeShape(id: string, node: Pick<Node, "kind" | "name">): string {
   return `${id}${open}"${escapeLabel(node.name)}"${close}`;
 }
 
-function edgeArrow(edge: Pick<Edge, "type" | "via">): string {
-  const label = edge.via ? `${edge.type} (${edge.via})` : edge.type;
+/** `type (via)`, plus the event count a hop carries (`calls (queue) · 2 events`). */
+function edgeLabel(edge: Pick<Edge, "type" | "via" | "events">): string {
+  const base = edge.via ? `${edge.type} (${edge.via})` : edge.type;
+  const n = edge.events?.length ?? 0;
+  return n === 0 ? base : `${base} · ${n} event${n === 1 ? "" : "s"}`;
+}
+
+function edgeArrow(edge: Pick<Edge, "type" | "via" | "events">): string {
+  const label = edgeLabel(edge);
   return `${EDGE_LINKS[edge.type]}|"${escapeLabel(label)}"|`;
 }
 
@@ -167,11 +174,11 @@ export function renderDiffMermaid(
   let edgeIdx = 0;
   const linkStyles: string[] = [];
   for (const e of diff.edges.added) {
-    lines.push(`  ${mermaidId(e.from, idMap)} -->|"+ ${escapeLabel(e.via ? `${e.type} (${e.via})` : e.type)}"| ${mermaidId(e.to, idMap)}`);
+    lines.push(`  ${mermaidId(e.from, idMap)} -->|"+ ${escapeLabel(edgeLabel(e))}"| ${mermaidId(e.to, idMap)}`);
     linkStyles.push(`  linkStyle ${edgeIdx++} stroke:#22c55e,stroke-width:2px`);
   }
   for (const e of diff.edges.removed) {
-    lines.push(`  ${mermaidId(e.from, idMap)} -.->|"- ${escapeLabel(e.via ? `${e.type} (${e.via})` : e.type)}"| ${mermaidId(e.to, idMap)}`);
+    lines.push(`  ${mermaidId(e.from, idMap)} -.->|"- ${escapeLabel(edgeLabel(e))}"| ${mermaidId(e.to, idMap)}`);
     linkStyles.push(`  linkStyle ${edgeIdx++} stroke:#ef4444,stroke-width:2px,stroke-dasharray:5 5`);
   }
   lines.push(...linkStyles);

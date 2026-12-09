@@ -1,9 +1,10 @@
 /**
- * Unified coordinator for lifting all six pragma families and key binding sites
+ * Unified coordinator for lifting all seven pragma families and key binding sites
  * from one `ast-grep` match stream. Pure (zero I/O).
  */
 
 import { liftActs, type ActsEntry, type ActsError, type ObjectRef } from "./acts";
+import { liftConsumes, type ConsumesEntry, type ConsumesError } from "./consumes";
 import type { AstGrepMatch } from "./core";
 import { liftEmits, type EmitsEntry, type EmitsError } from "./emits";
 import { liftKeys, type KeyEntry, type KeyError } from "./key";
@@ -13,6 +14,7 @@ import { liftSeams, type SeamEntry, type SeamError } from "./seam";
 import { liftUses, type UsesEntry, type UsesError } from "./uses";
 
 export * from "./acts";
+export * from "./consumes";
 export * from "./core";
 export * from "./emits";
 export * from "./key";
@@ -41,6 +43,8 @@ export interface LiftedPragmas {
   readonly queue_errors: QueueError[];
   readonly acts: ActsEntry[];
   readonly acts_errors: ActsError[];
+  readonly consumes: ConsumesEntry[];
+  readonly consumes_errors: ConsumesError[];
 }
 
 export function liftAllPragmas(
@@ -55,6 +59,7 @@ export function liftAllPragmas(
   const emits = liftEmits(matches, options.eventOwner ?? null);
   const queues = liftQueues(matches);
   const acts = liftActs(matches, objects);
+  const consumes = liftConsumes(matches);
 
   return {
     seams: seams.seams,
@@ -70,5 +75,7 @@ export function liftAllPragmas(
     queue_errors: queues.errors,
     acts: acts.acts,
     acts_errors: acts.errors,
+    consumes: consumes.consumes,
+    consumes_errors: consumes.errors,
   };
 }

@@ -39,6 +39,8 @@ export async function runLintCommand(argv: readonly string[]): Promise<number> {
     manifests: estate.manifests,
     lifted: estate.lifted,
     wranglers: estate.wranglers,
+    catalogues: estate.catalogues,
+    descriptors: estate.descriptors,
   });
   const errors = findings.filter((f) => f.severity === "error");
   const warnings = findings.filter((f) => f.severity === "warning");

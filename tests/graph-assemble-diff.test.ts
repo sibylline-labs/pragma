@@ -29,6 +29,8 @@ const EMPTY_LIFTED: LiftedPragmas = {
   queue_errors: [],
   acts: [],
   acts_errors: [],
+  consumes: [],
+  consumes_errors: [],
 };
 
 describe("graph assembly, target delta engine, and renderers", () => {

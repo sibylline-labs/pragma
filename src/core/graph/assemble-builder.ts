@@ -12,6 +12,7 @@ import type {
   NodeKind,
 } from "../../contracts/graph-schema";
 import { kindFromSrn, queueSrn, serviceSrn } from "../../contracts/srn";
+import type { EventGraph } from "../events/flows";
 import type { LiftedPragmas } from "../pragma/index";
 import { owningService, type ServiceScope } from "./read-scope";
 import { logicalWranglerName, type ServiceWranglerConfig } from "./wrangler-facts";
@@ -20,6 +21,13 @@ function defaultNameFromSrn(id: string): string {
   const parts = id.split(":");
   const rest = parts.slice(2).join(":");
   return rest.split("/").at(-1) || rest || id;
+}
+
+/** Order-preserving union of two string lists. */
+function union(a: readonly string[] | undefined, b: readonly string[]): string[] {
+  const out = [...(a ?? [])];
+  for (const x of b) if (!out.includes(x)) out.push(x);
+  return out;
 }
 
 export interface GraphBuilder {
@@ -80,6 +88,9 @@ export function createGraphBuilder(commitSha: string, derivedAt: string): GraphB
       if (extra.contract && !existing.contract) existing.contract = extra.contract;
       if (extra.gated_by && !existing.gated_by) existing.gated_by = extra.gated_by;
       if (extra.carries && !existing.carries) existing.carries = extra.carries;
+      if (extra.events) existing.events = union(existing.events, extra.events);
+      if (extra.subjects) existing.subjects = union(existing.subjects, extra.subjects);
+      if (extra.role && !existing.role) existing.role = extra.role;
       return existing;
     }
     const edge: Edge = {
@@ -95,6 +106,9 @@ export function createGraphBuilder(commitSha: string, derivedAt: string): GraphB
       ...(extra.provenance !== undefined ? { provenance: extra.provenance } : {}),
       ...(extra.derived_from !== undefined ? { derived_from: extra.derived_from } : {}),
       ...(extra.metadata !== undefined ? { metadata: extra.metadata } : {}),
+      ...(extra.events !== undefined ? { events: [...extra.events] } : {}),
+      ...(extra.subjects !== undefined ? { subjects: [...extra.subjects] } : {}),
+      ...(extra.role !== undefined ? { role: extra.role } : {}),
     };
     edges.set(id, edge);
     return edge;
@@ -226,5 +240,27 @@ export function applyWranglerEdges(
         builder.addEdge("consumes", svcId, id, { via: "queue", provenance: "derived" });
       }
     }
+  }
+}
+
+/** Apply derived `event` nodes and their hop and semantic edges. */
+export function applyEventGraph(builder: GraphBuilder, graph: EventGraph, defaultRepo: string): void {
+  for (const n of graph.nodes) {
+    const node = builder.ensureNode(n.id, "event", n.name);
+    if (n.actions !== undefined && node.actions === undefined) node.actions = [...n.actions];
+    if (n.subjects !== undefined && node.subjects === undefined) node.subjects = [...n.subjects];
+    if (n.envelope !== undefined && node.envelope === undefined) node.envelope = n.envelope;
+    for (const d of n.declarations) node.declarations.push(builder.makeDecl(defaultRepo, d.path, d.symbol));
+  }
+  for (const e of graph.edges) {
+    builder.ensureNode(e.to);
+    builder.addEdge(e.type, e.from, e.to, {
+      ...(e.via !== undefined ? { via: e.via } : {}),
+      ...(e.events !== undefined ? { events: [...e.events] } : {}),
+      ...(e.subjects !== undefined ? { subjects: [...e.subjects] } : {}),
+      ...(e.role !== undefined ? { role: e.role } : {}),
+      provenance: e.provenance,
+      declarations: e.declarations.map((d) => builder.makeDecl(defaultRepo, d.path, d.symbol)),
+    });
   }
 }
