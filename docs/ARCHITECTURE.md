@@ -7,16 +7,17 @@ pragma.yaml / eris.yaml + wrangler.{json,jsonc,toml} + source files
   -> ast-grep pooled scan (patterns/sgconfig.yml)
   -> pure pragma lifters + non-crossing marker reconciliation (src/core/pragma/)
   -> estate lint checks (src/core/lint/)
-  -> deterministic GraphIngest 0.7.0 assembler (src/core/graph/assemble.ts)
+  -> deterministic GraphIngest 0.8.0 assembler (src/core/graph/assemble.ts)
   -> renderers (JSON, Mermaid, interactive HTML) & boundary checker (src/core/policy/)
 ```
 
-## GraphIngest 0.7.0 Compatibility
+## GraphIngest 0.8.0 Compatibility
 
-`pragma graph --format json` emits a deterministic `GraphIngest` (`schema_version: "0.7.0"`) payload:
+`pragma graph --format json` emits a deterministic `GraphIngest` (`schema_version: "0.8.0"`) payload, and every reader accepts `0.7.0` and `0.8.0` documents (`pragma graph --graph <file>` renders an existing one):
 
-- **Nodes**: `service`, `config_key`, `resource`, `contract`, `flag`, `dynamic_config`, `chain_address`, `pint_scope`, `sri_resource`.
-- **Edges**: `calls`, `consumes`, `provides`, `inherits`, `shares_resource`, `maps_to` (keyed as `<type>:<from>-><to>`).
+- **Nodes**: `service`, `config_key`, `resource`, `contract`, `flag`, `dynamic_config`, `chain_address`, `pint_scope`, `sri_resource`, `event`, `entrypoint`.
+- **Edges**: `calls`, `consumes`, `provides`, `inherits`, `shares_resource`, `maps_to`, `emits` (keyed as `<type>:<from>-><to>`). `emits` runs producer → event; a consumer `consumes` the event with an optional `role` (`handle`, `archive`, `relay`).
+- **Events and entrypoints**: an event is `srn:event:<owner>/<name>[@<major>]` with a one- to three-segment dotted name (`ask`, `member.left@1`), and may state `actions`, `subjects` and `envelope`. An entrypoint is `srn:entrypoint:<service>/<door>` and may state `exposure`, `auth`, `principals` and `impact_floor`; an `auth` entry of kind `none` needs a non-empty `because`, a `delegated` one needs `verified_by`, and neither `auth` nor `principals` may be empty. These are governance metadata: nothing authorizes a request from them.
 - **Open `EnvSlug` & `env_mappings`**: any environment slug matching `/^[a-z0-9][a-z0-9._-]{0,63}$/` (for example `staging`, `production`, `eu-west-1`) is accepted in manifests and projected onto optional `env_mappings[]`.
 - **Secret Default-Deny**: `plain` and `tf` keys inherit across leaf services and `discover.reads` scopes; `secret` keys on a root manifest never fan out automatically unless explicitly granted via `consumed_by:`.
 

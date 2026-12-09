@@ -6,6 +6,8 @@ export const SRN_BRANCHES = [
   "^srn:resource:[a-z0-9][a-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)+$",
   "^srn:contract:[a-z0-9][a-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)+$",
   "^srn:service:[a-z0-9][a-z0-9_.-]*$",
+  "^srn:event:[a-z0-9][a-z0-9_.-]*/[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}(@[1-9][0-9]*)?$",
+  "^srn:entrypoint:[a-z0-9][a-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$",
   "^srn:(flag|dynamic_config|pint_scope|sri_resource|chain_address|config):.+$",
 ] as const;
 
@@ -25,6 +27,8 @@ const PREFIX_TO_KIND: Readonly<Record<string, string>> = {
   chain_address: "chain_address",
   resource: "resource",
   config: "config_key",
+  event: "event",
+  entrypoint: "entrypoint",
 };
 
 export function kindFromSrn(srn: string): string | null {
@@ -40,7 +44,8 @@ export const OBJECT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 export const OBJECT_SRN_RE = /^srn:contract:([a-z0-9][a-z0-9_.-]*)\/object\/([A-Za-z0-9][A-Za-z0-9_.-]*)$/;
 export const INVARIANT_SRN_RE =
   /^srn:contract:([a-z0-9][a-z0-9_.-]*)\/invariant\/([A-Za-z0-9][A-Za-z0-9_.-]*)\/([A-Za-z0-9][A-Za-z0-9_.-]*)$/;
-export const EVENT_NAME_RE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
+/** An event name: one to three dot-separated segments (`ask`, `member.left`, `billing.invoice.paid`). */
+export const EVENT_NAME_RE = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){0,2}$/;
 export const EVENT_SRN_RE = /^srn:contract:([a-z0-9][a-z0-9_.-]*)\/event\/([^/]+)$/;
 export const QUEUE_NAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 export const QUEUE_SRN_PREFIX = "srn:resource:cloudflare/queue/";

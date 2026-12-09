@@ -1,5 +1,5 @@
 /**
- * Pure code-derived architecture graph assembler (`GraphIngest` 0.7.0).
+ * Pure code-derived architecture graph assembler (`GraphIngest` 0.8.0).
  * Combines manifests, pragma-wins config keys, pragma seams, and wrangler facts.
  */
 

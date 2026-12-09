@@ -92,7 +92,7 @@ pragma check --delta proposal/target.delta.json
 ### Graph Export & Pre-Code Target Deltas
 
 ```bash
-# Assemble GraphIngest 0.7.0 JSON, Mermaid flowchart, or interactive HTML
+# Assemble GraphIngest 0.8.0 JSON, Mermaid flowchart, or interactive HTML
 pragma graph --format json --out architecture.json
 pragma graph --format mermaid --direction LR --include-keys
 pragma graph --format html --out architecture.html

@@ -4,7 +4,7 @@
  */
 
 import { compareCodepoints } from "../../contracts/errors";
-import type { Edge, GraphIngest, Node } from "../../contracts/graph-schema";
+import type { Edge, EdgeType, GraphIngest, Node, NodeKind } from "../../contracts/graph-schema";
 import type { GraphDiffBody } from "./target-diff";
 
 export const PR_COMMENT_MARKER = "<!-- pragma-architecture-diff -->";
@@ -26,26 +26,40 @@ function escapeLabel(text: string): string {
   return text.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
 }
 
+/** The Mermaid node shape for each kind, as `[open, close]` around the quoted label. */
+export const NODE_SHAPES: Record<NodeKind, readonly [string, string]> = {
+  service: ["[", "]"],
+  resource: ["[(", ")]"],
+  config_key: ["{{", "}}"],
+  contract: ["([", "])"],
+  flag: ["(", ")"],
+  dynamic_config: ["(", ")"],
+  pint_scope: ["(", ")"],
+  sri_resource: ["(", ")"],
+  chain_address: ["(", ")"],
+  event: [">", "]"],
+  entrypoint: ["[/", "/]"],
+};
+
+/** The Mermaid link for each edge type: solid for synchronous calls, dotted for the rest. */
+export const EDGE_LINKS: Record<EdgeType, string> = {
+  calls: "-->",
+  consumes: "-.->",
+  provides: "-.->",
+  inherits: "-.->",
+  shares_resource: "-.->",
+  maps_to: "-.->",
+  emits: "==>",
+};
+
 function nodeShape(id: string, node: Pick<Node, "kind" | "name">): string {
-  const label = escapeLabel(node.name);
-  switch (node.kind) {
-    case "service":
-      return `${id}["${label}"]`;
-    case "resource":
-      return `${id}[("${label}")]`;
-    case "config_key":
-      return `${id}{{"${label}"}}`;
-    case "contract":
-      return `${id}(["${label}"])`;
-    default:
-      return `${id}("${label}")`;
-  }
+  const [open, close] = NODE_SHAPES[node.kind];
+  return `${id}${open}"${escapeLabel(node.name)}"${close}`;
 }
 
 function edgeArrow(edge: Pick<Edge, "type" | "via">): string {
   const label = edge.via ? `${edge.type} (${edge.via})` : edge.type;
-  const safe = escapeLabel(label);
-  return edge.type === "calls" ? `-->|"${safe}"|` : `-.->|"${safe}"|`;
+  return `${EDGE_LINKS[edge.type]}|"${escapeLabel(label)}"|`;
 }
 
 export interface MermaidOptions {
@@ -68,6 +82,8 @@ export function renderGraphMermaid(graph: GraphIngest, opts: MermaidOptions = {}
     "  classDef resource fill:#1f3d2b,stroke:#4ade80,color:#f8fafc",
     "  classDef contract fill:#3b2754,stroke:#c084fc,color:#f8fafc",
     "  classDef config_key fill:#423117,stroke:#fbbf24,color:#fef3c7",
+    "  classDef event fill:#4a1d33,stroke:#f472b6,color:#fce7f3",
+    "  classDef entrypoint fill:#3f2a12,stroke:#fb923c,color:#ffedd5",
     "  classDef other fill:#27272a,stroke:#a1a1aa,color:#f4f4f5",
   ];
 
@@ -77,7 +93,7 @@ export function renderGraphMermaid(graph: GraphIngest, opts: MermaidOptions = {}
     arr.push(n);
     groups.set(n.kind, arr);
   }
-  const knownClasses = new Set(["service", "resource", "contract", "config_key"]);
+  const knownClasses = new Set(["service", "resource", "contract", "config_key", "event", "entrypoint"]);
   for (const kind of [...groups.keys()].sort(compareCodepoints)) {
     const members = groups.get(kind)!;
     lines.push(`  subgraph ${kind}s["${kind}"]`);
