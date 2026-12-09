@@ -13,7 +13,7 @@
 
 import type { EdgeType } from "../../contracts/graph-schema";
 import { eventNodeSrn } from "../../contracts/srn";
-import type { EventConsumerRole, FlowTransport } from "../pragma/consumes";
+import type { EventConsumerRole, FlowTransport } from "./types";
 import type { LiftedPragmas } from "../pragma/index";
 import { catalogueEntryFor } from "./catalogue";
 import type { CatalogueSet, CatalogueTransport, ResolvedCatalogue } from "./catalogue-set";

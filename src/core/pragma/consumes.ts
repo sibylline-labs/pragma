@@ -4,7 +4,6 @@
  */
 
 import type { ConsumesSlug } from "../../contracts/errors";
-import { EventRole } from "../../contracts/graph-schema";
 import { normalizeQueueSrn, normalizeServiceSrn, parseMessageKind } from "../../contracts/srn";
 import {
   byPosition,
@@ -17,16 +16,14 @@ import {
   type PragmaError,
   type PragmaFamily,
 } from "./core";
+import { EVENT_ROLES, isEventRole, type EventConsumerRole, type FlowTransport } from "../events/types";
 
 export const CONSUMES_MARKERS = ["@pragma:consumes", "pragma:consumes", "eris:consumes", "@eris:consumes"] as const;
 const CONSUMES_KEYS = ["consumes", "dead_letter_queue", "from", "queue", "role", "subjects"] as const;
 const CONSUMES_PRAGMA_IDS = new Set(["python-consumes-pragma", "ts-consumes-pragma", "tsx-consumes-pragma"]);
 const CONSUMES_MARKER_IDS = new Set(["python-consumes-marker", "ts-consumes-marker", "tsx-consumes-marker"]);
 
-export type EventConsumerRole = (typeof EventRole.options)[number];
-
-/** Where consumed events arrive from: a queue SRN or a service SRN (a bus). */
-export type FlowTransport = { readonly queue: string } | { readonly service: string };
+export type { EventConsumerRole, FlowTransport };
 
 export type ConsumesEntry = {
   file: string;
@@ -112,11 +109,10 @@ export function validateConsumesBlock(parsed: Record<string, unknown>): Parsed |
 
   let role: EventConsumerRole | null = null;
   if ("role" in parsed && parsed.role !== null) {
-    const r = EventRole.safeParse(parsed.role);
-    if (!r.success) {
-      return { reason: `\`role\` must be one of ${EventRole.options.join(", ")}, got ${JSON.stringify(parsed.role)}`, slug: "consumes-block-malformed" };
+    if (!isEventRole(parsed.role)) {
+      return { reason: `\`role\` must be one of ${EVENT_ROLES.join(", ")}, got ${JSON.stringify(parsed.role)}`, slug: "consumes-block-malformed" };
     }
-    role = r.data;
+    role = parsed.role;
   }
 
   return { transport, consumes: kinds, ...(subjects !== undefined ? { subjects } : {}), dead_letter_queue: dlq, role };

@@ -7,3 +7,4 @@ export * from "./catalogue-set";
 export * from "./lex";
 export * from "./module-decls";
 export * from "./static-value";
+export * from "./types";

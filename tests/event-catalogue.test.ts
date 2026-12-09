@@ -169,3 +169,31 @@ class X { defineEventProducer(spec: Spec): Out { return spec; } }
     }
   });
 });
+
+describe("descriptors in semicolon-free modules", () => {
+  // admits: regression: a descriptor call followed by a new statement on the next line (no semicolon) reads
+  test("reads calls without statement terminators", () => {
+    const src = 'const a = sdk.defineEventProducer({ queue: "q", emits: ["a.b@1"] })\nconst b = 1\n';
+    const r = readEventDescriptors(src, "x.ts");
+    expect(r.errors).toEqual([]);
+    expect(r.descriptors.map((d) => d.symbol)).toEqual(["a"]);
+  });
+});
+
+describe("catalogues in semicolon-free modules", () => {
+  // admits: regression: a catalogue followed by another statement with no semicolon reads, and a later duplicate is still seen
+  test("reads without statement terminators", () => {
+    expect(read('export const KINDS = ["a.b@1"]\nexport const OTHER = 1\n').value?.kinds).toEqual(["a.b@1"]);
+    expect(read('export const KINDS = { ask: ["x"] } as const\nexport type K = keyof typeof KINDS\n').value?.kinds).toEqual(["ask"]);
+    expect(read('export const KINDS = ["a.b@1"] as const\nexport const KINDS = ["c.d@1"]\n').value).toBeNull();
+  });
+});
+
+describe("static entrypoint", () => {
+  // admits: contract: the dependency-free role list matches the graph schema's EventRole enum
+  test("EVENT_ROLES mirrors the graph schema", async () => {
+    const { EventRole } = await import("../src/contracts/graph-schema");
+    const { EVENT_ROLES } = await import("../src/core/events/static");
+    expect([...EVENT_ROLES]).toEqual([...EventRole.options]);
+  });
+});

@@ -14,11 +14,10 @@
  * is unreadable (`descriptor-unreadable`) rather than guessed. Pure (zero I/O).
  */
 
-import { EventRole } from "../../contracts/graph-schema";
 import { normalizeQueueSrn, normalizeServiceSrn, parseMessageKind } from "../../contracts/srn";
-import type { EventConsumerRole, FlowTransport } from "../pragma/consumes";
+import { EVENT_ROLES, isEventRole, type EventConsumerRole, type FlowTransport } from "./types";
 import { lexTs } from "./lex";
-import { readValue, TokenCursor, type StaticValue } from "./static-value";
+import { readArgs, TokenCursor, type StaticValue } from "./static-value";
 
 export const PRODUCER_CALLEE = "defineEventProducer";
 export const CONSUMER_CALLEE = "defineEventConsumer";
@@ -101,25 +100,22 @@ export function readEventDescriptors(text: string, file: string): DescriptorRead
     // `name(…): T {` or `name(…) {` is a method or function signature, not a call.
     c.skipGroup();
     if (c.isPunct("{") || c.isPunct(":") || c.isPunct("=>")) continue;
-    c.pos = start;
-    const call = readValue(c);
+    c.pos = i + 1;
+    if (c.isPunct("<")) c.skipAngles();
+    const args = readArgs(c);
     const symbol = symbolBefore(toks, start);
     const direction = t.value === PRODUCER_CALLEE ? "emit" : "consume";
     const fail = (why: string): void => {
       errors.push({ file, line: t.line, symbol, slug: "descriptor-unreadable", message: `${t.value} at line ${t.line}: ${why}` });
     };
-    if (call.t !== "call") {
-      fail("the call's arguments are not static");
-      continue;
-    }
-    if (call.args.length !== 1 || call.args[0]!.t !== "obj") {
+    if (args.length !== 1 || args[0]!.t !== "obj") {
       fail("pass exactly one object literal");
       continue;
     }
     const allowed = direction === "emit" ? PRODUCER_KEYS : CONSUMER_KEYS;
     const fields = new Map<string, StaticValue>();
     let bad: string | null = null;
-    for (const m of call.args[0]!.members) {
+    for (const m of args[0]!.members) {
       if (m.key === null || m.shorthand) {
         bad = `line ${m.line}: a spread, computed or shorthand member cannot be read statically`;
         break;
@@ -203,12 +199,11 @@ export function readEventDescriptors(text: string, file: string): DescriptorRead
     let role: EventConsumerRole | null = null;
     const rv = one("role");
     if (rv !== undefined) {
-      const r = EventRole.safeParse(rv);
-      if (!r.success) {
-        fail(`\`role\` must be one of ${EventRole.options.join(", ")}`);
+      if (!isEventRole(rv)) {
+        fail(`\`role\` must be one of ${EVENT_ROLES.join(", ")}`);
         continue;
       }
-      role = r.data;
+      role = rv;
     }
 
     descriptors.push({

@@ -68,11 +68,16 @@ export class TokenCursor {
     }
   }
 
-  /** Skip until a depth-0 token in `stop` (not consumed) or the end. */
-  skipUntil(stop: ReadonlySet<string>): void {
+  /**
+   * Skip until a depth-0 token in `stop` (not consumed) or the end. With `asi`, a line that
+   * starts a new statement (`export`, `const`, …) also stops it, as automatic semicolon
+   * insertion would.
+   */
+  skipUntil(stop: ReadonlySet<string>, asi = false): void {
     while (this.pos < this.toks.length) {
       const t = this.toks[this.pos]!;
       if (t.kind === "punct" && (stop.has(t.value) || CLOSERS.has(t.value))) return;
+      if (asi && newStatement(this)) return;
       this.skipOne();
     }
   }
@@ -105,6 +110,30 @@ export class TokenCursor {
 }
 
 const VALUE_END = new Set([",", ";"]);
+const STATEMENT_WORDS = new Set(["export", "import", "const", "let", "var", "type", "interface", "function", "class", "enum", "declare", "default"]);
+
+/** Does the cursor sit on the first token of a new line that starts a statement? */
+function newStatement(c: TokenCursor): boolean {
+  const t = c.peek();
+  const prev = c.peek(-1);
+  return t !== undefined && prev !== undefined && t.line > prev.line && t.kind === "ident" && STATEMENT_WORDS.has(t.value);
+}
+
+/** At `(`: read the call's arguments and move past the closing `)`. */
+export function readArgs(c: TokenCursor): StaticValue[] {
+  c.pos++;
+  const args: StaticValue[] = [];
+  while (c.peek() !== undefined && !c.isPunct(")")) {
+    if (c.isPunct(",")) {
+      c.pos++;
+      continue;
+    }
+    args.push(readValue(c));
+    if (!c.isPunct(",") && !c.isPunct(")")) c.skipUntil(VALUE_END);
+  }
+  c.pos++;
+  return args;
+}
 
 /** Read the value at the cursor; stops before a depth-0 `,` `;` or closer. */
 export function readValue(c: TokenCursor): StaticValue {
@@ -148,18 +177,7 @@ export function readValue(c: TokenCursor): StaticValue {
     }
     if (c.isPunct("<")) c.skipAngles();
     if (c.isPunct("(")) {
-      c.pos++;
-      const args: StaticValue[] = [];
-      while (c.peek() !== undefined && !c.isPunct(")")) {
-        if (c.isPunct(",")) {
-          c.pos++;
-          continue;
-        }
-        args.push(readValue(c));
-        if (!c.isPunct(",") && !c.isPunct(")")) c.skipUntil(VALUE_END);
-      }
-      c.pos++;
-      value = { t: "call", callee: parts.join("."), args, line };
+      value = { t: "call", callee: parts.join("."), args: readArgs(c), line };
     } else {
       c.pos = start;
       c.skipOne();
@@ -171,11 +189,11 @@ export function readValue(c: TokenCursor): StaticValue {
 
   // `as const`, `as T`, `satisfies T` keep the value; anything else makes it opaque.
   if (c.isIdent("as") || c.isIdent("satisfies")) {
-    c.skipUntil(VALUE_END);
+    c.skipUntil(VALUE_END, true);
     return value;
   }
   const next = c.peek();
-  if (next !== undefined && !(next.kind === "punct" && (VALUE_END.has(next.value) || CLOSERS.has(next.value)))) {
+  if (next !== undefined && !newStatement(c) && !(next.kind === "punct" && (VALUE_END.has(next.value) || CLOSERS.has(next.value)))) {
     c.skipUntil(VALUE_END);
     return { t: "opaque", line };
   }
