@@ -3,7 +3,7 @@
  * Zero external CDN assets, stylesheets, or network calls. Pure (zero I/O).
  */
 
-import type { GraphIngest } from "../../contracts/graph-schema";
+import type { EdgeType, GraphIngest, NodeKind } from "../../contracts/graph-schema";
 import { renderGraphMermaid } from "./mermaid";
 
 function safeEmbedJson(value: unknown): string {
@@ -19,10 +19,36 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** Node stroke colour per kind. */
+export const KIND_COLORS: Record<NodeKind, string> = {
+  service: "#38bdf8",
+  resource: "#4ade80",
+  contract: "#c084fc",
+  config_key: "#fbbf24",
+  event: "#f472b6",
+  entrypoint: "#fb923c",
+  flag: "#94a3b8",
+  dynamic_config: "#94a3b8",
+  pint_scope: "#94a3b8",
+  sri_resource: "#94a3b8",
+  chain_address: "#94a3b8",
+};
+
+/** Edge stroke dash per edge type ("" is solid). */
+export const EDGE_DASHES: Record<EdgeType, string> = {
+  calls: "",
+  emits: "1 3",
+  consumes: "4 4",
+  provides: "4 4",
+  inherits: "4 4",
+  shares_resource: "4 4",
+  maps_to: "4 4",
+};
+
 export function renderGraphHtml(graph: GraphIngest, title?: string): string {
   const heading = escapeHtml(title ?? `Pragma Architecture — ${graph.source}`);
   const mermaid = renderGraphMermaid(graph, { includeConfigKeys: false });
-  const payload = safeEmbedJson({ graph, mermaid });
+  const payload = safeEmbedJson({ graph, mermaid, colors: KIND_COLORS, dashes: EDGE_DASHES });
 
   return `<!doctype html>
 <html lang="en">
@@ -97,8 +123,7 @@ export function renderGraphHtml(graph: GraphIngest, title?: string): string {
 <script id="pragma-data" type="application/json">${payload}</script>
 <script>
 (() => {
-  const { graph, mermaid } = JSON.parse(document.getElementById("pragma-data").textContent);
-  const colors = { service: "#38bdf8", resource: "#4ade80", contract: "#c084fc", config_key: "#fbbf24" };
+  const { graph, mermaid, colors, dashes } = JSON.parse(document.getElementById("pragma-data").textContent);
   const kinds = [...new Set(graph.nodes.map((n) => n.kind))].sort();
   const activeKinds = new Set(kinds.filter((k) => k !== "config_key"));
   if (activeKinds.size === 0) kinds.forEach((k) => activeKinds.add(k));
@@ -172,7 +197,7 @@ export function renderGraphHtml(graph: GraphIngest, title?: string): string {
     const visibleEdges = graph.edges.filter((e) => visibleSet.has(e.from) && visibleSet.has(e.to));
     statsEl.textContent = \`\${visibleNodes.length}/\${graph.nodes.length} nodes · \${visibleEdges.length}/\${graph.edges.length} edges\`;
 
-    const order = ["service", "contract", "resource", "flag", "dynamic_config", "config_key"];
+    const order = ["entrypoint", "service", "event", "contract", "resource", "flag", "dynamic_config", "config_key"];
     const lanes = new Map();
     for (const n of visibleNodes) {
       const k = n.kind;
@@ -200,7 +225,8 @@ export function renderGraphHtml(graph: GraphIngest, title?: string): string {
       path.setAttribute("fill", "none");
       path.setAttribute("stroke", hi ? "#38bdf8" : "#334155");
       path.setAttribute("stroke-width", hi ? "2" : "1.2");
-      if (e.type !== "calls") path.setAttribute("stroke-dasharray", "4 4");
+      const dash = dashes[e.type] ?? "4 4";
+      if (dash) path.setAttribute("stroke-dasharray", dash);
       path.setAttribute("marker-end", hi ? "url(#arrow-hi)" : "url(#arrow)");
       viewport.append(path);
     }
