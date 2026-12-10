@@ -5,11 +5,9 @@
  * updates the PR comment via the GitHub REST API (skipped on `--dry-run`).
  */
 
-import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { SCHEMA_VERSION, type GraphIngest } from "../src/contracts/graph-schema";
 import {
   applyDelta,
   assembleGraph,
@@ -24,11 +22,13 @@ import {
 } from "../src/core/graph/index";
 import { lintEstate } from "../src/core/lint/checks";
 import {
+  checkEntrypointPosture,
   checkForbiddenImports,
   checkGraph,
   formatBoundaryFinding,
   parseBoundaryGraph,
 } from "../src/core/policy/index";
+import { assembleBaseGraph, emptyGraph } from "../src/io/base-graph";
 import { changedTargetDeltas } from "../src/io/git";
 import { loadBoundaryPolicy, readForbiddenImportSources } from "../src/io/policy-loader";
 import { loadEstate } from "../src/io/workspace";
@@ -52,52 +52,6 @@ function parsePrEvent(eventPath: string | undefined): PrEventInfo | null {
     return { repo, prNumber, baseSha: raw.pull_request?.base?.sha ?? raw.pull_request?.base?.ref };
   } catch {
     return null;
-  }
-}
-
-function emptyGraph(): GraphIngest {
-  return {
-    schema_version: SCHEMA_VERSION,
-    source: "empty-base",
-    generated_at: "1970-01-01T00:00:00.000Z",
-    nodes: [],
-    edges: [],
-    observations: [],
-    verdicts: [],
-    bindings: [],
-    proposals: [],
-    probe_definitions: [],
-  };
-}
-
-/** Render the base ref's graph using a detached worktree inside `.git/` (never `/tmp`). */
-function assembleBaseGraph(cwd: string, baseRef: string): GraphIngest {
-  const gitDirRes = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { cwd, encoding: "utf8" });
-  if (gitDirRes.status !== 0) return emptyGraph();
-  const verify = spawnSync("git", ["rev-parse", "--verify", `${baseRef}^{commit}`], { cwd, encoding: "utf8" });
-  if (verify.status !== 0) return emptyGraph();
-
-  const baseSha = verify.stdout.trim();
-  const wtDir = join(gitDirRes.stdout.trim(), `pragma-base-${process.pid}-${Date.now()}`);
-  const add = spawnSync("git", ["worktree", "add", "--detach", wtDir, baseSha], { cwd, encoding: "utf8" });
-  if (add.status !== 0) return emptyGraph();
-
-  try {
-    const baseEstate = loadEstate(wtDir);
-    return assembleGraph({
-      manifests: baseEstate.manifests,
-      lifted: baseEstate.lifted,
-      catalogues: baseEstate.catalogues,
-      descriptors: baseEstate.descriptors.descriptors,
-      wranglers: baseEstate.wranglers,
-      repo: baseEstate.repo,
-      commitSha: baseEstate.commitSha,
-    });
-  } catch {
-    return emptyGraph();
-  } finally {
-    spawnSync("git", ["worktree", "remove", "--force", wtDir], { cwd, encoding: "utf8" });
-    rmSync(wtDir, { recursive: true, force: true });
   }
 }
 
@@ -160,6 +114,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
     lifted: estate.lifted,
     catalogues: estate.catalogues,
     descriptors: estate.descriptors.descriptors,
+    doors: estate.doors.doors,
     wranglers: estate.wranglers,
     repo: estate.repo,
     commitSha: estate.commitSha,
@@ -173,6 +128,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
       lifted: estate.lifted,
       catalogues: estate.catalogues,
       descriptors: estate.descriptors,
+      doors: estate.doors,
       wranglers: estate.wranglers,
     });
     for (const f of lintFindings) {
@@ -181,8 +137,15 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
     }
   }
 
+  const baseGraph = assembleBaseGraph(workdir, baseRef) ?? emptyGraph();
   let boundaryFindings = 0;
   if (runCheck) {
+    const posture = checkEntrypointPosture(baseGraph, headGraph);
+    for (const f of posture.blocking) {
+      boundaryFindings++;
+      findingsSummary.push(formatBoundaryFinding(`${baseRef}..HEAD`, f));
+    }
+    for (const f of posture.notices) findingsSummary.push(`notice ${formatBoundaryFinding(`${baseRef}..HEAD`, f)}`);
     const { policy } = loadBoundaryPolicy(workdir, policyArg);
     const rootManifest = estate.manifests.find((m) => m.isRoot);
     const effective =
@@ -213,7 +176,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
           checkBaselineSha(bBytes, delta.baseline.sha256, delta.baseline.file);
           const baseG = parseGraphFile(parseJsonFile(bBytes, delta.baseline.file), delta.baseline.file);
           const targetG = applyDelta(baseG, delta);
-          for (const f of checkGraph(parseBoundaryGraph(targetG), effective, { mode: "target" })) {
+          for (const f of [...checkGraph(parseBoundaryGraph(targetG), effective, { mode: "target" }), ...checkEntrypointPosture(baseG, targetG).blocking]) {
             boundaryFindings++;
             findingsSummary.push(formatBoundaryFinding(dPath, f));
           }
@@ -225,7 +188,6 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
     }
   }
 
-  const baseGraph = assembleBaseGraph(workdir, baseRef);
   const diff = diffGraphs(baseGraph, headGraph);
   const mermaidDiff = renderDiffMermaid(diff, headGraph);
   const markdown = renderPrCommentMarkdown({

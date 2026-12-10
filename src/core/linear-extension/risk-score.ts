@@ -23,12 +23,14 @@ export type CheckRiskAreaName =
   | "Pragma Boundaries"
   | "Vendor Seams"
   | "Config & Event Boundaries"
+  | "Entrypoint Posture"
   | "Target Delta";
 
 const CHECK_AREA_ORDER: readonly CheckRiskAreaName[] = [
   "Pragma Boundaries",
   "Vendor Seams",
   "Config & Event Boundaries",
+  "Entrypoint Posture",
   "Target Delta",
 ];
 
@@ -45,6 +47,10 @@ export const BOUNDARY_RULE_RISK: Record<
   "vendor-edge": { area: "Vendor Seams", level: 4 },
   "edge-key": { area: "Config & Event Boundaries", level: 4 },
   "event-edge": { area: "Config & Event Boundaries", level: 4 },
+  "auth-weakened": { area: "Entrypoint Posture", level: 4 },
+  "principal-widened": { area: "Entrypoint Posture", level: 4 },
+  "delegated-dangling": { area: "Entrypoint Posture", level: 4 },
+  "exposure-widened": { area: "Entrypoint Posture", level: 3 },
   "delta-unapplied": { area: "Target Delta", level: 4 },
   "delta-unchecked": { area: "Target Delta", level: 3 },
 };

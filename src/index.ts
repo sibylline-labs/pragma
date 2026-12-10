@@ -3,6 +3,7 @@
  */
 
 export * from "./contracts/index";
+export * from "./core/entrypoints/index";
 export * from "./core/events/index";
 export * from "./core/graph/index";
 export * from "./core/linear-extension/index";

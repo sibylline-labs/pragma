@@ -52,9 +52,16 @@ export const EDGE_LINKS: Record<EdgeType, string> = {
   emits: "==>",
 };
 
-function nodeShape(id: string, node: Pick<Node, "kind" | "name">): string {
+/** A door's badge: `exposure · auth kinds`, with `auth?` when auth is unstated. */
+export function doorBadge(node: Pick<Node, "exposure" | "auth">): string {
+  const auth = node.auth === undefined ? "auth?" : [...new Set(node.auth.map((a) => a.kind))].join("+");
+  return `${node.exposure ?? "exposure?"} · ${auth}`;
+}
+
+function nodeShape(id: string, node: Pick<Node, "kind" | "name" | "exposure" | "auth">): string {
   const [open, close] = NODE_SHAPES[node.kind];
-  return `${id}${open}"${escapeLabel(node.name)}"${close}`;
+  const label = node.kind === "entrypoint" ? `${node.name} · ${doorBadge(node)}` : node.name;
+  return `${id}${open}"${escapeLabel(label)}"${close}`;
 }
 
 /** `type (via)`, plus the event count a hop carries (`calls (queue) · 2 events`). */

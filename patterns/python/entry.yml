@@ -1,0 +1,44 @@
+# External door pragmas (`@pragma:entry`, `eris:entry`).
+id: python-entry-pragma
+language: python
+severity: hint
+message: entry pragma in function docstring
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: string
+  regex: '@?(?:pragma|eris):entry'
+  inside:
+    kind: expression_statement
+    nthChild: 1
+    inside:
+      kind: block
+      inside:
+        kind: function_definition
+        all:
+          - has: { field: name, pattern: $SYMBOL }
+          - any:
+              - inside:
+                  stopBy: end
+                  kind: class_definition
+                  has: { field: name, pattern: $CLASS }
+              - not:
+                  inside:
+                    stopBy: end
+                    kind: class_definition
+---
+id: python-entry-marker
+language: python
+severity: hint
+message: entry marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma|eris):entry'
+  any:
+    - kind: string
+    - kind: comment

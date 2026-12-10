@@ -113,7 +113,27 @@ export const EVENT_SLUGS = [
 ] as const;
 export type EventSlug = (typeof EVENT_SLUGS)[number];
 
-export type PragmaSlug = SeamSlug | KeySlug | UsesSlug | EmitsSlug | QueueSlug | ActsSlug | ConsumesSlug;
+/** External doors (`@pragma:entry`, `defineEntrypoint`): authoring and the G-Auth gates. */
+export const ENTRY_SLUGS = [
+  "entry-marker-unlifted",
+  "entry-line-comment",
+  "entry-duplicate-marker",
+  "entry-duplicate-key",
+  "entry-block-malformed",
+  "entry-vocab-unknown",
+  "entry-srn-invalid",
+  "entry-auth-missing",
+  "entry-auth-none-unjustified",
+  "entry-delegated-unverified",
+  "entry-exposure-missing",
+  "entry-host-unresolved",
+  "entry-door-duplicate",
+  "entry-derived-redundant",
+  "entry-undeclared",
+] as const;
+export type EntrySlug = (typeof ENTRY_SLUGS)[number];
+
+export type PragmaSlug = SeamSlug | KeySlug | UsesSlug | EmitsSlug | QueueSlug | ActsSlug | ConsumesSlug | EntrySlug;
 
 export const GRAPH_TARGET_SLUGS = [
   "graph-target-invalid",
@@ -137,6 +157,10 @@ export const BOUNDARY_RULES = [
   "delta-unchecked",
   "forbidden-import",
   "event-edge",
+  "auth-weakened",
+  "principal-widened",
+  "delegated-dangling",
+  "exposure-widened",
 ] as const;
 export type BoundaryRule = (typeof BOUNDARY_RULES)[number];
 
@@ -173,6 +197,7 @@ export const ALL_ERROR_SLUGS: readonly ErrorSlug[] = [
   ...QUEUE_SLUGS,
   ...ACTS_SLUGS,
   ...CONSUMES_SLUGS,
+  ...ENTRY_SLUGS,
   ...EVENT_SLUGS,
   ...GRAPH_TARGET_SLUGS,
   ...BOUNDARY_RULES,

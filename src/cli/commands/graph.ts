@@ -59,6 +59,7 @@ export async function runGraphCommand(argv: readonly string[]): Promise<number> 
       lifted: estate.lifted,
       catalogues: estate.catalogues,
       descriptors: estate.descriptors.descriptors,
+      doors: estate.doors.doors,
       wranglers: estate.wranglers,
       repo: estate.repo,
       commitSha: estate.commitSha,

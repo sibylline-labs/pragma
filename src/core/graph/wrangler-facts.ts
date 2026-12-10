@@ -16,9 +16,19 @@ export interface WranglerQueueConsumer {
   readonly dead_letter_queue?: string;
 }
 
+/** What a scope says about public reachability. Absent booleans were not stated. */
+export interface WranglerReach {
+  /** Count of `routes` entries plus a `route`, custom domains included. */
+  readonly routes: number;
+  readonly workers_dev?: boolean;
+  readonly preview_urls?: boolean;
+}
+
 export interface WranglerScopeBindings {
   /** Empty string for top-level, else the env name under `env.<e>`. */
   readonly scope: string;
+  /** Absent on configs built before exposure was read; treated as the top-level defaults. */
+  readonly reach?: WranglerReach;
   readonly services: readonly { binding: string; service: string }[];
   readonly r2_buckets: readonly { binding: string; bucket_name: string }[];
   readonly kv_namespaces: readonly { binding: string }[];
@@ -70,4 +80,39 @@ export function summarizeQueueBindings(cfg: ServiceWranglerConfig): QueueBinding
     }
   }
   return { producers, consumers, dlqs };
+}
+
+/** A Worker's reachability: `public` from the internet, or `binding` (other Workers only). */
+export type WranglerExposure = "public" | "binding";
+
+export interface ServiceExposure {
+  readonly exposure: WranglerExposure;
+  /** The wrangler config the exposure was read from. */
+  readonly file: string;
+  /** Why, for a finding's message: the first scope and key that made it public. */
+  readonly because: string;
+}
+
+/**
+ * Derive a Worker's exposure from its config. A scope is public when it has a route or custom
+ * domain, `workers_dev: true`, `preview_urls: true`, or no `workers_dev` and no route (wrangler
+ * then deploys to its account subdomain). An env scope inherits the top-level keys it does not set. The
+ * Worker is public when any scope is.
+ */
+export function serviceExposure(cfg: ServiceWranglerConfig): ServiceExposure {
+  const top = cfg.scopes.find((s) => s.scope === "")?.reach ?? { routes: 0 };
+  for (const s of cfg.scopes) {
+    const own = s.reach ?? { routes: 0 };
+    const routes = s.scope === "" || own.routes > 0 ? own.routes : top.routes;
+    const workersDev = own.workers_dev ?? top.workers_dev ?? routes === 0;
+    const previews = own.preview_urls ?? top.preview_urls ?? workersDev;
+    const where = s.scope === "" ? cfg.file : `${cfg.file} env.${s.scope}`;
+    if (routes > 0) return { exposure: "public", file: cfg.file, because: `${where} declares ${routes} route(s)` };
+    if (workersDev) {
+      const stated = own.workers_dev !== undefined || top.workers_dev !== undefined;
+      return { exposure: "public", file: cfg.file, because: stated ? `${where} sets workers_dev: true` : `${where} has no route and no workers_dev, so it deploys to its account subdomain` };
+    }
+    if (previews) return { exposure: "public", file: cfg.file, because: `${where} sets preview_urls: true` };
+  }
+  return { exposure: "binding", file: cfg.file, because: `${cfg.file} has no route, workers_dev: false and no preview URLs` };
 }

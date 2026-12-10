@@ -99,8 +99,17 @@ function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeB
     return queue ? [{ queue, ...(dlq ? { dead_letter_queue: dlq } : {}) }] : [];
   });
 
+  const routeList = Array.isArray(raw.routes) ? raw.routes : [];
+  const routes = routeList.length + (raw.route !== undefined && raw.route !== null && raw.route !== "" ? 1 : 0);
+  const reach = {
+    routes,
+    ...(typeof raw.workers_dev === "boolean" ? { workers_dev: raw.workers_dev } : {}),
+    ...(typeof raw.preview_urls === "boolean" ? { preview_urls: raw.preview_urls } : {}),
+  };
+
   return {
     scope,
+    reach,
     services,
     r2_buckets,
     kv_namespaces,

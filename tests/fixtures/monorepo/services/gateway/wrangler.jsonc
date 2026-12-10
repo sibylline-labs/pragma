@@ -1,5 +1,7 @@
 {
   // Gateway Cloudflare bindings
+  "workers_dev": false,
+  "routes": [{ "pattern": "api.example.com", "custom_domain": true }],
   "queues": {
     "producers": [
       { "binding": "BILLING_JOBS", "queue": "billing-jobs-production" }

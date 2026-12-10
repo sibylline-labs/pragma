@@ -1,4 +1,5 @@
 export * from "./ast-grep";
+export * from "./base-graph";
 export * from "./env";
 export * from "./events";
 export * from "./git";

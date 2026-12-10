@@ -27,6 +27,8 @@ import {
   type FileRef,
 } from "../../core/graph/index";
 import { formatDiffLinearExtension } from "../../core/linear-extension/index";
+import { checkEntrypointPosture, type PostureReport } from "../../core/policy/posture";
+import type { GraphIngest } from "../../contracts/graph-schema";
 import { getGitSha } from "../../io/git";
 
 const HEX_SHA_40 = /^[0-9a-f]{40}$/i;
@@ -45,6 +47,19 @@ function mergeContextNodes(
   for (const n of left.nodes) byId.set(n.id, n);
   for (const n of right.nodes) byId.set(n.id, n);
   return { nodes: [...byId.values()] };
+}
+
+/** Entrypoint posture lines appended to the text diff: blocking regressions, then notices. */
+function postureText(r: PostureReport): string {
+  const lines = [
+    ...r.blocking.map((f) => `  ! ${f.rule} ${f.message}`),
+    ...r.notices.map((f) => `  ? ${f.rule} ${f.message}`),
+  ];
+  return lines.length === 0 ? "" : `posture:\n${lines.join("\n")}\n`;
+}
+
+function withPosture(payload: object, left: GraphIngest, right: GraphIngest): object {
+  return { ...payload, posture: checkEntrypointPosture(left, right) };
 }
 
 export async function runDiffCommand(argv: readonly string[]): Promise<number> {
@@ -142,14 +157,14 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
     const body = diffGraphs(baseline, target);
     const leftRef: FileRef = { file: delta.baseline.file, sha256: sha256Hex(baselineBytes) };
     if (values.format === "json") {
-      process.stdout.write(`${JSON.stringify(graphDiffPayload(body, leftRef, first.ref), null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify(withPosture(graphDiffPayload(body, leftRef, first.ref), baseline, target), null, 2)}\n`);
     } else if (values.format === "mermaid") {
       process.stdout.write(renderDiffMermaid(body, target));
     } else if (values.format === "linear-extension") {
       const ctx = mergeContextNodes(baseline, target);
       process.stdout.write(`${formatDiffLinearExtension(body, { contextGraph: ctx, sha: commitSha })}\n`);
     } else {
-      process.stdout.write(formatDiffText(body));
+      process.stdout.write(formatDiffText(body) + postureText(checkEntrypointPosture(baseline, target)));
     }
     return 0;
   }
@@ -161,14 +176,14 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
   const body = diffGraphs(leftGraph, rightGraph);
 
   if (values.format === "json") {
-    process.stdout.write(`${JSON.stringify(graphDiffPayload(body, first.ref, second.ref), null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(withPosture(graphDiffPayload(body, first.ref, second.ref), leftGraph, rightGraph), null, 2)}\n`);
   } else if (values.format === "mermaid") {
     process.stdout.write(renderDiffMermaid(body, rightGraph));
   } else if (values.format === "linear-extension") {
     const ctx = mergeContextNodes(leftGraph, rightGraph);
     process.stdout.write(`${formatDiffLinearExtension(body, { contextGraph: ctx, sha: commitSha })}\n`);
   } else {
-    process.stdout.write(formatDiffText(body));
+    process.stdout.write(formatDiffText(body) + postureText(checkEntrypointPosture(leftGraph, rightGraph)));
   }
   return 0;
 }

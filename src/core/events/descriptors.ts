@@ -17,7 +17,8 @@
 import { normalizeQueueSrn, normalizeServiceSrn, parseMessageKind } from "../../contracts/srn";
 import { EVENT_ROLES, isEventRole, type EventConsumerRole, type FlowTransport } from "./types";
 import { lexTs } from "./lex";
-import { readArgs, TokenCursor, type StaticValue } from "./static-value";
+import { findDescriptorCalls } from "./calls";
+import type { StaticValue } from "./static-value";
 
 export const PRODUCER_CALLEE = "defineEventProducer";
 export const CONSUMER_CALLEE = "defineEventConsumer";
@@ -66,13 +67,6 @@ function strings(v: StaticValue): string[] | null {
   return out;
 }
 
-function symbolBefore(toks: ReturnType<typeof lexTs> & object, at: number): string {
-  const a = toks[at - 1];
-  const b = toks[at - 2];
-  if (a?.kind === "punct" && (a.value === "=" || a.value === ":") && b?.kind === "ident") return b.value;
-  return "";
-}
-
 /** Read every descriptor call in one source file. */
 export function readEventDescriptors(text: string, file: string): DescriptorRead {
   const descriptors: EventDescriptor[] = [];
@@ -84,26 +78,10 @@ export function readEventDescriptors(text: string, file: string): DescriptorRead
     return { descriptors, errors };
   }
 
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i]!;
-    if (t.kind !== "ident" || !CALLEES.has(t.value)) continue;
-    // Walk back over a qualifier (`a.b.defineEventProducer`).
-    let start = i;
-    while (start >= 2 && toks[start - 1]!.kind === "punct" && (toks[start - 1]!.value === "." || toks[start - 1]!.value === "?.") && toks[start - 2]!.kind === "ident") {
-      start -= 2;
-    }
-    const prev = toks[start - 1];
-    if (prev?.kind === "ident" && (prev.value === "function" || prev.value === "typeof")) continue;
-    const c = new TokenCursor(toks, i + 1);
-    if (c.isPunct("<") && !c.skipAngles()) continue;
-    if (!c.isPunct("(")) continue;
-    // `name(…): T {` or `name(…) {` is a method or function signature, not a call.
-    c.skipGroup();
-    if (c.isPunct("{") || c.isPunct(":") || c.isPunct("=>")) continue;
-    c.pos = i + 1;
-    if (c.isPunct("<")) c.skipAngles();
-    const args = readArgs(c);
-    const symbol = symbolBefore(toks, start);
+  for (const call of findDescriptorCalls(toks, CALLEES)) {
+    const t = { value: call.callee, line: call.line };
+    const args = call.args;
+    const symbol = call.symbol;
     const direction = t.value === PRODUCER_CALLEE ? "emit" : "consume";
     const fail = (why: string): void => {
       errors.push({ file, line: t.line, symbol, slug: "descriptor-unreadable", message: `${t.value} at line ${t.line}: ${why}` });

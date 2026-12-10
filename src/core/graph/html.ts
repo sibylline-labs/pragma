@@ -179,6 +179,7 @@ export function renderGraphHtml(graph: GraphIngest, title?: string): string {
         <span class="k">SRN</span><span style="font-family:monospace;font-size:11px">\${esc(node.id)}</span>
         \${node.owner ? \`<span class="k">Owner</span><span>\${esc(node.owner)}</span>\` : ""}
         \${node.key_type ? \`<span class="k">Key type</span><span>\${esc(node.key_type)}</span>\` : ""}
+        \${node.kind === "entrypoint" ? \`<span class="k">Exposure</span><span>\${esc(node.exposure || "unstated")}</span><span class="k">Auth</span><span>\${esc((node.auth || []).map((a) => a.kind + (a.verified_by ? " → " + a.verified_by : "")).join(", ") || "unstated")}</span><span class="k">Principals</span><span>\${esc((node.principals || []).join(", ") || "unstated")}</span>\` : ""}
       </div>
       <h2>Outgoing (\${outgoing.length})</h2>
       <ul class="list">\${outgoing.map((e) => edgeItem(e, e.to)).join("") || "<li>none</li>"}</ul>
@@ -249,7 +250,7 @@ export function renderGraphHtml(graph: GraphIngest, title?: string): string {
       const sub = document.createElementNS(ns, "text");
       sub.setAttribute("x", "12"); sub.setAttribute("y", "36");
       sub.setAttribute("fill", "#94a3b8"); sub.setAttribute("font-size", "10");
-      sub.textContent = n.kind;
+      sub.textContent = n.kind === "entrypoint" ? n.kind + " · " + (n.exposure || "exposure?") + " · " + ((n.auth || []).map((a) => a.kind).join("+") || "auth?") : n.kind;
       g.append(rect, label, sub);
       g.addEventListener("click", () => { selectedId = n.id; render(); });
       viewport.append(g);
