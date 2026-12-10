@@ -200,4 +200,111 @@ describe("pragma CLI end-to-end integration", () => {
     const graph = GraphIngest.parse(JSON.parse(res.stdout));
     expect(graph.nodes.length).toBeGreaterThanOrEqual(4);
   });
+  // admits: integration: spawns real bin/pragma.ts subprocess for check and diff with --format linear-extension and --sha, verifying stdout comment parse, exit codes 0/1, and malformed --sha cli-usage error
+  test("emits valid linear:extension blocks and exit codes from pragma check and pragma diff CLI subprocesses", () => {
+    const pinnedSha = "cd34".repeat(10);
+    const cleanCheck = runPragma([
+      "check",
+      "--cwd",
+      MONOREPO_FIXTURE,
+      "--format",
+      "linear-extension",
+      "--sha",
+      pinnedSha,
+    ]);
+    expect(cleanCheck.code).toBe(0);
+    expect(cleanCheck.stdout.trim().startsWith("<!-- linear:extension ")).toBe(true);
+    expect(cleanCheck.stdout.trim().endsWith(" -->")).toBe(true);
+    const cleanEnvelope = JSON.parse(
+      cleanCheck.stdout.trim().slice("<!-- linear:extension ".length, -" -->".length),
+    ) as { version: number; plugins: Array<{ plugin: string; level: number; sha?: string }> };
+    expect(cleanEnvelope.version).toBe(1);
+    expect(cleanEnvelope.plugins[0]?.plugin).toBe("riskScore");
+    expect(cleanEnvelope.plugins[0]?.level).toBe(1);
+    expect(cleanEnvelope.plugins[0]?.sha).toBe(pinnedSha);
+
+    // Violation check -> exit 1 + level 4
+    const tmp = mkdtempSync(join(scratchBase, "cli-lin-ext-"));
+    tempDirs.push(tmp);
+    cpSync(MONOREPO_FIXTURE, tmp, { recursive: true });
+    writeFileSync(
+      join(tmp, "apps/web/src/app.tsx"),
+      `import { routeCheckout } from "../../../services/gateway/src/index";\nexport const x = routeCheckout;\n`,
+      "utf8",
+    );
+    const brokenCheck = runPragma(["check", "--cwd", tmp, "--format", "linear-extension", "--sha", pinnedSha]);
+    expect(brokenCheck.code).toBe(1);
+    const brokenEnvelope = JSON.parse(
+      brokenCheck.stdout.trim().slice("<!-- linear:extension ".length, -" -->".length),
+    ) as { plugins: Array<{ level: number }> };
+    expect(brokenEnvelope.plugins[0]?.level).toBe(4);
+
+    // Diff target.delta.json -> exit 0 + level 2..3, and --rendered mismatch -> exit 1 + level 4
+    const graphRes = runPragma(["graph", "--cwd", MONOREPO_FIXTURE, "--format", "json"]);
+    expect(graphRes.code).toBe(0);
+    const baselinePath = join(tmp, "baseline.json");
+    writeFileSync(baselinePath, graphRes.stdout, "utf8");
+    const deltaPath = join(tmp, "target.delta.json");
+    writeFileSync(
+      deltaPath,
+      JSON.stringify({
+        kind: "pragma.graph-target",
+        version: 1,
+        baseline: { file: "baseline.json", sha256: sha256Hex(graphRes.stdout) },
+        nodes: {
+          add: [
+            {
+              id: "srn:entrypoint:gateway/webhook",
+              kind: "entrypoint",
+              name: "webhook",
+              exposure: "webhook",
+              auth: [{ kind: "webhook-hmac" }],
+              principals: ["vendor"],
+            },
+          ],
+        },
+        edges: {
+          add: [
+            {
+              id: "calls:srn:service:billing->srn:service:gateway",
+              type: "calls",
+              from: "srn:service:billing",
+              to: "srn:service:gateway",
+            },
+          ],
+        },
+      }),
+      "utf8",
+    );
+
+    const diffRes = runPragma(["diff", deltaPath, "--format", "linear-extension", "--sha", pinnedSha]);
+    expect(diffRes.code).toBe(0);
+    const diffEnvelope = JSON.parse(
+      diffRes.stdout.trim().slice("<!-- linear:extension ".length, -" -->".length),
+    ) as { plugins: Array<{ level: number; sha?: string; areas?: Array<{ name: string }> }> };
+    expect(diffEnvelope.plugins[0]?.level).toBe(3);
+    expect(diffEnvelope.plugins[0]?.sha).toBe(pinnedSha);
+    expect(diffEnvelope.plugins[0]?.areas?.map((a) => a.name)).toContain("External Entrypoints");
+
+    const gatedFail = runPragma([
+      "diff",
+      deltaPath,
+      "--rendered",
+      baselinePath,
+      "--format",
+      "linear-extension",
+      "--sha",
+      pinnedSha,
+    ]);
+    expect(gatedFail.code).toBe(1);
+    const gatedEnvelope = JSON.parse(
+      gatedFail.stdout.trim().slice("<!-- linear:extension ".length, -" -->".length),
+    ) as { plugins: Array<{ level: number }> };
+    expect(gatedEnvelope.plugins[0]?.level).toBe(4);
+
+    // Invalid --sha -> fail closed with cli-usage
+    const badSha = runPragma(["check", "--cwd", MONOREPO_FIXTURE, "--format", "linear-extension", "--sha", "xyz"]);
+    expect(badSha.code).toBe(1);
+    expect(badSha.stderr).toContain("cli-usage");
+  });
 });

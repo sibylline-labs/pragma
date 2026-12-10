@@ -19,8 +19,8 @@ Usage:
 Commands:
   lint      Scan and validate inline pragmas (@pragma:* / eris:*) and manifests
   graph     Assemble architecture graph (--format json|mermaid|html)
-  check     Enforce boundary policy (pragma.boundaries.{yaml,yml,json,ts}) over code and target deltas
-  diff      Diff a target.delta.json or two GraphIngest JSON files (--format text|json|mermaid)
+  check     Enforce boundary policy (--format text|json|linear-extension) over code and target deltas
+  diff      Diff a target.delta.json or two GraphIngest JSON files (--format text|json|mermaid|linear-extension)
   push      Optionally push assembled GraphIngest JSON to an explicitly configured URL
 
 Options:
