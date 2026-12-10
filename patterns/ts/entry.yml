@@ -1,0 +1,110 @@
+# External door pragmas (`@pragma:entry`, `eris:entry`).
+id: ts-entry-pragma
+language: typescript
+severity: hint
+message: entry pragma in JSDoc block
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: comment
+  all:
+    - regex: '^/\*\*'
+    - regex: '@?(?:pragma|eris):entry'
+  precedes:
+    any:
+      - kind: export_statement
+        has:
+          stopBy: neighbor
+          field: declaration
+          any:
+            - has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+            - kind: lexical_declaration
+              has:
+                stopBy: neighbor
+                kind: variable_declarator
+                has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: function_declaration
+        has: { field: name, pattern: $SYMBOL }
+      - kind: lexical_declaration
+        has:
+          stopBy: neighbor
+          kind: variable_declarator
+          has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: method_definition
+        has: { field: name, pattern: $SYMBOL }
+      - kind: decorator
+        precedes:
+          kind: method_definition
+          has: { field: name, pattern: $SYMBOL }
+---
+id: tsx-entry-pragma
+language: tsx
+severity: hint
+message: entry pragma in JSDoc block
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  kind: comment
+  all:
+    - regex: '^/\*\*'
+    - regex: '@?(?:pragma|eris):entry'
+  precedes:
+    any:
+      - kind: export_statement
+        has:
+          stopBy: neighbor
+          field: declaration
+          any:
+            - has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+            - kind: lexical_declaration
+              has:
+                stopBy: neighbor
+                kind: variable_declarator
+                has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: function_declaration
+        has: { field: name, pattern: $SYMBOL }
+      - kind: lexical_declaration
+        has:
+          stopBy: neighbor
+          kind: variable_declarator
+          has: { stopBy: neighbor, field: name, pattern: $SYMBOL }
+      - kind: method_definition
+        has: { field: name, pattern: $SYMBOL }
+      - kind: decorator
+        precedes:
+          kind: method_definition
+          has: { field: name, pattern: $SYMBOL }
+---
+id: ts-entry-marker
+language: typescript
+severity: hint
+message: entry marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma|eris):entry'
+  any:
+    - kind: comment
+    - kind: string
+    - kind: template_string
+---
+id: tsx-entry-marker
+language: tsx
+severity: hint
+message: entry marker (reconciled against lifted pragmas)
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+rule:
+  regex: '@?(?:pragma|eris):entry'
+  any:
+    - kind: comment
+    - kind: string
+    - kind: template_string

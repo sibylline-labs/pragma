@@ -13,6 +13,9 @@ import { collectFlowSites, transportId } from "../events/flows";
 import { checkEventFlows } from "../events/gates";
 import type { LiftedPragmas } from "../pragma/index";
 import { checkEstateKeys } from "./key-checks";
+import type { DoorDescriptorRead } from "../entrypoints/descriptor";
+import { checkEntrypoints } from "../entrypoints/gates";
+import { resolveDoors } from "../entrypoints/doors";
 
 export type LintSeverity = "error" | "warning";
 
@@ -33,6 +36,8 @@ export interface EstateLintInput {
   readonly catalogues?: CatalogueSet;
   /** Declarative descriptors read from code, with the ones that could not be read. */
   readonly descriptors?: DescriptorRead | readonly EventDescriptor[];
+  /** Door descriptors read from code (`defineEntrypoint`). */
+  readonly doors?: DoorDescriptorRead;
 }
 
 function pushPragmaErrors(findings: LintFinding[], lifted: LiftedPragmas): void {
@@ -44,6 +49,7 @@ function pushPragmaErrors(findings: LintFinding[], lifted: LiftedPragmas): void 
     lifted.queue_errors,
     lifted.acts_errors,
     lifted.consumes_errors,
+    lifted.entry_errors,
   ];
   for (const errs of groups) {
     for (const e of errs) {
@@ -260,6 +266,11 @@ export function lintEstate(input: EstateLintInput): LintFinding[] {
       owningService: owner,
     }),
   );
+
+  for (const e of input.doors?.errors ?? []) {
+    findings.push({ severity: "error", slug: e.slug, file: e.file, line: e.line, symbol: e.symbol, message: e.message });
+  }
+  findings.push(...checkEntrypoints(resolveDoors([...(input.doors?.doors ?? []), ...input.lifted.entries], owner, input.wranglers ?? [])));
 
   findings.sort((a, b) =>
     a.file !== b.file

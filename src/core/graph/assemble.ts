@@ -19,6 +19,9 @@ import { collectFlowSites, deriveEventGraph } from "../events/flows";
 import { applyEventGraph, applyPragmaEdges, applyWranglerEdges, createGraphBuilder } from "./assemble-builder";
 import { buildServiceScopes, owningService, readersOfFile } from "./read-scope";
 import type { ServiceWranglerConfig } from "./wrangler-facts";
+import type { DoorSite } from "../entrypoints/types";
+import { resolveDoors } from "../entrypoints/doors";
+import { applyEntrypointGraph } from "../entrypoints/graph";
 
 export interface AssembleGraphInput {
   readonly manifests: readonly LoadedManifest[];
@@ -28,6 +31,8 @@ export interface AssembleGraphInput {
   readonly catalogues?: CatalogueSet;
   /** Declarative producer and consumer descriptors read from code. */
   readonly descriptors?: readonly EventDescriptor[];
+  /** Door descriptors read from code (`defineEntrypoint`); `@pragma:entry` doors come from `lifted`. */
+  readonly doors?: readonly DoorSite[];
   readonly repo?: string;
   readonly commitSha?: string;
   readonly source?: string;
@@ -220,6 +225,9 @@ export function assembleGraph(input: AssembleGraphInput): GraphIngest {
   applyWranglerEdges(builder, input.wranglers ?? []);
   const sites = collectFlowSites(input.lifted, input.descriptors ?? [], (f) => owningService(f, scopes));
   applyEventGraph(builder, deriveEventGraph(input.catalogues ?? { catalogues: [], failures: [] }, sites), defaultRepo);
+
+  const owner = (f: string) => owningService(f, scopes);
+  applyEntrypointGraph(builder, resolveDoors([...(input.doors ?? []), ...input.lifted.entries], owner, input.wranglers ?? []).doors, defaultRepo);
 
   const byId = (a: { id: string }, b: { id: string }) => compareCodepoints(a.id, b.id);
   return {

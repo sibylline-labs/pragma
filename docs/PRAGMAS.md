@@ -131,7 +131,8 @@ transport's catalogue gate instead of calling every kind unknown.
 
 ## Declarative descriptors (no pragma)
 
-A framework or codebase can state flows in code that `pragma` reads statically:
+A framework or codebase can state flows in code that `pragma` reads statically (doors use
+`defineEntrypoint`, under `@pragma:entry` below):
 
 ```ts
 import { defineEventConsumer, defineEventProducer } from "@sibylline-labs/pragma";
@@ -153,6 +154,87 @@ pragma restating it is `emits-derived-redundant` / `consumes-derived-redundant`.
 (`event-uncatalogued`), requires typed handlers on catalogued queues, rejects redundant pragmas,
 and warns on catalogued events nothing emits (`event-unemitted`) or that are only archived
 (`event-archive-only`).
+
+## `@pragma:entry` (alias: `eris:entry`)
+
+Declares an external door: one way into a service from outside it (an API, a webhook, an OAuth
+callback, a web app). It mints `srn:entrypoint:<host-service>/<door>`, where the host is the
+service whose `discover.paths` owns the file, with `host -provides-> door` and
+`door -calls-> target` edges. Use it for hosts no descriptor or wrangler config describes; a
+door a `defineEntrypoint` descriptor already declares is `entry-derived-redundant`.
+
+```ts
+/**
+ * Authenticated dashboard shell covering every signed-in route.
+ *
+ * @pragma:entry
+ *   door: app
+ *   exposure: public
+ *   auth:
+ *     - kind: session-cookie
+ *       gate: srn:contract:accounts/object/session
+ *   principals: [user, admin]
+ *   impact_floor: U1
+ */
+export const Route = createFileRoute("/_app")({ component: AppShell });
+```
+
+| Key | Required | Values |
+|---|---|---|
+| `door` | yes | `/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/`; split doors only when exposure, auth, principals or target differ |
+| `exposure` | when not derived | `public`, `webhook`, `binding`. A Worker's exposure is derived from its wrangler config; restating the derived value is `entry-derived-redundant` |
+| `auth` | yes | list of `{ kind, gate?, verified_by?, because? }`; `kind` is `bearer`, `session-cookie`, `webhook-hmac`, `oauth-callback`, `delegated` or `none` |
+| `principals` | yes | `anonymous`, `user`, `admin`, `service`, `vendor`, `operator` |
+| `impact_floor` | no | `U0`–`U3` |
+| `calls` | no | services (bare names or SRNs) the door hands requests to |
+
+Absent `auth` is never `none`. `kind: none` needs a non-empty `because:` and `principals`
+including `anonymous`. `kind: delegated` names `verified_by:`, a service that itself declares a
+door with concrete auth (the edge sheds load and strips credentials; the verifier checks the
+caller), and draws `door -calls-> verifier`.
+
+### Exposure derivation (wrangler)
+
+A Worker is `public` when any scope of its `wrangler.{json,jsonc,toml}` has a `route` or
+`routes` entry (custom domains included), `workers_dev: true`, `preview_urls: true`, or neither
+`workers_dev` nor a route (wrangler then deploys it to its account subdomain). An `env.<name>`
+scope inherits the top-level keys it does not set. Otherwise it is `binding`: reachable only
+through other Workers' service bindings. A door with no stated exposure takes its host's.
+
+### Door descriptors (`defineEntrypoint`)
+
+```ts
+import { defineEntrypoint } from "@sibylline-labs/pragma/static";
+
+export const webhookGithub = defineEntrypoint({
+  door: "webhook-github",
+  exposure: "webhook",
+  auth: [{ kind: "delegated", verified_by: "ingest-github" }],
+  principals: ["vendor"],
+});
+
+export const api = router(routes, {
+  door: defineEntrypoint({ door: "api", auth: [{ kind: "bearer" }], principals: ["user"], calls: ["billing"] }),
+});
+```
+
+Any function named `defineEntrypoint` is read the same way (qualified calls such as
+`sdk.defineEntrypoint(…)` and type arguments included), wherever an expression may sit, so a
+framework can export its own and attach it to its router. Its single argument must be an object
+literal of string literals, arrays and nested object literals; a spread, a shorthand member or a
+computed value is `descriptor-unreadable`. When routes are built inside a per-request closure,
+put the descriptor on a module-level `const`. The descriptor's doors are drawn with
+`provenance: derived`.
+
+### Door gates (G-Auth) and posture (G-Posture)
+
+`pragma lint` fails a Worker reachable from the internet that declares no door
+(`entry-undeclared`), a door without auth or principals (`entry-auth-missing`), an unjustified
+`none` (`entry-auth-none-unjustified`), and delegation that does not end at a concrete check
+(`entry-delegated-unverified`). `pragma check` compares the base ref's graph (and each target
+delta's baseline) with head and fails `auth-weakened`, `principal-widened` and
+`delegated-dangling`; `pragma diff` and the PR comment also report `exposure-widened`.
+`docs/ERRORS.md` lists every slug.
 
 ## `@pragma:acts` (alias: `eris:acts`)
 

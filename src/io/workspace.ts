@@ -12,11 +12,12 @@ import {
   resolveEventOwner,
 } from "../core/graph/read-scope";
 import type { DescriptorRead } from "../core/events/descriptors";
+import type { DoorDescriptorRead } from "../core/entrypoints/descriptor";
 import type { CatalogueSet } from "../core/events/catalogue-set";
 import type { ServiceWranglerConfig } from "../core/graph/wrangler-facts";
 import { liftAllPragmas, type LiftedPragmas } from "../core/pragma/index";
 import { createFileSource, scanPragmas } from "./ast-grep";
-import { loadCatalogues, scanDescriptors } from "./events";
+import { loadCatalogues, scanDescriptors, scanDoorDescriptors } from "./events";
 import { getGitRepoSlug, getGitSha } from "./git";
 import { loadManifests } from "./manifest";
 import { loadWranglerConfigs } from "./wrangler";
@@ -28,6 +29,8 @@ export interface LoadedEstate {
   readonly lifted: LiftedPragmas;
   readonly catalogues: CatalogueSet;
   readonly descriptors: DescriptorRead;
+  /** Door descriptors (`defineEntrypoint`) read from code, with the ones that could not be read. */
+  readonly doors: DoorDescriptorRead;
   readonly repo: string;
   readonly commitSha: string;
 }
@@ -56,9 +59,10 @@ export function loadEstate(rootDir: string, options: { readonly patternsConfig?:
   });
   const catalogues = loadCatalogues(absRoot, manifests);
   const descriptors = scanDescriptors(absRoot, scanRoots);
+  const doors = scanDoorDescriptors(absRoot, scanRoots);
   const rootDoc = manifests.find((m) => m.isRoot);
   const repo = rootDoc?.manifest.repo?.github ?? getGitRepoSlug(absRoot) ?? "local";
   const commitSha = getGitSha(absRoot) ?? "0000000000000000000000000000000000000000";
 
-  return { rootDir: absRoot, manifests, wranglers, lifted, catalogues, descriptors, repo, commitSha };
+  return { rootDir: absRoot, manifests, wranglers, lifted, catalogues, descriptors, doors, repo, commitSha };
 }

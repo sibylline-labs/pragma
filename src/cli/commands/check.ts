@@ -18,12 +18,14 @@ import {
 } from "../../core/graph/index";
 import { formatCheckLinearExtension } from "../../core/linear-extension/index";
 import {
+  checkEntrypointPosture,
   checkForbiddenImports,
   checkGraph,
   formatBoundaryReport,
   parseBoundaryGraph,
   type BoundarySourceResult,
 } from "../../core/policy/index";
+import { assembleBaseGraph } from "../../io/base-graph";
 import { changedTargetDeltas, getGitSha } from "../../io/git";
 import { loadBoundaryPolicy, readForbiddenImportSources } from "../../io/policy-loader";
 import { loadEstate } from "../../io/workspace";
@@ -46,7 +48,10 @@ function judgeDeltaFile(
     const target = applyDelta(baseline, delta);
     return {
       source: relOrAbsDelta,
-      findings: checkGraph(parseBoundaryGraph(target), policy, { mode: "target" }),
+      findings: [
+        ...checkGraph(parseBoundaryGraph(target), policy, { mode: "target" }),
+        ...checkEntrypointPosture(baseline, target).blocking,
+      ],
     };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -129,6 +134,7 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
       lifted: estate.lifted,
       catalogues: estate.catalogues,
       descriptors: estate.descriptors.descriptors,
+      doors: estate.doors.doors,
       wranglers: estate.wranglers,
       repo: estate.repo,
       commitSha: estate.commitSha,
@@ -149,6 +155,16 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
 
     const explicitBase = (values.base ?? process.env.BASE_SHA ?? "").trim();
     const baseRef = explicitBase || "origin/main";
+    const baseGraph = assembleBaseGraph(rootDir, baseRef);
+    if (baseGraph !== null) {
+      results.push({ source: `${baseRef}..HEAD`, findings: checkEntrypointPosture(baseGraph, graph).blocking });
+    } else if (explicitBase !== "") {
+      results.push({
+        source: baseRef,
+        findings: [{ rule: "delta-unchecked", subject: baseRef, message: "the base graph cannot be assembled, so entrypoint posture is unchecked" }],
+      });
+    }
+
     const changed = changedTargetDeltas(rootDir, baseRef);
     if (!changed.ok) {
       if (explicitBase !== "") {

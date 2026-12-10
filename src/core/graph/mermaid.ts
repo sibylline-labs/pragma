@@ -52,9 +52,16 @@ export const EDGE_LINKS: Record<EdgeType, string> = {
   emits: "==>",
 };
 
-function nodeShape(id: string, node: Pick<Node, "kind" | "name">): string {
+/** A door's badge: `exposure · auth kinds`, with `auth?` when auth is unstated. */
+export function doorBadge(node: Pick<Node, "exposure" | "auth">): string {
+  const auth = node.auth === undefined ? "auth?" : [...new Set(node.auth.map((a) => a.kind))].join("+");
+  return `${node.exposure ?? "exposure?"} · ${auth}`;
+}
+
+function nodeShape(id: string, node: Pick<Node, "kind" | "name" | "exposure" | "auth">): string {
   const [open, close] = NODE_SHAPES[node.kind];
-  return `${id}${open}"${escapeLabel(node.name)}"${close}`;
+  const label = node.kind === "entrypoint" ? `${node.name} · ${doorBadge(node)}` : node.name;
+  return `${id}${open}"${escapeLabel(label)}"${close}`;
 }
 
 /** `type (via)`, plus the event count a hop carries (`calls (queue) · 2 events`). */
@@ -193,6 +200,15 @@ export interface PrCommentInput {
   readonly findingsSummary: readonly string[];
 }
 
+/** A table row counting external doors the diff adds, removes or changes; none when untouched. */
+function doorRow(diff: GraphDiffBody): string[] {
+  const door = (id: string) => id.startsWith("srn:entrypoint:");
+  const a = diff.nodes.added.filter((n) => door(n.id)).length;
+  const r = diff.nodes.removed.filter((n) => door(n.id)).length;
+  const c = diff.nodes.changed.filter((n) => door(n.id)).length;
+  return a + r + c === 0 ? [] : [`| External doors | +${a} / -${r} / ~${c} (posture findings listed below) |`];
+}
+
 export function renderPrCommentMarkdown(input: PrCommentInput): string {
   const statusIcon =
     input.lintErrorCount === 0 && input.boundaryFindingCount === 0 ? "PASS" : "FAIL";
@@ -204,6 +220,7 @@ export function renderPrCommentMarkdown(input: PrCommentInput): string {
     "|---|---|",
     `| Pragma lint | ${input.lintErrorCount === 0 ? "clean (0 errors)" : `${input.lintErrorCount} error(s)`} |`,
     `| Boundary policy | ${input.boundaryFindingCount === 0 ? "clean (0 findings)" : `${input.boundaryFindingCount} finding(s)`} |`,
+    ...doorRow(input.diff),
     `| Architecture diff | nodes +${input.diff.nodes.added.length} / -${input.diff.nodes.removed.length} / ~${input.diff.nodes.changed.length}, edges +${input.diff.edges.added.length} / -${input.diff.edges.removed.length} / ~${input.diff.edges.changed.length} |`,
     "",
     "```mermaid",

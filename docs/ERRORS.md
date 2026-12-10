@@ -191,13 +191,62 @@ The consumes block is not a YAML mapping of the allowed keys (`queue` or `from`,
 ### consumes-kind-invalid
 A `consumes:` entry is not a message kind (`{a}[.{b}[.{c}]][@<major>]`). Fix: use lowercase snake_case segments and an optional `@<major>`.
 
+## External Door Pragmas & Gates (`@pragma:entry`, `eris:entry`, `defineEntrypoint`)
+
+A door is `srn:entrypoint:<host-service>/<door>`: one external way into a service (an API, a webhook, an OAuth callback, a web app). Every door states `auth` and `principals`; its `exposure` is derived from the host's wrangler config (`routes` / `route` / `workers_dev` / `preview_urls`) or stated for a host no config describes. Absent auth is never `none`.
+
+### entry-marker-unlifted
+An `@pragma:entry` marker was found but could not be lifted. Fix: put it in a `/** */` JSDoc block directly above a declaration (TypeScript) or a function docstring (Python).
+
+### entry-line-comment
+`@pragma:entry` sits in a `//` line comment. Fix: move it into a `/** */` JSDoc block.
+
+### entry-duplicate-marker
+One comment block holds more than one `@pragma:entry` marker. Fix: one door per block.
+
+### entry-duplicate-key
+An entry block repeats a YAML key. Fix: state each key once.
+
+### entry-block-malformed
+An entry block or descriptor has no `door`, an unknown key (allowed: `door`, `exposure`, `auth`, `principals`, `impact_floor`, `calls`), an `auth` that is not a non-empty list of `{ kind, gate?, verified_by?, because? }`, or invalid YAML. Fix: follow the shape in `docs/PRAGMAS.md#pragmaentry`.
+
+### entry-vocab-unknown
+An `exposure`, `auth[].kind`, `principals` or `impact_floor` value is outside the vocabulary (`public|webhook|binding`; `bearer|session-cookie|webhook-hmac|oauth-callback|delegated|none`; `anonymous|user|admin|service|vendor|operator`; `U0`–`U3`). Fix: use a listed value.
+
+### entry-srn-invalid
+A `gate` is not an SRN, or a `verified_by` or `calls` entry is neither a service name nor an SRN. Fix: use `srn:<kind>:…` or a bare service name.
+
+### entry-auth-missing
+A door states no `auth` or no `principals`. Absent auth is never `none`. Fix: state how the door checks its caller and who may call it.
+
+### entry-auth-none-unjustified
+A door has `auth` kind `none` without a non-empty `because:`, or its `principals` omit `anonymous`. Fix: say why the door is open, and admit `anonymous`.
+
+### entry-delegated-unverified
+A `delegated` door names no `verified_by`, names its own host, or names a service that declares no door with concrete auth (not `delegated`, not `none`) in the estate. Delegation must end at a real check. Fix: name the verifying service and declare its door.
+
+### entry-exposure-missing
+A door states no `exposure` and its host has no wrangler config to derive one. Fix: add `exposure: public|webhook|binding`.
+
+### entry-host-unresolved
+A door sits in a file no manifest's `discover.paths` owns. Fix: move it under its service's scan root, or add the path.
+
+### entry-door-duplicate
+Two declarations name the same door. Fix: split doors only when exposure, auth, principals or target differ, under distinct names.
+
+### entry-derived-redundant
+An `@pragma:entry` restates a door a `defineEntrypoint` descriptor already declares, or a door restates the exposure its host's wrangler config derives. Fix: delete the restatement.
+
+### entry-undeclared
+A Worker its wrangler config makes reachable from the internet (a route or custom domain, `workers_dev: true`, `preview_urls: true`, or no `workers_dev` and no route) declares no door. Fix: add a `defineEntrypoint` descriptor or an `@pragma:entry` with its auth and principals, or set `workers_dev: false` if it should be internal.
+
 ## Event Flow Gates (`discover.kinds`, descriptors)
 
 ### kind-catalogue-unreadable
 A `discover.kinds` catalogue (or its `subjects:` map) could not be read: a malformed `path.ts#Symbol`, a missing file, a missing or duplicated symbol, an unsupported shape, an element that is neither a string literal nor a call whose first argument is one, an invalid kind, or an empty catalogue. The catalogue gate for that transport is suppressed until it reads. Fix: point the anchor at a module-level `const` array or object, or a string-literal union `type`, that lists the kinds.
 
 ### descriptor-unreadable
-A `defineEventProducer(…)` or `defineEventConsumer(…)` call could not be read statically: its argument is not one object literal, a value is not a string literal (or an array of them), a key is unknown, or the source does not lex. Fix: pass literals only, with exactly one of `queue` or `to` (producer) or `queue` or `from` (consumer).
+A `defineEventProducer(…)`, `defineEventConsumer(…)` or `defineEntrypoint(…)` call could not be read statically: its argument is not one object literal, a value is not a literal (a string, an array, or for doors a nested object literal), a key is unknown, a member is spread, computed or shorthand, or the source does not lex. Fix: pass literals only; for events, exactly one of `queue` or `to` (producer) or `queue` or `from` (consumer).
 
 ### event-uncatalogued
 A producer or consumer moves a kind its transport's catalogue does not list. Fix: correct the kind to one the catalogue lists (the message names the nearest), or add it to the catalogue.
@@ -295,11 +344,23 @@ A service reaches a service listed in its `isolatedFrom` array (or a config key 
 ### event-edge
 A service emits or consumes an event its policy row's `events.emits` / `events.consumes` allowlist does not name. Rows without `events` are not checked. Fix: add the kind (or its bare name, for any version) to the row, or remove the flow.
 
+### auth-weakened
+Between the base and head (a `--base` ref, or a target delta's baseline), a door that stated auth now states none, or now admits `none`. Fix: restore the door's auth, or take the change through review as an intentional opening.
+
+### principal-widened
+Between the base and head, a door admits a principal it did not (e.g. `[admin]` → `[admin, user]`). Fix: restore the narrower list, or take the change through review.
+
+### delegated-dangling
+Between the base and head, a `delegated` door's `verified_by` service stopped providing a door with concrete auth. Fix: restore the verifier's door, or point `verified_by` at the service that now checks the caller.
+
+### exposure-widened
+A door is newly reachable from the internet: a new `public` or `webhook` door, or a `binding` door made `public` or `webhook`. Reported by `pragma diff` and the PR comment, not failed by `pragma check`: the proof it owes is a first real contact after deploy, which no static check can see.
+
 ### delta-unapplied
 A changed `target.delta.json` file in the diff could not be parsed or applied cleanly against its baseline.
 
 ### delta-unchecked
-An explicit `--base` ref (or `BASE_SHA`) could not be resolved by `git`, so changed `target.delta.json` files could not be enumerated.
+An explicit `--base` ref (or `BASE_SHA`) could not be resolved by `git`, so changed `target.delta.json` files could not be enumerated, or its graph could not be assembled, so entrypoint posture is unchecked.
 
 ### forbidden-import
 A relative import inside a configured `forbiddenImports` source directory resolves into a forbidden target directory or module.

@@ -41,6 +41,7 @@ export async function runLintCommand(argv: readonly string[]): Promise<number> {
     wranglers: estate.wranglers,
     catalogues: estate.catalogues,
     descriptors: estate.descriptors,
+    doors: estate.doors,
   });
   const errors = findings.filter((f) => f.severity === "error");
   const warnings = findings.filter((f) => f.severity === "warning");

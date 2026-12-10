@@ -1,3 +1,5 @@
+declare function defineEntrypoint<const D>(d: D): D;
+
 declare interface Queue<T> {
   send(message: T): Promise<void>;
 }
@@ -29,3 +31,10 @@ export function routeCheckout(): void {}
  *     - billing.charge_requested@1
  */
 export function enqueueCharge(): void {}
+
+export const publicApi = defineEntrypoint({
+  door: "api",
+  auth: [{ kind: "bearer", gate: "srn:contract:gateway/object/token" }],
+  principals: ["user", "admin"],
+  calls: ["billing"],
+});

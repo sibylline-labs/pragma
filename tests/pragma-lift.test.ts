@@ -216,6 +216,7 @@ discover:
       "services/orders/wrangler.jsonc": `
 {
   // Orders worker queue bindings
+  "workers_dev": false,
   "queues": {
     "producers": [
       { "binding": "JOBS", "queue": "orders-jobs-prod" },
