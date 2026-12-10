@@ -12,6 +12,7 @@ src/
   core/
     pragma/               AST pragma lifters (calls/seam, key, uses, emits, queue, acts)
     graph/                Graph assembler, wrangler facts, target delta apply/diff/gate, Mermaid & HTML renderers
+    linear-extension/     Pure linear:extension v1 riskScore encoder and check/diff risk mappers
     lint/                 Estate-level lint checks over lifted pragmas, manifests, and wrangler bindings
     policy/               Declarative boundary engine, relative forbidden-import checker, formatters
   io/                     Bounded adapters (ast-grep runner, manifests, wrangler, static TS/YAML policy loader, git, HTTP push)

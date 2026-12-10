@@ -16,6 +16,7 @@ import {
   parseGraphTarget,
   parseJsonFile,
 } from "../../core/graph/index";
+import { formatCheckLinearExtension } from "../../core/linear-extension/index";
 import {
   checkForbiddenImports,
   checkGraph,
@@ -23,9 +24,11 @@ import {
   parseBoundaryGraph,
   type BoundarySourceResult,
 } from "../../core/policy/index";
-import { changedTargetDeltas } from "../../io/git";
+import { changedTargetDeltas, getGitSha } from "../../io/git";
 import { loadBoundaryPolicy, readForbiddenImportSources } from "../../io/policy-loader";
 import { loadEstate } from "../../io/workspace";
+
+const HEX_SHA_40 = /^[0-9a-f]{40}$/i;
 
 function judgeDeltaFile(
   rootDir: string,
@@ -70,6 +73,7 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
       graph: { type: "string" },
       delta: { type: "string" },
       format: { type: "string", default: "text" },
+      sha: { type: "string" },
       "github-annotations": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -79,21 +83,29 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
 
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma check [--cwd <dir>] [--policy <file>] [--base <ref>] [--graph <file>] [--delta <file>] [--format text|json]\n",
+      "Usage: pragma check [--cwd <dir>] [--policy <file>] [--base <ref>] [--graph <file>] [--delta <file>] [--format text|json|linear-extension] [--sha <40-hex>]\n",
     );
     return 0;
   }
-  if (values.format !== "text" && values.format !== "json") {
+  if (values.format !== "text" && values.format !== "json" && values.format !== "linear-extension") {
     throw new PragmaCliError({
       slug: "cli-usage",
       what: `unsupported --format "${values.format}" for pragma check`,
-      fix: "use --format text or --format json",
+      fix: "use --format text, --format json, or --format linear-extension",
+    });
+  }
+  if (values.sha !== undefined && !HEX_SHA_40.test(values.sha)) {
+    throw new PragmaCliError({
+      slug: "cli-usage",
+      what: `invalid --sha "${values.sha}" (expected 40-character hexadecimal commit SHA)`,
+      fix: "pass a full 40-character hexadecimal commit SHA or omit --sha",
     });
   }
 
   const rootDir = resolve(values.cwd ?? process.cwd());
   const { policy } = loadBoundaryPolicy(rootDir, values.policy);
   const results: BoundarySourceResult[] = [];
+  let detectedSha: string | null = null;
 
   if (values.graph) {
     const absGraph = resolve(rootDir, values.graph);
@@ -106,6 +118,7 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
     results.push(judgeDeltaFile(rootDir, values.delta, policy));
   } else {
     const estate = loadEstate(rootDir);
+    detectedSha = estate.commitSha;
     const rootManifest = estate.manifests.find((m) => m.isRoot);
     const effectivePolicy: BoundaryPolicy =
       policy.rootService === undefined && rootManifest
@@ -160,6 +173,11 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
   const total = results.reduce((sum, r) => sum + r.findings.length, 0);
   if (values.format === "json") {
     process.stdout.write(`${JSON.stringify({ ok: total === 0, total, results }, null, 2)}\n`);
+    return total > 0 ? 1 : 0;
+  }
+  if (values.format === "linear-extension") {
+    const commitSha = values.sha?.toLowerCase() ?? detectedSha ?? getGitSha(rootDir) ?? undefined;
+    process.stdout.write(`${formatCheckLinearExtension(results, { sha: commitSha })}\n`);
     return total > 0 ? 1 : 0;
   }
 
