@@ -98,7 +98,8 @@ describe("renderers draw events, entrypoints and emits", () => {
     expect(out).toContain("classDef event ");
     expect(out).toContain("classDef entrypoint ");
     expect(out).toMatch(/srn_event_acme_member_left_1>"member.left@1"\]:::event/);
-    expect(out).toMatch(/\[\/"webhook-payments"\/\]:::entrypoint/);
+    // A door's label carries its exposure and auth kinds.
+    expect(out).toMatch(/\[\/"webhook-payments · webhook · webhook-hmac"\/\]:::entrypoint/);
     expect(out).toMatch(/srn_service_acme_accounts ==>\|"emits"\| srn_event_acme_member_left_1/);
   });
 

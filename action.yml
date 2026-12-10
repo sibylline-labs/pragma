@@ -1,5 +1,5 @@
 name: Pragma Architecture Check
-description: Run pragma lint, enforce declarative boundary policies, and post a Mermaid architecture diff comment on pull requests.
+description: Run pragma lint (including external-door G-Auth gates), enforce declarative boundary policies and entrypoint posture (G-Posture) against the base, and post a Mermaid architecture diff comment on pull requests.
 
 inputs:
   working-directory:
@@ -11,7 +11,7 @@ inputs:
     required: false
     default: ""
   base-ref:
-    description: Git base ref or SHA for target delta and architecture diff comparisons.
+    description: Git base ref or SHA for target delta, entrypoint posture, and architecture diff comparisons.
     required: false
     default: ""
   run-lint:

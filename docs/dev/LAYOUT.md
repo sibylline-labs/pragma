@@ -10,12 +10,14 @@ bin/
 src/
   contracts/              Pure Zod schemas, SRN grammar, and error slugs (zero I/O)
   core/
-    pragma/               AST pragma lifters (calls/seam, key, uses, emits, queue, acts)
-    graph/                Graph assembler, wrangler facts, target delta apply/diff/gate, Mermaid & HTML renderers
+    pragma/               AST pragma lifters (calls/seam, key, uses, emits, queue, consumes, acts, entry)
+    events/               Event catalogues, event-flow descriptors, flow sites, event gates, static lexer/reader (`/static` export)
+    entrypoints/          External doors: door fields, defineEntrypoint reader, wrangler-exposure resolution, G-Auth gates, graph projection
+    graph/                Graph assembler, wrangler facts and exposure, target delta apply/diff/gate, Mermaid & HTML renderers
     linear-extension/     Pure linear:extension v1 riskScore encoder and check/diff risk mappers
     lint/                 Estate-level lint checks over lifted pragmas, manifests, and wrangler bindings
-    policy/               Declarative boundary engine, relative forbidden-import checker, formatters
-  io/                     Bounded adapters (ast-grep runner, manifests, wrangler, static TS/YAML policy loader, git, HTTP push)
+    policy/               Declarative boundary engine, entrypoint posture (G-Posture), relative forbidden-import checker, formatters
+  io/                     Bounded adapters (ast-grep runner, manifests, wrangler, event/door descriptor scan, base-ref graph, static TS/YAML policy loader, git, HTTP push)
   cli/                    Argument parser, structured output, and verb handlers (lint, graph, check, diff, push)
 patterns/                 Shipped ast-grep rule packs for TypeScript, TSX, and Python
 rules/                    Repository self-lint ast-grep rules (severity: error)

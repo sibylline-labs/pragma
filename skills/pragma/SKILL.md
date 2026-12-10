@@ -3,10 +3,13 @@ name: pragma
 description: >-
   Use when authoring, modifying, or verifying `@sibylline-labs/pragma` inline
   architecture declarations (`@pragma:calls`, `@pragma:key`, `@pragma:uses`,
-  `@pragma:emits`, `@pragma:queue`, `@pragma:acts`), editing `pragma.yaml`
-  manifests (`discover.paths`, `reads`, `events`, `objects`) or
+  `@pragma:emits`, `@pragma:queue`, `@pragma:consumes`, `@pragma:acts`,
+  `@pragma:entry`) or descriptors (`defineEventProducer`,
+  `defineEventConsumer`, `defineEntrypoint`), editing `pragma.yaml`
+  manifests (`discover.paths`, `reads`, `events`, `objects`, `kinds`) or
   `pragma.boundaries.{yaml,yml,json,ts}` policy files, resolving `pragma lint`
-  or `pragma check` findings, or exporting architecture graphs and target
+  or `pragma check` findings (including external-door G-Auth and G-Posture
+  findings), or exporting architecture graphs and target
   deltas with the standalone `pragma` CLI.
 ---
 
@@ -16,7 +19,7 @@ description: >-
 
 Inline pragmas live at the code site they describe so architectural facts move, change, and get reviewed in the same diff as the implementation.
 
-## Six Pragma Families
+## Eight Pragma Families
 
 | Marker | Fact declared | Code site | Reference |
 |---|---|---|---|
@@ -24,9 +27,12 @@ Inline pragmas live at the code site they describe so architectural facts move, 
 | `@pragma:key` | Env var or secret (`type`, `owner`, `required`, `srn`, `category`, `trust_boundary`, `consumed_by`) | TS/TSX `*Env` property JSDoc or Python `#` run above `Field(alias=...)` | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:uses` | Consumption of a governed surface (flag, dynamic config, contract, resource) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:emits` | CDC domain event (`{domain}.{entity}.{action}`) or Cloudflare Queue send (`queue:` + message kinds) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
-| `@pragma:consumes` | Typed event consumer from a queue (`queue:`) or a bus/service (`from:`); also `discover.kinds` catalogues and `defineEventProducer`/`defineEventConsumer` descriptors | TS/TSX `/** */` JSDoc or Python function docstring | [`../../docs/PRAGMAS.md`](../../docs/PRAGMAS.md) |
+| `@pragma:consumes` | Typed event consumer from a queue (`queue:`) or a bus/service (`from:`); also `discover.kinds` catalogues and `defineEventProducer`/`defineEventConsumer` descriptors | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:queue` | Queue consumer or producer handler and optional `dead_letter_queue` | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:acts` | Governed-object exception (`fail: open` with `because:`, `implements:`, `form:`) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
+| `@pragma:entry` | External door (`door`, `exposure`, `auth`, `principals`, `impact_floor`, `calls`) for hosts no `defineEntrypoint` descriptor or wrangler config covers | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
+
+Descriptors state the same facts with no pragma, read statically by callee name: `defineEventProducer` / `defineEventConsumer` (event flows) and `defineEntrypoint` (external doors). A pragma restating a descriptor is a `*-derived-redundant` error.
 
 Backwards-compatible aliases (`pragma:*`, `@pragma:seam`, `eris:*`) are also recognized. Never put pragmas in `//` line comments or unattached comments — reconciliation fails loudly with `*-line-comment` or `*-marker-unlifted`.
 

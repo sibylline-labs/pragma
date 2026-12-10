@@ -42,6 +42,7 @@ Declares a runtime call from the enclosing function/method to another service or
 - `gated_by` (optional): SRN or list of SRNs (feature flags, contracts).
 - `contract` (optional): contract SRN.
 - `carries` (optional): `<object>@<form>` string or non-empty list (e.g. `Order@wire` or `srn:contract:orders/object/Order@wire`).
+- `events` (optional): non-empty message kind or list this hop relays (e.g. a call that forwards onto a bus); the `calls` edge carries them as event SRNs. Absent is not `[]`.
 
 ```ts
 /**
@@ -226,7 +227,114 @@ For Wrangler environment-suffixed queue names (e.g. `billing-jobs-staging` under
 
 ---
 
-## 6. `@pragma:acts` (aliases: `pragma:acts`, `eris:acts`)
+## 6. `@pragma:consumes` (aliases: `pragma:consumes`, `eris:consumes`)
+
+Declares a handler that consumes typed events from a queue (`queue:`) or from a service such as a bus (`from:`).
+
+**Allowed keys:**
+- exactly one of `queue` (queue name or SRN) or `from` (service name or `srn:service:<name>`).
+- `consumes` (**required**): message kind or list (`{a}[.{b}[.{c}]][@<major>]`).
+- `subjects` (optional): non-empty list of subject strings the consumer is narrowed to.
+- `dead_letter_queue` (optional): queue name or SRN.
+- `role` (optional): `handle` | `archive` | `relay`.
+
+```ts
+/**
+ * @pragma:consumes
+ *   queue: jobs
+ *   consumes: [job.queued@1]
+ *   role: handle
+ *   dead_letter_queue: jobs-dlq
+ */
+export async function onJob() {}
+```
+
+### Event catalogues (`discover.kinds`)
+
+A manifest names where a transport's kinds are listed; the kinds stay in code. A scalar `kinds: path.ts#Symbol` governs every queue; a list governs each entry's own `queue:` or `bus:`:
+
+```yaml
+discover:
+  paths: [src]
+  kinds:
+    - queue: events
+      catalogue: src/events.ts#EVENT_CATALOGUE
+    - bus: bus
+      catalogue: src/bus.ts#BUS_TYPES
+      subjects: src/bus.ts#BUS_SUBJECTS
+```
+
+Every emitted or consumed kind on a catalogued transport must be listed (`event-uncatalogued`), and a typed `@pragma:queue` handler on a catalogued queue must state `messages:` (`queue-messages-missing`).
+
+### Event descriptors (no pragma)
+
+```ts
+import { defineEventConsumer, defineEventProducer } from "@sibylline-labs/pragma/static";
+
+export const jobs = defineEventProducer({ queue: "jobs", emits: ["job.queued@1"] });
+export const worker = defineEventConsumer({ queue: "jobs", consumes: ["job.queued@1"], role: "handle" });
+```
+
+Any function with these names is read statically (qualified calls and type arguments included); values must be literals (`descriptor-unreadable` otherwise). A pragma restating a descriptor is `emits-derived-redundant` / `consumes-derived-redundant`.
+
+---
+
+## 7. `@pragma:entry` (aliases: `pragma:entry`, `eris:entry`)
+
+Declares an external door: `srn:entrypoint:<host-service>/<door>`, hosted by the service whose `discover.paths` owns the file, drawing `host -provides-> door` and `door -calls-> target`.
+
+**Allowed keys:**
+- `door` (**required**): `/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/`. Split doors only when exposure, auth, principals or target differ — never one per route.
+- `exposure` (when not derived): `public` | `webhook` | `binding`. A Worker's exposure is derived from its wrangler config (`routes`/`route`, `workers_dev`, `preview_urls`); restating it is `entry-derived-redundant`.
+- `auth` (**required**): list of `{ kind, gate?, verified_by?, because? }`, `kind` ∈ `bearer`, `session-cookie`, `webhook-hmac`, `oauth-callback`, `delegated`, `none`. `none` needs `because:` and `principals` including `anonymous`; `delegated` needs `verified_by:` naming a service that declares a concrete-auth door.
+- `principals` (**required**): `anonymous`, `user`, `admin`, `service`, `vendor`, `operator`.
+- `impact_floor` (optional): `U0`–`U3`.
+- `calls` (optional): services or SRNs the door hands requests to.
+
+```ts
+/**
+ * @pragma:entry
+ *   door: app
+ *   exposure: public
+ *   auth:
+ *     - kind: session-cookie
+ *   principals: [user, admin]
+ */
+export const Route = createFileRoute("/_app")({ component: AppShell });
+```
+
+```python
+def github_callback():
+    """
+    @pragma:entry
+      door: oauth-github
+      exposure: public
+      auth:
+        - kind: oauth-callback
+      principals: [user]
+    """
+```
+
+### Door descriptors (`defineEntrypoint`)
+
+Where a router or module states its doors in code, use a descriptor instead (a framework can export its own `defineEntrypoint`, e.g. on its router options):
+
+```ts
+import { defineEntrypoint } from "@sibylline-labs/pragma/static";
+
+export const webhookGithub = defineEntrypoint({
+  door: "webhook-github",
+  exposure: "webhook",
+  auth: [{ kind: "delegated", verified_by: "ingest-github" }],
+  principals: ["vendor"],
+});
+```
+
+The argument is literals only (strings, arrays, nested object literals). Put it on a module-level `const` when routes are built inside a per-request closure. A public Worker with no door is `entry-undeclared`; `pragma check --base` fails `auth-weakened`, `principal-widened` and `delegated-dangling` against the base.
+
+---
+
+## 8. `@pragma:acts` (aliases: `pragma:acts`, `eris:acts`)
 
 Declares exceptions or foreign predicates for governed objects declared in `discover.objects`.
 
@@ -286,6 +394,7 @@ discover:
   paths: [src]
   reads: [../../packages/shared]
   events: billing
+  kinds: src/events.ts#EVENT_CATALOGUE   # or a list of { queue|bus, catalogue, subjects?, envelope? }
   objects:
     - name: Invoice
 ```

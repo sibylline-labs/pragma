@@ -98,12 +98,32 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `consumes-transport-invalid` | error | `queue:`, `from:` or `dead_letter_queue:` is not a valid queue or service. |
 | `consumes-kind-invalid` | error | A `consumes:` entry is not a message kind. |
 
+## External Doors (`@pragma:entry`, `defineEntrypoint`) — G-Auth
+
+| Slug | Severity | Cause & Fix |
+|---|---|---|
+| `entry-marker-unlifted` | error | Marker outside a Python function docstring or TS `/** */` JSDoc block above a declaration. |
+| `entry-line-comment` | error | Marker inside a `//` line comment. Convert to `/** ... */`. |
+| `entry-duplicate-marker` | error | Multiple entry markers in one comment block. One door per block. |
+| `entry-duplicate-key` | error | Duplicate top-level key in the block. |
+| `entry-block-malformed` | error | Missing `door:`, unknown key (allowed: `door`, `exposure`, `auth`, `principals`, `impact_floor`, `calls`), malformed `auth` list, or invalid YAML. |
+| `entry-vocab-unknown` | error | `exposure`, `auth[].kind`, `principals` or `impact_floor` outside the vocabulary. |
+| `entry-srn-invalid` | error | `gate` not an SRN, or `verified_by` / `calls` neither a service name nor an SRN. |
+| `entry-auth-missing` | error | Door states no `auth` or no `principals`. Absent is never `none`. |
+| `entry-auth-none-unjustified` | error | `kind: none` without a non-empty `because:`, or `principals` without `anonymous`. |
+| `entry-delegated-unverified` | error | `delegated` without `verified_by`, delegated to its own host, or to a service with no concrete-auth door in the estate. |
+| `entry-exposure-missing` | error | No `exposure` stated and the host has no wrangler config to derive one. |
+| `entry-host-unresolved` | error | Door file is under no manifest's `discover.paths`. |
+| `entry-door-duplicate` | error | Two declarations of the same `srn:entrypoint:<service>/<door>`. |
+| `entry-derived-redundant` | error | `@pragma:entry` restates a descriptor's door, or a door restates its wrangler-derived exposure. Delete the restatement. |
+| `entry-undeclared` | error | A Worker reachable from the internet (route, custom domain, `workers_dev: true`, `preview_urls: true`, or neither `workers_dev` nor a route) declares no door. |
+
 ## Event Flow Gates (`discover.kinds`, descriptors)
 
 | Slug | Tier | Meaning |
 |---|---|---|
 | `kind-catalogue-unreadable` | error | A `discover.kinds` catalogue or subjects map cannot be read; its transport's catalogue gate is suppressed. |
-| `descriptor-unreadable` | error | A `defineEventProducer` / `defineEventConsumer` call is not static literals only. |
+| `descriptor-unreadable` | error | A `defineEventProducer` / `defineEventConsumer` / `defineEntrypoint` call is not static literals only. |
 | `event-uncatalogued` | error | A sent or consumed kind is not in its transport's catalogue. |
 | `emits-derived-redundant` | error | A pragma restates a producer descriptor. |
 | `consumes-derived-redundant` | error | A pragma restates a consumer descriptor. |
@@ -137,7 +157,11 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `planned-present` | boundary | Service marked `planned` now exists in the code graph. Remove `planned` from its policy row. |
 | `isolated-call` | boundary | Service reaches a target in its `isolatedFrom` array via `calls` or `consumes` (including owned keys). Decouple via queue or event. |
 | `delta-unapplied` | boundary | Changed `target.delta.json` failed parsing, baseline SHA verification, or delta application. |
-| `delta-unchecked` | boundary | Explicit `--base` or `BASE_SHA` ref could not be resolved by `git`. Fetch full git history or pass a valid ref. |
+| `delta-unchecked` | boundary | Explicit `--base` or `BASE_SHA` ref could not be resolved by `git` (or its graph could not be assembled). Fetch full git history or pass a valid ref. |
+| `auth-weakened` | boundary | G-Posture: between base and head a door lost its auth or now admits `none`. |
+| `principal-widened` | boundary | G-Posture: between base and head a door admits a principal it did not. |
+| `delegated-dangling` | boundary | G-Posture: a `delegated` door's verifier stopped providing a concrete-auth door. |
+| `exposure-widened` | notice | G-Posture: a new public/webhook door, or a binding door made reachable. Reported by `pragma diff` and the PR comment; never fails `pragma check` (its proof is a first contact after deploy). |
 | `event-edge` | boundary | A service emits or consumes an event its row's `events.emits` / `events.consumes` does not list. |
 | `forbidden-import` | boundary | Relative JS/TS import in `forbiddenImports[].sourceDir` resolves into a `forbiddenTargets` regex match. |
 | `policy-invalid` | cli | Boundary policy failed schema validation or contained non-static TypeScript expressions. |

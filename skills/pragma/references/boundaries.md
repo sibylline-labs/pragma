@@ -73,7 +73,14 @@ Forbidden (fail closed with `policy-invalid`):
 | `planned-present` | code | A service marked `planned` now exists in the code graph. Remove `planned` from its row. |
 | `forbidden-import` | code | A relative import in `sourceDir` resolves to a path matching `forbiddenTargets`. Route through an API/package boundary instead of relative cross-service imports. |
 | `delta-unapplied` | target | A changed `target.delta.json` file failed schema validation, SHA verification, or apply cleanly. Fix the delta JSON or regenerate `baseline.sha256`. |
-| `delta-unchecked` | target | An explicit `--base <ref>` or `BASE_SHA` could not be resolved by `git`. Pass a valid git ref or fetch history (`fetch-depth: 0` in CI). |
+| `event-edge` | code & target | A service emits or consumes an event its row's `events.emits` / `events.consumes` does not list (rows without `events` are unchecked). Add the kind (or its bare name for any version) to the row, or remove the flow. |
+| `delta-unchecked` | target | An explicit `--base <ref>` or `BASE_SHA` could not be resolved by `git`, or its graph could not be assembled. Pass a valid git ref or fetch history (`fetch-depth: 0` in CI). |
+| `auth-weakened` | posture | Base → head, an external door lost its auth or now admits `none`. Restore it, or take the opening through review. |
+| `principal-widened` | posture | Base → head, a door admits a principal it did not. Restore the narrower list, or review the widening. |
+| `delegated-dangling` | posture | Base → head, a `delegated` door's verifier stopped providing a concrete-auth door. Restore the verifier's door or repoint `verified_by`. |
+| `exposure-widened` | posture (reported) | A new public/webhook door or a binding door made reachable. Shown by `pragma diff` and the PR comment; never fails `pragma check` (its proof is a first contact after deploy). |
+
+Posture rules need no policy row: `pragma check` compares the `--base` ref's graph (default `origin/main`) with head, and each changed `target.delta.json`'s baseline with its target.
 
 ## CLI Workflows
 
@@ -90,6 +97,8 @@ pragma check --delta proposal/target.delta.json
 ```
 
 ### Graph Export & Pre-Code Target Deltas
+
+Graphs carry `entrypoint` nodes (`srn:entrypoint:<service>/<door>`, from `@pragma:entry` and `defineEntrypoint`); Mermaid and HTML label each door with its exposure and auth kinds, and `pragma graph --graph <file>` renders an existing GraphIngest file.
 
 ```bash
 # Assemble GraphIngest 0.8.0 JSON, Mermaid flowchart, or interactive HTML

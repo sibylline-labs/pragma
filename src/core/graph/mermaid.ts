@@ -200,6 +200,15 @@ export interface PrCommentInput {
   readonly findingsSummary: readonly string[];
 }
 
+/** A table row counting external doors the diff adds, removes or changes; none when untouched. */
+function doorRow(diff: GraphDiffBody): string[] {
+  const door = (id: string) => id.startsWith("srn:entrypoint:");
+  const a = diff.nodes.added.filter((n) => door(n.id)).length;
+  const r = diff.nodes.removed.filter((n) => door(n.id)).length;
+  const c = diff.nodes.changed.filter((n) => door(n.id)).length;
+  return a + r + c === 0 ? [] : [`| External doors | +${a} / -${r} / ~${c} (posture findings listed below) |`];
+}
+
 export function renderPrCommentMarkdown(input: PrCommentInput): string {
   const statusIcon =
     input.lintErrorCount === 0 && input.boundaryFindingCount === 0 ? "PASS" : "FAIL";
@@ -211,6 +220,7 @@ export function renderPrCommentMarkdown(input: PrCommentInput): string {
     "|---|---|",
     `| Pragma lint | ${input.lintErrorCount === 0 ? "clean (0 errors)" : `${input.lintErrorCount} error(s)`} |`,
     `| Boundary policy | ${input.boundaryFindingCount === 0 ? "clean (0 findings)" : `${input.boundaryFindingCount} finding(s)`} |`,
+    ...doorRow(input.diff),
     `| Architecture diff | nodes +${input.diff.nodes.added.length} / -${input.diff.nodes.removed.length} / ~${input.diff.nodes.changed.length}, edges +${input.diff.edges.added.length} / -${input.diff.edges.removed.length} / ~${input.diff.edges.changed.length} |`,
     "",
     "```mermaid",
