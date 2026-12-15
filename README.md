@@ -77,6 +77,8 @@ pragma check --base origin/main
 pragma diff target.delta.json --format mermaid
 ```
 
+In the Mermaid diff an added `emits` edge is drawn thick (`==>`) and an added `consumes` edge dotted, each labelled with the events it moves (`+ emits · 2 events`); a removed edge is always dashed red. Event nodes keep their flag shape, marked `+` or `-`.
+
 ## GitHub Action
 
 Add `.github/workflows/pragma.yml` to run `pragma lint` + `pragma check` (boundary policy and entrypoint posture against the PR base) and post a sticky Mermaid architecture diff comment on every pull request, with an external-doors row and any `auth-weakened` / `principal-widened` / `exposure-widened` findings:

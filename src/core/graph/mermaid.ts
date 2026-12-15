@@ -127,7 +127,8 @@ export function renderGraphMermaid(graph: GraphIngest, opts: MermaidOptions = {}
   return `${lines.join("\n")}\n`;
 }
 
-/** Render a graph diff (baseline -> target or base -> head) as a color-coded Mermaid diagram. */
+/** Render a graph diff (baseline -> target or base -> head) as a color-coded Mermaid diagram.
+ *  An added edge keeps its type's link (`emits` is thick, `consumes` dotted); a removed one is always dashed red. */
 export function renderDiffMermaid(
   diff: GraphDiffBody,
   contextGraph?: Pick<GraphIngest, "nodes">,
@@ -181,7 +182,7 @@ export function renderDiffMermaid(
   let edgeIdx = 0;
   const linkStyles: string[] = [];
   for (const e of diff.edges.added) {
-    lines.push(`  ${mermaidId(e.from, idMap)} -->|"+ ${escapeLabel(edgeLabel(e))}"| ${mermaidId(e.to, idMap)}`);
+    lines.push(`  ${mermaidId(e.from, idMap)} ${EDGE_LINKS[e.type]}|"+ ${escapeLabel(edgeLabel(e))}"| ${mermaidId(e.to, idMap)}`);
     linkStyles.push(`  linkStyle ${edgeIdx++} stroke:#22c55e,stroke-width:2px`);
   }
   for (const e of diff.edges.removed) {
