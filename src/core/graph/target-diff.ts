@@ -212,8 +212,10 @@ export function formatDiffText(body: GraphDiffBody): string {
   for (const n of body.nodes.removed) lines.push(`  - ${n.id} (${n.kind})`);
   for (const c of body.nodes.changed) lines.push(`  ~ ${c.id} (${c.fields.map((f) => `${f.field}:${f.state}`).join(", ")})`);
   lines.push(`edges   +${body.edges.added.length} -${body.edges.removed.length} ~${body.edges.changed.length}`);
-  for (const e of body.edges.added) lines.push(`  + ${e.id}${e.via ? ` [${e.via}]` : ""}`);
-  for (const e of body.edges.removed) lines.push(`  - ${e.id}${e.via ? ` [${e.via}]` : ""}`);
+  const hop = (e: { readonly via?: string; readonly events?: readonly string[] }) =>
+    `${e.via ? ` [${e.via}]` : ""}${e.events?.length ? ` · ${e.events.length} event${e.events.length === 1 ? "" : "s"}` : ""}`;
+  for (const e of body.edges.added) lines.push(`  + ${e.id}${hop(e)}`);
+  for (const e of body.edges.removed) lines.push(`  - ${e.id}${hop(e)}`);
   for (const c of body.edges.changed) lines.push(`  ~ ${c.id} (${c.fields.map((f) => `${f.field}:${f.state}`).join(", ")})`);
   return `${lines.join("\n")}\n`;
 }
