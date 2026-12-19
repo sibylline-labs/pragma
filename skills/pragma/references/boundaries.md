@@ -16,6 +16,9 @@ services:
     context: "payment processing worker"
     vendors: [stripe/service/stripe]
     isolatedFrom: [web]
+    events:
+      emits: [billing.charge_requested@1]
+      consumes: [order.placed]
   web:
     context: "browser frontend"
     vendors: []
@@ -43,6 +46,7 @@ forbiddenImports:
   - `context`: non-empty bounded-context description.
   - `vendors`: list of allowed external resource locators (after `srn:resource:`, e.g. `stripe/service/stripe`). Defaults to `[]`.
   - `isolatedFrom`: optional list of service names this service must never reach via `calls` or `consumes` (including config keys owned by those services).
+  - `events`: optional `{ emits?: string[], consumes?: string[] }` allowlist of event kinds (or `srn:event:` SRNs) this service may emit or consume; rows omitting `events` are unchecked by `event-edge`.
   - `planned`: optional non-empty string marking a not-yet-implemented service so `stale-allow` allows its row until code lands.
 - `edgeKeys` (optional): map of `service -> { KEY_NAME: "reason" }`. Every key held or consumed by a listed edge/shared service must appear in its allowlist and be owned by that service.
 - `forbiddenImports` (optional): list of relative JS/TS import checks (`sourceDir`, `forbiddenTargets` regexes matched against POSIX repo-relative resolved paths, optional `extensions`, optional `name` and `message`).
@@ -92,24 +96,27 @@ pragma lint --format json
 
 pragma check --base origin/main
 pragma check --policy path/to/pragma.boundaries.ts --format json
+pragma check --base origin/main --format linear-extension [--sha <40-hex>]
 pragma check --graph snapshot.json
 pragma check --delta proposal/target.delta.json
 ```
 
 ### Graph Export & Pre-Code Target Deltas
 
-Graphs carry `entrypoint` nodes (`srn:entrypoint:<service>/<door>`, from `@pragma:entry` and `defineEntrypoint`); Mermaid and HTML label each door with its exposure and auth kinds, and `pragma graph --graph <file>` renders an existing GraphIngest file.
+Graphs carry `event` nodes (`srn:event:<owner>/<kind>`) and `entrypoint` nodes (`srn:entrypoint:<service>/<door>`, from `@pragma:entry` and `defineEntrypoint`); Mermaid and HTML label each door with its exposure and auth kinds, `pragma diff` draws `emits` (thick) and `consumes` (dotted) edges by type and counts events on text edge lines, and `pragma graph --graph <file>` renders an existing GraphIngest file.
 
 ```bash
 # Assemble GraphIngest 0.8.0 JSON, Mermaid flowchart, or interactive HTML
 pragma graph --format json --out architecture.json
 pragma graph --format mermaid --direction LR --include-keys
 pragma graph --format html --out architecture.html
+pragma graph --graph architecture.json --format mermaid
 
-# Diff two snapshots or a pre-code target.delta.json
+# Diff two snapshots or a pre-code target.delta.json (text, json, mermaid, or linear-extension riskScore)
 pragma diff left.json right.json --format mermaid
 pragma diff target.delta.json --format text
 pragma diff target.delta.json --rendered architecture.json --format json
+pragma diff left.json right.json --format linear-extension [--sha <40-hex>]
 ```
 
 Target deltas use `kind: "pragma.graph-target"` (or backwards-compatible `kind: "eris.graph-target"`), `version: 1`, and verify `baseline.sha256` against `baseline.file` (resolved relative to the delta file).

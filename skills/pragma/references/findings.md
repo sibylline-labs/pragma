@@ -18,7 +18,7 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `seam-duplicate-marker` | error | Multiple call/seam markers in one comment block. Keep one `@pragma:calls` per block. |
 | `seam-duplicate-key` | error | Duplicate top-level YAML key in the block. Remove the duplicate key. |
 | `seam-srn-invalid` | error | `calls`, `gated_by`, `contract`, or `carries` object does not match SRN grammar. Fix the SRN prefix/segments. |
-| `seam-block-malformed` | error | Invalid YAML, missing `calls:`, unknown key, empty `carries: []`, or wrong value type. Allowed keys: `calls`, `via`, `gated_by`, `contract`, `carries`. |
+| `seam-block-malformed` | error | Invalid YAML, missing `calls:`, unknown key, empty `carries: []` or `events: []`, invalid message kind, or wrong value type. Allowed keys: `calls`, `via`, `gated_by`, `contract`, `carries`, `events`. |
 | `seam-declared-twice` | error | Same `calls` edge exists in both `@pragma:calls` and `pragma.yaml` `seams.calls`. Keep the code pragma and delete the manifest entry. |
 
 ## Config Key Pragmas (`@pragma:key`)
@@ -88,7 +88,7 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 
 ## Event Consumer Pragmas (`@pragma:consumes`)
 
-| Slug | Tier | Meaning |
+| Slug | Severity | Cause & Fix |
 |---|---|---|
 | `consumes-marker-unlifted` | error | `@pragma:consumes` is not in a JSDoc block or docstring directly above a declaration. |
 | `consumes-line-comment` | error | `@pragma:consumes` written in a `//` line comment. |
@@ -120,7 +120,7 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 
 ## Event Flow Gates (`discover.kinds`, descriptors)
 
-| Slug | Tier | Meaning |
+| Slug | Severity | Cause & Fix |
 |---|---|---|
 | `kind-catalogue-unreadable` | error | A `discover.kinds` catalogue or subjects map cannot be read; its transport's catalogue gate is suppressed. |
 | `descriptor-unreadable` | error | A `defineEventProducer` / `defineEventConsumer` / `defineEntrypoint` call is not static literals only. |
