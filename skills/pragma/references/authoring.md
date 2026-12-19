@@ -7,10 +7,10 @@ Exact syntax and validation rules for `@sibylline-labs/pragma` inline pragmas an
 Every pragma marker is reconciled against AST-lifted declarations. An unattached or misplaced marker fails lint with `*-marker-unlifted` or `*-line-comment`.
 
 - **TypeScript / TSX (`.ts`, `.tsx`):**
-  - `@pragma:calls`, `@pragma:uses`, `@pragma:emits`, `@pragma:queue`, `@pragma:acts`: place inside a `/** ... */` JSDoc block immediately above a `function`, `export` declaration, `const` variable declarator, class method, or decorated method. Never use `//` line comments.
+  - `@pragma:calls`, `@pragma:uses`, `@pragma:emits`, `@pragma:queue`, `@pragma:consumes`, `@pragma:entry`, `@pragma:acts`: place inside a `/** ... */` JSDoc block immediately above a `function`, `export` declaration, `const` variable declarator, class method, or decorated method. Never use `//` line comments.
   - `@pragma:key`: place inside a `/** ... */` JSDoc block immediately above a property signature in a `type` or `interface`.
 - **Python (`.py`):**
-  - `@pragma:calls`, `@pragma:uses`, `@pragma:emits`, `@pragma:queue`, `@pragma:acts`: place inside the first statement docstring (`""" ... """`) of a function or method.
+  - `@pragma:calls`, `@pragma:uses`, `@pragma:emits`, `@pragma:queue`, `@pragma:consumes`, `@pragma:entry`, `@pragma:acts`: place inside the first statement docstring (`""" ... """`) of a function or method.
   - `@pragma:key`: place inside a contiguous `#` comment run directly above a `Field(alias="...")` or `Field(validation_alias="...")` assignment inside a class inheriting `SubConfig`, `SecretSubConfig`, `BaseSettings`, or `Settings`. The alias must be a plain quoted string literal (`key-alias-computed` rejects f-strings or variables).
 - **Indentation:** Indent all YAML fields strictly deeper than the `@pragma:<family>` marker line. One marker per comment block (`*-duplicate-marker`). No duplicate top-level YAML keys (`*-duplicate-key`).
 - **Absent vs `[]`:** Omitting `gated_by` or `consumed_by` leaves it unspecified; `[]` explicitly asserts none. `uses:`, `emits:`, and `carries:` cannot be `[]` (`*-block-malformed`).
@@ -26,6 +26,8 @@ Every pragma marker is reconciled against AST-lifted declarations. An unattached
 | Object Contract | `srn:contract:<owner>/object/<Object>` | `srn:contract:orders/object/Order` |
 | Invariant Contract | `srn:contract:<owner>/invariant/<Object>/<Name>` | `srn:contract:orders/invariant/Order/ValidTotal` |
 | Event Contract | `srn:contract:<owner>/event/<domain>.<entity>.<action>` | `srn:contract:orders/event/orders.order.paid` |
+| Event Node (0.8.0) | `srn:event:<owner>/<name>[@<major>]` | `srn:event:billing/billing.charge_requested@1` |
+| Entrypoint Node (0.8.0) | `srn:entrypoint:<service>/<door>` | `srn:entrypoint:gateway/webhook-github` |
 | Feature Flag | `srn:flag:<id>` | `srn:flag:gateway/checkout_v2` |
 | Dynamic Config | `srn:dynamic_config:<id>` | `srn:dynamic_config:billing/limits` |
 | Config Key | `srn:config:<service>/<KEY>` | `srn:config:billing/STRIPE_SECRET_KEY` |

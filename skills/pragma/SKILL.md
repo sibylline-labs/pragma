@@ -23,12 +23,12 @@ Inline pragmas live at the code site they describe so architectural facts move, 
 
 | Marker | Fact declared | Code site | Reference |
 |---|---|---|---|
-| `@pragma:calls` | Runtime call to another service or resource (`calls`, `via`, `gated_by`, `contract`, `carries`) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
+| `@pragma:calls` | Runtime call to another service or resource (`calls`, `via`, `gated_by`, `contract`, `carries`, `events`) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:key` | Env var or secret (`type`, `owner`, `required`, `srn`, `category`, `trust_boundary`, `consumed_by`) | TS/TSX `*Env` property JSDoc or Python `#` run above `Field(alias=...)` | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:uses` | Consumption of a governed surface (flag, dynamic config, contract, resource) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:emits` | CDC domain event (`{domain}.{entity}.{action}`) or Cloudflare Queue send (`queue:` + message kinds) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:consumes` | Typed event consumer from a queue (`queue:`) or a bus/service (`from:`); also `discover.kinds` catalogues and `defineEventProducer`/`defineEventConsumer` descriptors | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
-| `@pragma:queue` | Queue consumer or producer handler and optional `dead_letter_queue` | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
+| `@pragma:queue` | Queue consumer or producer handler, `messages:` and optional `dead_letter_queue` | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:acts` | Governed-object exception (`fail: open` with `because:`, `implements:`, `form:`) | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 | `@pragma:entry` | External door (`door`, `exposure`, `auth`, `principals`, `impact_floor`, `calls`) for hosts no `defineEntrypoint` descriptor or wrangler config covers | TS/TSX `/** */` JSDoc or Python function docstring | [`references/authoring.md`](references/authoring.md) |
 
@@ -63,9 +63,11 @@ discover:
 | New outbound call to a service or vendor | Add `@pragma:calls` on the calling function; verify the vendor is listed in `pragma.boundaries.*` `services.<svc>.vendors` |
 | Reading an external flag or contract | Add `@pragma:uses` on the reading function |
 | CDC event emission | Add `@pragma:emits` on the emitting function; ensure one manifest declares `discover.events` or use full `srn:contract:...` |
-| Queue producer / consumer / DLQ in `wrangler` | Pair every wrangler queue producer with `@pragma:emits` (`queue:`) or `@pragma:queue` (`role: producer`), and every consumer + DLQ with `@pragma:queue` |
+| Queue producer / consumer / DLQ in `wrangler` | Pair every wrangler queue producer with `@pragma:emits` (`queue:`) or `@pragma:queue` (`role: producer`), and every consumer + DLQ with `@pragma:queue`. Lint reads `wrangler.{json,jsonc,toml}` only, not `cloudflare.config.ts` |
+| Typed event consumed, or a catalogued kind sent | Add `@pragma:consumes` / `@pragma:emits`, or a `defineEventConsumer` / `defineEventProducer` descriptor (never both); list the kind in the `discover.kinds` catalogue and any `events:` allowlist |
+| External door or public Worker | Add `@pragma:entry` or a `defineEntrypoint` descriptor (never both; never restate wrangler-derived `exposure`). Absent `auth` is never `none`; G-Auth (`entry-*`) and G-Posture (`auth-weakened`, `principal-widened`, `delegated-dangling`) enforce it |
 | Governed-object fail-open or foreign check | Add `@pragma:acts` with `object:` plus `fail: open` + `because:`, `implements:`, or `form:`; never restate `fail: closed` |
-| New service or tighter boundaries | Add or prune the service row, `vendors`, `isolatedFrom`, `edgeKeys`, or `forbiddenImports` in `pragma.boundaries.{yaml,yml,json,ts}` |
+| New service or tighter boundaries | Add or prune the service row, `vendors`, `isolatedFrom`, `events`, `edgeKeys`, or `forbiddenImports` in `pragma.boundaries.{yaml,yml,json,ts}` |
 
 ## Verify Before Opening a PR
 
@@ -76,14 +78,15 @@ pragma lint
 pragma check --base origin/main
 ```
 
-Optional visualization and pre-code target delta checks:
+Optional visualization, pre-code target delta, and `linear:extension` risk-score checks:
 
 ```bash
-pragma graph --format mermaid          # or --format json / --format html --out architecture.html
+pragma graph --format mermaid          # or --format json / --format html --out architecture.html / --graph <file>
 pragma diff target.delta.json --format mermaid
+pragma check --base origin/main --format linear-extension
 ```
 
-Every `error` in `pragma lint` (all pragma syntax/estate slugs except the `key-consumed-by-on-plain` warning) and every finding in `pragma check` exits `1`. Ensure `ast-grep` is installed (`scanner-missing` fails closed) and target files fall under `discover.paths`.
+Every `error` in `pragma lint` (all pragma syntax/estate slugs except the `key-consumed-by-on-plain`, `event-unemitted`, and `event-archive-only` warnings) and every blocking finding in `pragma check` (all rules except the `exposure-widened` notice) exits `1`. Ensure `ast-grep` is installed (`scanner-missing` fails closed) and target files fall under `discover.paths`.
 
 ## Reference Index
 
