@@ -5,7 +5,7 @@
  *   - `pragma diff <left.json> <right.json>`    (graph-to-graph diff)
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { PragmaCliError } from "../../contracts/errors";
@@ -22,6 +22,7 @@ import {
   parseGraphFile,
   parseGraphTarget,
   parseJsonFile,
+  renderDiffHtml,
   renderDiffMermaid,
   sha256Hex,
   type FileRef,
@@ -62,6 +63,16 @@ function withPosture(payload: object, left: GraphIngest, right: GraphIngest): ob
   return { ...payload, posture: checkEntrypointPosture(left, right) };
 }
 
+function emitOutput(output: string, format: string, outPath: string | undefined): void {
+  if (outPath) {
+    const absOut = resolve(process.cwd(), outPath);
+    writeFileSync(absOut, output, "utf8");
+    process.stderr.write(`wrote ${format} diff to ${outPath}\n`);
+  } else {
+    process.stdout.write(output);
+  }
+}
+
 export async function runDiffCommand(argv: readonly string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: [...argv],
@@ -69,6 +80,7 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
       format: { type: "string", default: "text" },
       rendered: { type: "string" },
       sha: { type: "string" },
+      out: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -77,7 +89,7 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
 
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma diff <delta.json | left.json> [right.json] [--rendered <graph.json>] [--format text|json|mermaid|linear-extension] [--sha <40-hex>]\n",
+      "Usage: pragma diff <delta.json | left.json> [right.json] [--rendered <graph.json>] [--format text|json|mermaid|html|linear-extension] [--out <file>] [--sha <40-hex>]\n",
     );
     return 0;
   }
@@ -85,12 +97,13 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
     values.format !== "text" &&
     values.format !== "json" &&
     values.format !== "mermaid" &&
+    values.format !== "html" &&
     values.format !== "linear-extension"
   ) {
     throw new PragmaCliError({
       slug: "cli-usage",
       what: `unsupported --format "${values.format}" for pragma diff`,
-      fix: "use --format text, --format json, --format mermaid, or --format linear-extension",
+      fix: "use --format text, --format json, --format mermaid, --format html, or --format linear-extension",
     });
   }
   if (values.sha !== undefined && !HEX_SHA_40.test(values.sha)) {
@@ -140,32 +153,40 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
         kinds: delta.baseline.kinds,
         scoped: (delta.baseline.seams?.length ?? 0) > 0,
       });
+      let output: string;
       if (values.format === "json") {
         const payload = graphDiffPayload(gated.body, first.ref, renderedFile.ref, [renderedFile.ref]);
-        process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+        output = `${JSON.stringify(payload, null, 2)}\n`;
       } else if (values.format === "mermaid") {
-        process.stdout.write(renderDiffMermaid(gated.body, target));
+        output = renderDiffMermaid(gated.body, target);
+      } else if (values.format === "html") {
+        output = renderDiffHtml(gated.body, target, renderedGraph);
       } else if (values.format === "linear-extension") {
         const ctx = mergeContextNodes(target, renderedGraph);
-        process.stdout.write(`${formatDiffLinearExtension(gated.body, { contextGraph: ctx, sha: commitSha })}\n`);
+        output = `${formatDiffLinearExtension(gated.body, { contextGraph: ctx, sha: commitSha })}\n`;
       } else {
-        process.stdout.write(formatDiffText(gated.body));
+        output = formatDiffText(gated.body);
       }
+      emitOutput(output, values.format, values.out);
       return gated.failed ? 1 : 0;
     }
 
     const body = diffGraphs(baseline, target);
     const leftRef: FileRef = { file: delta.baseline.file, sha256: sha256Hex(baselineBytes) };
+    let output: string;
     if (values.format === "json") {
-      process.stdout.write(`${JSON.stringify(withPosture(graphDiffPayload(body, leftRef, first.ref), baseline, target), null, 2)}\n`);
+      output = `${JSON.stringify(withPosture(graphDiffPayload(body, leftRef, first.ref), baseline, target), null, 2)}\n`;
     } else if (values.format === "mermaid") {
-      process.stdout.write(renderDiffMermaid(body, target));
+      output = renderDiffMermaid(body, target);
+    } else if (values.format === "html") {
+      output = renderDiffHtml(body, baseline, target);
     } else if (values.format === "linear-extension") {
       const ctx = mergeContextNodes(baseline, target);
-      process.stdout.write(`${formatDiffLinearExtension(body, { contextGraph: ctx, sha: commitSha })}\n`);
+      output = `${formatDiffLinearExtension(body, { contextGraph: ctx, sha: commitSha })}\n`;
     } else {
-      process.stdout.write(formatDiffText(body) + postureText(checkEntrypointPosture(baseline, target)));
+      output = formatDiffText(body) + postureText(checkEntrypointPosture(baseline, target));
     }
+    emitOutput(output, values.format, values.out);
     return 0;
   }
 
@@ -175,15 +196,19 @@ export async function runDiffCommand(argv: readonly string[]): Promise<number> {
   const rightGraph = parseGraphFile(secondRaw, positionals[1]!);
   const body = diffGraphs(leftGraph, rightGraph);
 
+  let output: string;
   if (values.format === "json") {
-    process.stdout.write(`${JSON.stringify(withPosture(graphDiffPayload(body, first.ref, second.ref), leftGraph, rightGraph), null, 2)}\n`);
+    output = `${JSON.stringify(withPosture(graphDiffPayload(body, first.ref, second.ref), leftGraph, rightGraph), null, 2)}\n`;
   } else if (values.format === "mermaid") {
-    process.stdout.write(renderDiffMermaid(body, rightGraph));
+    output = renderDiffMermaid(body, rightGraph);
+  } else if (values.format === "html") {
+    output = renderDiffHtml(body, leftGraph, rightGraph);
   } else if (values.format === "linear-extension") {
     const ctx = mergeContextNodes(leftGraph, rightGraph);
-    process.stdout.write(`${formatDiffLinearExtension(body, { contextGraph: ctx, sha: commitSha })}\n`);
+    output = `${formatDiffLinearExtension(body, { contextGraph: ctx, sha: commitSha })}\n`;
   } else {
-    process.stdout.write(formatDiffText(body) + postureText(checkEntrypointPosture(leftGraph, rightGraph)));
+    output = formatDiffText(body) + postureText(checkEntrypointPosture(leftGraph, rightGraph));
   }
+  emitOutput(output, values.format, values.out);
   return 0;
 }

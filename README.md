@@ -75,6 +75,7 @@ pragma check --base origin/main
 
 # Diff a pre-code target.delta.json or two graph snapshots
 pragma diff target.delta.json --format mermaid
+pragma diff target.delta.json --format html --out diff.html
 ```
 
 In the Mermaid diff an added `emits` edge is drawn thick (`==>`) and an added `consumes` edge dotted, each labelled with the events it moves (`+ emits · 2 events`); a removed edge is always dashed red. Event nodes keep their flag shape, marked `+` or `-`.

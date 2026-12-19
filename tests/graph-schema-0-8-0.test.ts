@@ -103,10 +103,12 @@ describe("renderers draw events, entrypoints and emits", () => {
     expect(out).toMatch(/srn_service_acme_accounts ==>\|"emits"\| srn_event_acme_member_left_1/);
   });
 
+  // admits: integration: verifies the explorer HTML payload embeds Dash OKLCH tokens and edge dash strings; tsc checks keys, not rendered token strings.
   test("html embeds the kind colours and edge dashes the explorer draws with", () => {
     const html = renderGraphHtml(GraphIngest.parse(doc()));
-    expect(html).toContain('"event":"#f472b6"');
-    expect(html).toContain('"emits":"1 3"');
+    expect(html).toContain('"event":"var(--gl-emits)"');
+    expect(html).toContain('"entrypoint":"var(--gl-entrypoint)"');
+    expect(html).toContain('"emits":"1.5 4"');
     expect(html).toContain(EVENT);
   });
 
