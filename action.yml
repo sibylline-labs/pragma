@@ -14,6 +14,10 @@ inputs:
     description: Git base ref or SHA for target delta, entrypoint posture, and architecture diff comparisons.
     required: false
     default: ""
+  wrangler-json:
+    description: Optional JSON file of evaluated Worker configs by service, read instead of their cloudflare.config.ts or wrangler files.
+    required: false
+    default: ""
   run-lint:
     description: Run pragma lint (`true` or `false`).
     required: false
@@ -94,6 +98,7 @@ runs:
       env:
         PRAGMA_WORKDIR: ${{ inputs.working-directory }}
         PRAGMA_POLICY: ${{ inputs.policy }}
+        PRAGMA_WRANGLER_JSON: ${{ inputs.wrangler-json }}
         PRAGMA_BASE_REF: ${{ inputs.base-ref }}
         PRAGMA_RUN_LINT: ${{ inputs.run-lint }}
         PRAGMA_RUN_CHECK: ${{ inputs.run-check }}

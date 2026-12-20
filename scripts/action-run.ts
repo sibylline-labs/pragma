@@ -108,7 +108,8 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const explicitBase = (values.base ?? process.env.PRAGMA_BASE_REF ?? eventInfo?.baseSha ?? "").trim();
   const baseRef = explicitBase || "origin/main";
 
-  const estate = loadEstate(workdir);
+  const wranglerJson = (process.env.PRAGMA_WRANGLER_JSON ?? "").trim() || undefined;
+  const estate = loadEstate(workdir, { wranglerJson });
   const headGraph = assembleGraph({
     manifests: estate.manifests,
     lifted: estate.lifted,

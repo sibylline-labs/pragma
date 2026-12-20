@@ -1,0 +1,17 @@
+# This repository's own estate: `pragma lint` at the root reads it. Test fixtures under
+# tests/fixtures are estates of their own (`kind: root`), so they are not part of this one.
+# src/ is not scanned: it names every marker in doc comments and error strings, which the
+# marker rules read as misplaced markers.
+service: pragma
+kind: root
+description: Code-derived architecture graphs, pragma linting and boundary policies, as a CLI and GitHub Action.
+repo:
+  github: sibylline-labs/pragma
+discover:
+  paths: [bin, scripts]
+keys:
+  PRAGMA_URL:
+    type: plain
+    owner: maintainers
+    required: false
+    description: Where `pragma push` sends the graph when no --url is given.

@@ -4,6 +4,7 @@
   "description": "Code-derived architecture graphs, inline pragma linting, and declarative boundary policies for TypeScript and Python monorepos.",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "repository": {
     "type": "git",
     "url": "https://github.com/sibylline-labs/pragma.git"

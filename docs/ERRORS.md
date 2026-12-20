@@ -383,7 +383,7 @@ A directory contains both `pragma.yaml` and `eris.yaml`. Keep one manifest per s
 No `pragma.yaml` or `eris.yaml` manifest was found under the target repository root.
 
 ### wrangler-invalid
-A referenced `wrangler.{json,jsonc,toml}` file could not be parsed.
+A service's `wrangler.{json,jsonc,toml}` could not be parsed, its `cloudflare.config.ts` could not be read without running it, or a `--wrangler-json` file is not a JSON object keyed by this estate's service names. For a `cloudflare.config.ts`, the message names the field and mode pragma could not read statically: write that value as a literal, or pass the evaluated config with `--wrangler-json`.
 
 ### scanner-missing
 The `ast-grep` binary was not found on `PATH`. Install `ast-grep` so pragma scanning does not silently drop code-declared facts.

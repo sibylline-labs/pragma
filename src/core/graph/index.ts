@@ -1,5 +1,6 @@
 export * from "./assemble";
 export * from "./assemble-builder";
+export * from "./cf-config/index";
 export * from "./html";
 export * from "./mermaid";
 export * from "./read-scope";

@@ -14,6 +14,7 @@ export async function runLintCommand(argv: readonly string[]): Promise<number> {
       cwd: { type: "string" },
       format: { type: "string", default: "text" },
       "github-annotations": { type: "boolean", default: false },
+      "wrangler-json": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -22,7 +23,7 @@ export async function runLintCommand(argv: readonly string[]): Promise<number> {
 
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma lint [--cwd <dir>] [--format text|json] [--github-annotations]\n",
+      "Usage: pragma lint [--cwd <dir>] [--wrangler-json <file>] [--format text|json] [--github-annotations]\n",
     );
     return 0;
   }
@@ -34,7 +35,7 @@ export async function runLintCommand(argv: readonly string[]): Promise<number> {
     });
   }
 
-  const estate = loadEstate(values.cwd ?? process.cwd());
+  const estate = loadEstate(values.cwd ?? process.cwd(), { wranglerJson: values["wrangler-json"] });
   const findings = lintEstate({
     manifests: estate.manifests,
     lifted: estate.lifted,

@@ -1,6 +1,6 @@
 /**
- * Reads `wrangler.{json,jsonc,toml}` configurations referenced by service
- * manifests into structured `ServiceWranglerConfig` facts. Strips UTF-8 BOM,
+ * Reads the `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` configuration of each
+ * service manifest into structured `ServiceWranglerConfig` facts. Strips UTF-8 BOM,
  * JSONC comments, and trailing commas without leaking values in parse errors.
  */
 
@@ -8,10 +8,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PragmaCliError } from "../contracts/errors";
 import type { LoadedManifest } from "../contracts/manifest-schema";
+import { CLOUDFLARE_CONFIG_FILENAME, ConfigUnreadable, readCloudflareConfig } from "../core/graph/cf-config/index";
 import { canonPath } from "../core/graph/read-scope";
 import type { ServiceWranglerConfig, WranglerScopeBindings } from "../core/graph/wrangler-facts";
 
-const WRANGLER_FILENAMES = ["wrangler.json", "wrangler.jsonc", "wrangler.toml"] as const;
+/** In order: a `cloudflare.config.ts` is the live config when a migrated wrangler file sits beside it. */
+const CONFIG_FILENAMES = [CLOUDFLARE_CONFIG_FILENAME, "wrangler.json", "wrangler.jsonc", "wrangler.toml"] as const;
 
 export function stripJsonc(raw: string): string {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
@@ -140,6 +142,11 @@ export function parseWranglerText(
       fix: "verify JSONC/TOML syntax in the wrangler configuration file",
     });
   }
+  return wranglerConfigFromDoc(service, relFile, raw);
+}
+
+/** A parsed wrangler document's facts: the top level, then each `env.<name>`. */
+export function wranglerConfigFromDoc(service: string, relFile: string, raw: unknown): ServiceWranglerConfig {
   const obj = asObj(raw);
   if (!obj) {
     throw new PragmaCliError({
@@ -157,6 +164,45 @@ export function parseWranglerText(
   return { service, file: relFile, envKeys, scopes };
 }
 
+/** A `cloudflare.config.ts`'s facts, one scope per mode. The file is read as text, never executed. */
+export function parseCloudflareConfigText(service: string, relFile: string, text: string): ServiceWranglerConfig {
+  try {
+    const modes = readCloudflareConfig(text);
+    const scopes = modes.map(({ mode, doc }) => {
+      const scope = parseScope(mode, doc);
+      return { ...scope, reach: { routes: 0, ...scope.reach, standalone: true } };
+    });
+    return { service, file: relFile, envKeys: modes.flatMap((m) => m.mode || []).sort(), scopes };
+  } catch (err) {
+    // A nesting deep enough to exhaust the stack is unreadable too, never a crash.
+    if (!(err instanceof ConfigUnreadable) && !(err instanceof RangeError)) throw err;
+    throw new PragmaCliError({
+      slug: "wrangler-invalid",
+      what: `cannot read ${relFile} without running it: ${err instanceof ConfigUnreadable ? err.message : "it nests too deeply"}`,
+      fix: `write the value as a literal, or pass ${service}'s evaluated config with --wrangler-json`,
+    });
+  }
+}
+
+/** A `--wrangler-json` file: each service's evaluated wrangler config, read instead of its file. */
+export function readWranglerOverrides(absFile: string, label: string): ReadonlyMap<string, unknown> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(absFile, "utf8"));
+  } catch {
+    raw = null;
+  }
+  const byService = asObj(raw);
+  if (!byService) {
+    throw new PragmaCliError({
+      slug: "wrangler-invalid",
+      what: `--wrangler-json ${label} is not a readable JSON object`,
+      fix: 'pass { "<service>": { <wrangler config> } }, keyed by manifest service name',
+    });
+  }
+  return new Map(Object.entries(byService));
+}
+
 function findWranglerFile(absRoot: string, manifest: LoadedManifest): string | null {
   const dirAbs = resolve(absRoot, manifest.dir || ".");
   for (const envCfg of Object.values(manifest.manifest.envs ?? {})) {
@@ -167,7 +213,7 @@ function findWranglerFile(absRoot: string, manifest: LoadedManifest): string | n
       }
     }
   }
-  for (const name of WRANGLER_FILENAMES) {
+  for (const name of CONFIG_FILENAMES) {
     const candidate = join(dirAbs, name);
     if (existsSync(candidate)) {
       return canonPath(manifest.dir ? `${manifest.dir}/${name}` : name);
@@ -179,15 +225,29 @@ function findWranglerFile(absRoot: string, manifest: LoadedManifest): string | n
 export function loadWranglerConfigs(
   rootDir: string,
   manifests: readonly LoadedManifest[],
+  overrides: ReadonlyMap<string, unknown> = new Map(),
 ): ServiceWranglerConfig[] {
   const absRoot = resolve(rootDir);
+  const unknown = [...overrides.keys()].filter((s) => !manifests.some((m) => !m.isRoot && m.manifest.service === s));
+  if (unknown.length > 0) {
+    throw new PragmaCliError({
+      slug: "wrangler-invalid",
+      what: `--wrangler-json names no service of this estate: ${unknown.join(", ")}`,
+      fix: "key each config by the `service:` of a service manifest",
+    });
+  }
   const out: ServiceWranglerConfig[] = [];
   for (const m of manifests) {
     if (m.isRoot) continue;
+    const { service } = m.manifest;
     const rel = findWranglerFile(absRoot, m);
+    if (overrides.has(service)) {
+      out.push(wranglerConfigFromDoc(service, rel ?? m.file, overrides.get(service)));
+      continue;
+    }
     if (!rel) continue;
     const text = readFileSync(resolve(absRoot, rel), "utf8");
-    out.push(parseWranglerText(m.manifest.service, rel, text));
+    out.push(/\.[cm]?ts$/.test(rel) ? parseCloudflareConfigText(service, rel, text) : parseWranglerText(service, rel, text));
   }
   return out;
 }

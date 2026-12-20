@@ -5,7 +5,7 @@
  * Pure (zero I/O).
  */
 
-import { lexTs, literalOf, type LexTok } from "./lex";
+import { literalOf, type LexTok } from "./lex";
 
 export type StaticValue =
   | { readonly t: "str"; readonly v: string; readonly line: number }

@@ -186,7 +186,7 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `manifest-invalid` | cli | `pragma.yaml` or `eris.yaml` failed YAML parsing or schema validation. |
 | `manifest-ambiguous` | cli | Directory contains both `pragma.yaml` and `eris.yaml`. Keep one manifest per directory. |
 | `manifest-not-found` | cli | No `pragma.yaml` or `eris.yaml` found under `--cwd`. Add at least a root `pragma.yaml`. |
-| `wrangler-invalid` | cli | Referenced `wrangler.{json,jsonc,toml}` failed to parse. Fix JSONC/TOML syntax. |
+| `wrangler-invalid` | cli | A `wrangler.{json,jsonc,toml}` failed to parse, a `cloudflare.config.ts` field the facts need is not static (the message names field and mode: make it a literal or pass `--wrangler-json`), or a `--wrangler-json` file names an unknown service. |
 | `scanner-missing` | cli | `ast-grep` binary not on `PATH`. Install `ast-grep` and ensure it is executable on `PATH`. |
 | `scanner-failed` | cli | `ast-grep` exited non-zero, timed out, or emitted invalid JSON stream output. |
 | `push-url-missing` | cli | `pragma push` invoked without `--url`, `PRAGMA_URL`, or manifest `registry.url`. |

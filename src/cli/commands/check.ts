@@ -80,6 +80,7 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
       format: { type: "string", default: "text" },
       sha: { type: "string" },
       "github-annotations": { type: "boolean", default: false },
+      "wrangler-json": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -88,7 +89,7 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
 
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma check [--cwd <dir>] [--policy <file>] [--base <ref>] [--graph <file>] [--delta <file>] [--format text|json|linear-extension] [--sha <40-hex>]\n",
+      "Usage: pragma check [--cwd <dir>] [--wrangler-json <file>] [--policy <file>] [--base <ref>] [--graph <file>] [--delta <file>] [--format text|json|linear-extension] [--sha <40-hex>]\n",
     );
     return 0;
   }
@@ -122,7 +123,7 @@ export async function runCheckCommand(argv: readonly string[]): Promise<number> 
   } else if (values.delta) {
     results.push(judgeDeltaFile(rootDir, values.delta, policy));
   } else {
-    const estate = loadEstate(rootDir);
+    const estate = loadEstate(rootDir, { wranglerJson: values["wrangler-json"] });
     detectedSha = estate.commitSha;
     const rootManifest = estate.manifests.find((m) => m.isRoot);
     const effectivePolicy: BoundaryPolicy =

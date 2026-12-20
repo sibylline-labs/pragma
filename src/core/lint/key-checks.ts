@@ -4,7 +4,7 @@
  * and undeclared binding sites (`key-undeclared`).
  */
 
-import type { LoadedManifest } from "../../contracts/manifest-schema";
+import { ungovernedKeyNames, type LoadedManifest } from "../../contracts/manifest-schema";
 import { owningService, readersOfFile, type ServiceScope } from "../graph/read-scope";
 import type { LiftedPragmas } from "../pragma/index";
 import type { LintFinding } from "./checks";
@@ -25,8 +25,7 @@ export function checkEstateKeys(
 
   for (const m of manifests) {
     for (const k of Object.keys(m.manifest.keys ?? {})) declaredKeys.add(k);
-    for (const u of m.manifest.ungoverned ?? []) ungovernedKeys.add(u);
-    for (const u of m.manifest.discover?.ungoverned ?? []) ungovernedKeys.add(u);
+    for (const u of ungovernedKeyNames(m.manifest)) ungovernedKeys.add(u);
   }
 
   for (const k of lifted.keys) {
