@@ -100,23 +100,25 @@ export function stripCommentSyntax(text: string): string {
 const indentOf = (line: string): number => line.length - line.trimStart().length;
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const MARKER_LIST_RES = new Map<string, RegExp>();
-function markersRe(markers: readonly string[]): RegExp {
-  const key = markers.join("\x00");
-  let re = MARKER_LIST_RES.get(key);
+const MARKER_RES = new Map<string, RegExp>();
+function markersRe(markers: readonly string[], tail = "\\s*$"): RegExp {
+  const key = `${tail}\x00${markers.join("\x00")}`;
+  let re = MARKER_RES.get(key);
   if (!re) {
-    re = new RegExp(`^\\s*(?:${markers.map(escapeRe).join("|")})\\s*$`);
-    MARKER_LIST_RES.set(key, re);
+    re = new RegExp(`^\\s*(?:${markers.map(escapeRe).join("|")})${tail}`);
+    MARKER_RES.set(key, re);
   }
   return re;
 }
 
 export function markerIndexIn(lines: readonly string[], markers: readonly string[]): number | null {
-  const re = markersRe(markers);
-  for (let i = 0; i < lines.length; i++) {
-    if (re.test(lines[i]!)) return i;
-  }
-  return null;
+  const i = lines.findIndex((l) => markersRe(markers).test(l));
+  return i < 0 ? null : i;
+}
+
+function markerLeadIndexIn(lines: readonly string[], markers: readonly string[]): number | null {
+  const i = lines.findIndex((l) => markersRe(markers, "(?![\\w:-])").test(l));
+  return i < 0 ? null : i;
 }
 
 export type PragmaBlockOk = { block: string; markerIndex: number };
@@ -162,9 +164,8 @@ export function extractPragmaBlock<TSlug extends PragmaSlug>(
 export function findDuplicateKey(block: string): string | null {
   const seen = new Set<string>();
   for (const line of block.split("\n")) {
-    const m = TOP_KEY_RE.exec(line);
-    if (!m) continue;
-    const key = m[1]!;
+    const key = TOP_KEY_RE.exec(line)?.[1];
+    if (key === undefined) continue;
     if (seen.has(key)) return key;
     seen.add(key);
   }
@@ -275,8 +276,9 @@ export function openPragmaPass<TSlug extends PragmaSlug, TParsed>(
         const file = m.file;
         const matchLine = (m.range?.start?.line ?? 0) + 1;
         const text = m.text ?? "";
-        const markerLine =
-          matchLine + (markerIndexIn(stripCommentSyntax(text).split("\n"), family.markers) ?? 0);
+        const markerIndex = markerLeadIndexIn(stripCommentSyntax(text).split("\n"), family.markers);
+        if (markerIndex === null) continue;
+        const markerLine = matchLine + markerIndex;
         const key = positionKey(file, markerLine);
         if (accounted.has(key)) continue;
         accounted.add(key);

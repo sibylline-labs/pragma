@@ -9,7 +9,7 @@ ignores:
   - "**/build/**"
 rule:
   kind: string
-  regex: '@?(?:pragma|eris):consumes'
+  regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):consumes(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
   inside:
     kind: expression_statement
     nthChild: 1
@@ -38,7 +38,8 @@ ignores:
   - "**/dist/**"
   - "**/build/**"
 rule:
-  regex: '@?(?:pragma|eris):consumes'
+  regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):consumes(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
   any:
-    - kind: string
     - kind: comment
+    - kind: string
+      inside: { kind: expression_statement }
