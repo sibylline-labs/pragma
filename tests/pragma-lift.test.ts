@@ -193,8 +193,28 @@ export const note = "@pragma:calls parked in string";
       "seam-duplicate-marker",
       "seam-line-comment",
       "seam-marker-unlifted",
-      "seam-marker-unlifted",
     ]);
+  });
+
+  // admits: boundary-io: marker rules count a marker only as the start of a comment line, through the real ast-grep pack; prose, backticks and strings are not markers
+  test("ignores markers named mid-sentence, in backticks or in strings, and still reports a misplaced one", () => {
+    const dir = makeTempRepo({
+      "services/api/prose.ts": `
+/**
+ * The \`@pragma:acts\` / eris:acts family, and @pragma:calls mid-sentence.
+ */
+export const a = "no @pragma:calls marker line found";
+export const b = \`@pragma:calls\`;
+
+// misplaced:
+// @pragma:calls
+//   calls: srn:service:a
+const unattached = 1;
+`,
+      "services/api/prose.py": `# the @pragma:calls marker, named in prose\nx = "@pragma:calls"\n`,
+    });
+    const lifted = liftAllPragmas(scanPragmas({ cwd: dir, paths: ["services"] }), { source: createFileSource(dir) });
+    expect(lifted.seam_errors.map((e) => `${e.file}:${e.slug}`)).toEqual(["services/api/prose.ts:seam-line-comment"]);
   });
 
   // admits: algorithmic: verifies queue transport discrimination, @pragma:queue consumer/DLQ lifting, @pragma:acts resolution, and wrangler queue cross-checks

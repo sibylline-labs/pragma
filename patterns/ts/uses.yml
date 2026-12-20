@@ -11,7 +11,7 @@ rule:
   kind: comment
   all:
     - regex: '^/\*\*'
-    - regex: '@?(?:pragma|eris):uses'
+    - regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):uses(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
   precedes:
     any:
       - kind: export_statement
@@ -51,7 +51,7 @@ rule:
   kind: comment
   all:
     - regex: '^/\*\*'
-    - regex: '@?(?:pragma|eris):uses'
+    - regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):uses(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
   precedes:
     any:
       - kind: export_statement
@@ -88,11 +88,8 @@ ignores:
   - "**/dist/**"
   - "**/build/**"
 rule:
-  regex: '@?(?:pragma|eris):uses'
-  any:
-    - kind: comment
-    - kind: string
-    - kind: template_string
+  regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):uses(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
+  kind: comment
 ---
 id: tsx-uses-marker
 language: tsx
@@ -103,8 +100,5 @@ ignores:
   - "**/dist/**"
   - "**/build/**"
 rule:
-  regex: '@?(?:pragma|eris):uses'
-  any:
-    - kind: comment
-    - kind: string
-    - kind: template_string
+  regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):uses(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
+  kind: comment

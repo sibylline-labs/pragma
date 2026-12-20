@@ -57,7 +57,8 @@ ignores:
   - "**/dist/**"
   - "**/build/**"
 rule:
-  regex: '@?(?:pragma|eris):key'
+  regex: '(?m)^[ \t]*(?:/\*+|\*|//+|#|\x22{3}|\x27{3})?[ \t]*@?(?:pragma|eris):key(?:[ \t]|\*/|\x22{3}|\x27{3}|$)'
   any:
     - kind: comment
     - kind: string
+      inside: { kind: expression_statement }
