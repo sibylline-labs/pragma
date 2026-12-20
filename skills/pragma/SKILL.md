@@ -48,7 +48,7 @@ discover:
 ```
 
 - A pragma outside every manifest's `discover.paths` is **never scanned** (no graph edge, no lint check) or fails with `key-unattributed`.
-- Ownership goes to the **most specific** matching `discover.paths` entry (longest path wins; leaf beats root on tie).
+- Ownership goes to the **most specific** matching `discover.paths` entry (longest path wins; leaf beats root on tie). Overlapping root and leaf paths scan each file once.
 - `discover.reads` includes shared directories in scanning for key delivery and `consumed_by` read verification without transferring ownership.
 - Keep **one** manifest per directory (`pragma.yaml` or `eris.yaml`, never both -> `manifest-ambiguous`).
 

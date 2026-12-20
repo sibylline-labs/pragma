@@ -22,6 +22,8 @@ export interface WranglerReach {
   readonly routes: number;
   readonly workers_dev?: boolean;
   readonly preview_urls?: boolean;
+  /** A `cloudflare.config.ts` mode states its whole config, so it inherits nothing from the default one. */
+  readonly standalone?: boolean;
 }
 
 export interface WranglerScopeBindings {
@@ -96,17 +98,18 @@ export interface ServiceExposure {
 /**
  * Derive a Worker's exposure from its config. A scope is public when it has a route or custom
  * domain, `workers_dev: true`, `preview_urls: true`, or no `workers_dev` and no route (wrangler
- * then deploys to its account subdomain). An env scope inherits the top-level keys it does not set. The
- * Worker is public when any scope is.
+ * then deploys to its account subdomain). An env scope inherits the top-level keys it does not set; a
+ * `cloudflare.config.ts` mode does not. The Worker is public when any scope is.
  */
 export function serviceExposure(cfg: ServiceWranglerConfig): ServiceExposure {
-  const top = cfg.scopes.find((s) => s.scope === "")?.reach ?? { routes: 0 };
+  const shared: WranglerReach = cfg.scopes.find((s) => s.scope === "")?.reach ?? { routes: 0 };
   for (const s of cfg.scopes) {
-    const own = s.reach ?? { routes: 0 };
+    const own: WranglerReach = s.reach ?? { routes: 0 };
+    const top: WranglerReach = own.standalone ? { routes: 0 } : shared;
     const routes = s.scope === "" || own.routes > 0 ? own.routes : top.routes;
     const workersDev = own.workers_dev ?? top.workers_dev ?? routes === 0;
     const previews = own.preview_urls ?? top.preview_urls ?? workersDev;
-    const where = s.scope === "" ? cfg.file : `${cfg.file} env.${s.scope}`;
+    const where = s.scope === "" ? cfg.file : `${cfg.file} ${own.standalone ? "mode " : "env."}${s.scope}`;
     if (routes > 0) return { exposure: "public", file: cfg.file, because: `${where} declares ${routes} route(s)` };
     if (workersDev) {
       const stated = own.workers_dev !== undefined || top.workers_dev !== undefined;

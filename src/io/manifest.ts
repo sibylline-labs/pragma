@@ -1,7 +1,8 @@
 /**
  * Discovers and validates `pragma.yaml` (and backwards-compatible `eris.yaml`)
  * manifests under a repository root. Fails closed on malformed or ambiguous
- * manifests (e.g. both `pragma.yaml` and `eris.yaml` in one directory).
+ * manifests (e.g. both `pragma.yaml` and `eris.yaml` in one directory). Below a root
+ * manifest, one that says `kind: root` starts an estate of its own, so the walk stops there.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -28,20 +29,19 @@ const SKIP_DIRS = new Set([
 
 const MANIFEST_NAMES = new Set(["pragma.yaml", "eris.yaml"]);
 
-function walkManifests(root: string, dir: string, out: string[]): void {
-  const entries = readdirSync(dir, { withFileTypes: true });
-  const foundHere: string[] = [];
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!entry.name.startsWith(".") && !SKIP_DIRS.has(entry.name)) {
-        walkManifests(root, join(dir, entry.name), out);
-      }
-      continue;
-    }
-    if (entry.isFile() && MANIFEST_NAMES.has(entry.name)) {
-      foundHere.push(entry.name);
-    }
+/** Whether a manifest below the top one declares itself a root. An unreadable one is left to the loader to refuse. */
+function isNestedRoot(absFile: string): boolean {
+  try {
+    const raw = parseYaml(readFileSync(absFile, "utf8")) as { kind?: unknown } | null;
+    return raw?.kind === "root";
+  } catch {
+    return false;
   }
+}
+
+function walkManifests(root: string, dir: string, out: string[], hasOuterRoot = false): void {
+  const entries = readdirSync(dir, { withFileTypes: true });
+  const foundHere = entries.filter((e) => e.isFile() && MANIFEST_NAMES.has(e.name)).map((e) => e.name);
   if (foundHere.length > 1) {
     const relDir = canonPath(relative(root, dir)) || ".";
     throw new PragmaCliError({
@@ -51,7 +51,14 @@ function walkManifests(root: string, dir: string, out: string[]): void {
     });
   }
   if (foundHere.length === 1) {
-    out.push(canonPath(relative(root, join(dir, foundHere[0]!))));
+    const abs = join(dir, foundHere[0]!);
+    if (hasOuterRoot && isNestedRoot(abs)) return;
+    out.push(canonPath(relative(root, abs)));
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIP_DIRS.has(entry.name)) {
+      walkManifests(root, join(dir, entry.name), out, hasOuterRoot || (dir === root && foundHere.length === 1));
+    }
   }
 }
 

@@ -5,7 +5,7 @@
 
 import { compareCodepoints } from "../../contracts/errors";
 import type { Edge, GraphIngest, Node } from "../../contracts/graph-schema";
-import { GRAPH_DIFF_KIND, GRAPH_DIFF_VERSION, indexById } from "./target-parse";
+import { GRAPH_DIFF_KIND, GRAPH_DIFF_VERSION, indexById, isPlainObject } from "./target-parse";
 
 export type FieldState = "stated" | "unstated" | "changed";
 
@@ -115,6 +115,8 @@ function normaliseField(field: string, v: unknown): unknown {
   if (!Array.isArray(v)) return canonical(v);
   if (field === "gated_by") return [...new Set(v.map(String))].sort(compareCodepoints);
   if (field === "carries") return keyedSet(v, (c) => `${String(c.object ?? "")}@${String(c.form ?? "")}`);
+  // One `from` state reads the same stated alone or as a one-item list.
+  if (field === "acts") return v.map((a) => canonical(isPlainObject(a) && typeof a.from === "string" ? { ...a, from: [a.from] } : a));
   if (field === "declarations") return stableDeclarations(v);
   return canonical(v);
 }

@@ -64,6 +64,20 @@ export function parseAstGrepStream(stdout: string): AstGrepMatch[] {
   return out;
 }
 
+/**
+ * One match per site. `ast-grep` scans a file once per requested path that covers it, so a root
+ * `apps` beside a leaf `apps/web` reports every site in the leaf twice.
+ */
+export function uniqueMatches(matches: readonly AstGrepMatch[]): AstGrepMatch[] {
+  const seen = new Set<string>();
+  return matches.filter((m) => {
+    const key = JSON.stringify([m.ruleId, m.file, m.range ?? m.text ?? ""]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export interface ScanPragmasOptions {
   readonly cwd: string;
   readonly paths: readonly string[];
@@ -115,7 +129,7 @@ export function scanPragmas(options: ScanPragmasOptions): AstGrepMatch[] {
     });
   }
   try {
-    return parseAstGrepStream(res.stdout ?? "");
+    return uniqueMatches(parseAstGrepStream(res.stdout ?? ""));
   } catch (err) {
     throw new PragmaCliError({
       slug: "scanner-failed",

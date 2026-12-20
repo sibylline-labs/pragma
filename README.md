@@ -41,7 +41,7 @@ class BillingSettings(BaseSettings):
     stripe_secret: str = Field(alias="STRIPE_SECRET_KEY")
 ```
 
-Declare an external door (an API, a webhook, an OAuth callback, a web app) where it is routed. A Cloudflare Worker's exposure is derived from its wrangler `routes` / `workers_dev` / `preview_urls`:
+Declare an external door (an API, a webhook, an OAuth callback, a web app) where it is routed. A Cloudflare Worker's exposure is derived from its `cloudflare.config.ts` (`domains`, fetch triggers, `workersDev`, `previewUrls`) or wrangler `routes` / `workers_dev` / `preview_urls`:
 
 ```ts
 import { defineEntrypoint } from "@sibylline-labs/pragma/static";
@@ -54,7 +54,7 @@ export const webhookGithub = defineEntrypoint({
 });
 ```
 
-Hosts no descriptor or wrangler config covers (a web app layout, a FastAPI or Express route) use `@pragma:entry` (alias `eris:entry`). Producers and consumers state event flows the same way with `defineEventProducer` / `defineEventConsumer` or `@pragma:emits` / `@pragma:consumes`, checked against `discover.kinds` catalogues.
+Hosts no descriptor or Worker config covers (a web app layout, a FastAPI or Express route) use `@pragma:entry` (alias `eris:entry`). Producers and consumers state event flows the same way with `defineEventProducer` / `defineEventConsumer` or `@pragma:emits` / `@pragma:consumes`, checked against `discover.kinds` catalogues.
 
 2. Run locally with zero accounts or cloud setup:
 

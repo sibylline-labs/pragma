@@ -21,6 +21,7 @@ export async function runGraphCommand(argv: readonly string[]): Promise<number> 
       direction: { type: "string", default: "LR" },
       out: { type: "string" },
       graph: { type: "string" },
+      "wrangler-json": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -29,7 +30,7 @@ export async function runGraphCommand(argv: readonly string[]): Promise<number> 
 
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma graph [--cwd <dir>] [--graph <file>] [--format json|mermaid|html] [--include-keys] [--direction LR|TB] [--out <file>]\n",
+      "Usage: pragma graph [--cwd <dir>] [--wrangler-json <file>] [--graph <file>] [--format json|mermaid|html] [--include-keys] [--direction LR|TB] [--out <file>]\n",
     );
     return 0;
   }
@@ -53,7 +54,7 @@ export async function runGraphCommand(argv: readonly string[]): Promise<number> 
     const abs = resolve(values.cwd ?? process.cwd(), values.graph);
     graph = parseGraphFile(parseJsonFile(readFileSync(abs, "utf8"), values.graph), values.graph);
   } else {
-    const estate = loadEstate(values.cwd ?? process.cwd());
+    const estate = loadEstate(values.cwd ?? process.cwd(), { wranglerJson: values["wrangler-json"] });
     graph = assembleGraph({
       manifests: estate.manifests,
       lifted: estate.lifted,

@@ -1,0 +1,120 @@
+/**
+ * Reads a `cloudflare.config.ts` as the wrangler document the binding and exposure facts come from:
+ * the default mode at the top level, each other mode as a scope of its own. The module is read
+ * as text and never executed, so linting a pull request cannot run its code. Pure (zero I/O).
+ */
+
+import { ConfigUnreadable } from "./ast";
+import { Evaluator, isRecord, OPAQUE } from "./evaluate";
+import { parseConfigModule } from "./parse";
+
+export { ConfigUnreadable } from "./ast";
+export const CLOUDFLARE_CONFIG_FILENAME = "cloudflare.config.ts";
+
+const MAX_MODES = 64;
+
+export interface CloudflareMode {
+  /** Empty string for the default mode. */
+  readonly mode: string;
+  /** The mode's Worker in wrangler's shape (`workers_dev`, `routes`, `services`, …). */
+  readonly doc: Record<string, unknown>;
+}
+
+/** Reads one mode's fields, refusing any it needs whose value is not static. */
+class WorkerReader {
+  constructor(private readonly ev: Evaluator, private readonly mode: string | undefined) {}
+
+  private refuse(path: string): never {
+    const where = this.mode === undefined ? "the default mode" : `mode "${this.mode}"`;
+    throw new ConfigUnreadable(`${path} is not a static value in ${where}`);
+  }
+
+  private record(v: unknown, path: string): Record<string, unknown> {
+    return isRecord(v) && !this.ev.isPartial(v) ? v : this.refuse(path);
+  }
+
+  private list(v: unknown, path: string): unknown[] {
+    if (v === undefined) return [];
+    return Array.isArray(v) && !this.ev.isPartial(v) ? v : this.refuse(path);
+  }
+
+  private optional<T extends "string" | "boolean">(rec: Record<string, unknown>, key: string, type: T, path: string) {
+    const v = Object.hasOwn(rec, key) ? rec[key] : this.ev.isPartial(rec) ? OPAQUE : undefined;
+    if (v !== undefined && typeof v !== type) return this.refuse(`${path}.${key}`);
+    return v as (T extends "string" ? string : boolean) | undefined;
+  }
+
+  private required(rec: Record<string, unknown>, key: string, path: string): string {
+    return this.optional(rec, key, "string", path) ?? this.refuse(`${path}.${key}`);
+  }
+
+  read(): Record<string, unknown> {
+    const config = this.ev.config(this.mode);
+    if (!isRecord(config)) return this.refuse("the config");
+    const value = Object.hasOwn(config, "worker") || !this.ev.isPartial(config) ? config.worker : OPAQUE;
+    const worker = this.record(this.ev.resolve(value, this.mode), "worker");
+    const workersDev = this.optional(worker, "workersDev", "boolean", "worker");
+    const previewUrls = this.optional(worker, "previewUrls", "boolean", "worker");
+
+    const routes = this.list(worker.domains, "worker.domains").map(() => ({ custom_domain: true }) as object);
+    const consumers: object[] = [];
+    this.list(worker.triggers, "worker.triggers").forEach((t, i) => {
+      const path = `worker.triggers[${i}]`;
+      if (!isRecord(t) || typeof t.type !== "string") return this.refuse(path);
+      if (t.type === "fetch") routes.push({});
+      if (t.type === "queue") {
+        const dlq = this.optional(t, "deadLetterQueue", "string", path);
+        consumers.push({ queue: this.required(t, "name", path), ...(dlq ? { dead_letter_queue: dlq } : {}) });
+      }
+    });
+    return {
+      ...(workersDev !== undefined ? { workers_dev: workersDev } : {}),
+      ...(previewUrls !== undefined ? { preview_urls: previewUrls } : {}),
+      routes,
+      ...this.bindings(worker, consumers),
+    };
+  }
+
+  private bindings(worker: Record<string, unknown>, consumers: object[]): Record<string, unknown> {
+    const services: object[] = [];
+    const r2_buckets: object[] = [];
+    const kv_namespaces: object[] = [];
+    const d1_databases: object[] = [];
+    const durable: object[] = [];
+    const producers: object[] = [];
+    const env = worker.env === undefined ? {} : this.record(worker.env, "worker.env");
+    for (const [binding, b] of Object.entries(env)) {
+      if (b === undefined || b === null || b === false) continue;
+      const path = `worker.env.${binding}`;
+      if (!isRecord(b) || typeof b.type !== "string") return this.refuse(path);
+      const name = () => this.optional(b, "name", "string", path);
+      if (b.type === "worker") services.push({ binding, service: this.required(b, "worker", path) });
+      else if (b.type === "queue") producers.push({ binding, queue: name() });
+      else if (b.type === "r2") r2_buckets.push({ binding, bucket_name: name() });
+      else if (b.type === "kv") kv_namespaces.push({ binding });
+      else if (b.type === "d1") d1_databases.push({ binding, database_name: name() });
+      else if (b.type === "durable-object") {
+        const script = this.optional(b, "worker", "string", path);
+        // A binding to the Worker's own class: wrangler leaves `script_name` out of it.
+        const foreign = script !== undefined && script !== worker.name;
+        durable.push({ name: binding, class_name: this.required(b, "exportName", path), ...(foreign ? { script_name: script } : {}) });
+      }
+    }
+    return { services, r2_buckets, kv_namespaces, d1_databases, durable_objects: { bindings: durable }, queues: { producers, consumers } };
+  }
+}
+
+/** Every mode of a `cloudflare.config.ts`. Throws `ConfigUnreadable` when a needed field is not static. */
+export function readCloudflareConfig(source: string): CloudflareMode[] {
+  const ev = new Evaluator(parseConfigModule(source));
+  const base = new WorkerReader(ev, undefined).read();
+  const out: CloudflareMode[] = [{ mode: "", doc: base }];
+  // `literals` grows as modes are read. One that reads like the default mode is not a mode of its own.
+  for (const mode of ev.literals) {
+    if (mode === "") continue;
+    if (ev.literals.size > MAX_MODES) throw new ConfigUnreadable(`the config names more than ${MAX_MODES} modes`);
+    const doc = new WorkerReader(ev, mode).read();
+    if (JSON.stringify(doc) !== JSON.stringify(base)) out.push({ mode, doc });
+  }
+  return out;
+}

@@ -9,7 +9,7 @@ import {
   type EnvMapping,
   type GraphIngest,
 } from "../../contracts/graph-schema";
-import type { LoadedManifest, ManifestKeyMeta } from "../../contracts/manifest-schema";
+import { manifestConsumers, type LoadedManifest, type ManifestKeyMeta } from "../../contracts/manifest-schema";
 import { configKeySrn, serviceSrn } from "../../contracts/srn";
 import type { KeyEntry } from "../pragma/key";
 import type { LiftedPragmas } from "../pragma/index";
@@ -54,18 +54,12 @@ function mergeKey(
   sites: readonly KeyEntry[],
 ): MergedKey {
   const first = sites[0];
-  const mConsumed =
-    manifest?.consumed_by === undefined
-      ? undefined
-      : Array.isArray(manifest.consumed_by)
-        ? manifest.consumed_by
-        : [manifest.consumed_by];
   return {
     name,
     type: first?.type ?? manifest?.type,
     srn: first?.srn ?? manifest?.srn,
     description: manifest?.description,
-    consumedBy: first?.consumed_by !== undefined ? first.consumed_by : mConsumed,
+    consumedBy: first?.consumed_by !== undefined ? first.consumed_by : manifestConsumers(manifest),
     sites,
   };
 }

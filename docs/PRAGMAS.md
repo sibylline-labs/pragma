@@ -193,13 +193,19 @@ including `anonymous`. `kind: delegated` names `verified_by:`, a service that it
 door with concrete auth (the edge sheds load and strips credentials; the verifier checks the
 caller), and draws `door -calls-> verifier`.
 
-### Exposure derivation (wrangler)
+### Exposure derivation (Worker config)
 
 A Worker is `public` when any scope of its `wrangler.{json,jsonc,toml}` has a `route` or
 `routes` entry (custom domains included), `workers_dev: true`, `preview_urls: true`, or neither
 `workers_dev` nor a route (wrangler then deploys it to its account subdomain). An `env.<name>`
 scope inherits the top-level keys it does not set. Otherwise it is `binding`: reachable only
 through other Workers' service bindings. A door with no stated exposure takes its host's.
+
+A `cloudflare.config.ts` is read the same way, with `domains` and fetch triggers as routes and
+`workersDev` / `previewUrls` as the booleans. Each mode (`case "prod":`, `mode === "prod"`) is a
+scope that inherits nothing, since `cf` deploys each mode's config whole.
+
+A Worker's bindings and exposure come from its `cloudflare.config.ts` when it has one, else its `wrangler.{json,jsonc,toml}`. The config is read as text and never run: constants, functions, `switch (ctx.mode)` and `if`, ternaries, template strings and spreads are evaluated, and each mode is a scope of its own. A value pragma cannot know without running code (an import, `process.env`, a method call) is fine where the facts do not need it, such as a text binding. Where they do (a service binding's `worker`, a queue's `name`, `domains`, `triggers`, `workersDev`), the read fails with `wrangler-invalid` naming the field and mode. Then pass the evaluated configs with `--wrangler-json <file>` (`{ "<service>": { <wrangler config> } }`, on `lint`, `graph` and `check`, or the Action's `wrangler-json` input), which replaces those services' files.
 
 ### Door descriptors (`defineEntrypoint`)
 

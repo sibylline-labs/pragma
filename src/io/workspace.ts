@@ -20,7 +20,7 @@ import { createFileSource, scanPragmas } from "./ast-grep";
 import { loadCatalogues, scanDescriptors, scanDoorDescriptors } from "./events";
 import { getGitRepoSlug, getGitSha } from "./git";
 import { loadManifests } from "./manifest";
-import { loadWranglerConfigs } from "./wrangler";
+import { loadWranglerConfigs, readWranglerOverrides } from "./wrangler";
 
 export interface LoadedEstate {
   readonly rootDir: string;
@@ -35,7 +35,13 @@ export interface LoadedEstate {
   readonly commitSha: string;
 }
 
-export function loadEstate(rootDir: string, options: { readonly patternsConfig?: string } = {}): LoadedEstate {
+export interface LoadEstateOptions {
+  readonly patternsConfig?: string;
+  /** A JSON file of evaluated wrangler configs by service, relative to `rootDir`. */
+  readonly wranglerJson?: string;
+}
+
+export function loadEstate(rootDir: string, options: LoadEstateOptions = {}): LoadedEstate {
   const absRoot = resolve(rootDir);
   const manifests = loadManifests(absRoot);
   if (manifests.length === 0) {
@@ -45,7 +51,11 @@ export function loadEstate(rootDir: string, options: { readonly patternsConfig?:
       fix: "add a root pragma.yaml (or service pragma.yaml files with discover.paths)",
     });
   }
-  const wranglers = loadWranglerConfigs(absRoot, manifests);
+  const wranglers = loadWranglerConfigs(
+    absRoot,
+    manifests,
+    options.wranglerJson ? readWranglerOverrides(resolve(absRoot, options.wranglerJson), options.wranglerJson) : undefined,
+  );
   const scanRoots = collectScanRoots(manifests);
   const matches = scanPragmas({
     cwd: absRoot,

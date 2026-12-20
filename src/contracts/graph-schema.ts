@@ -189,6 +189,11 @@ export const Node = z.object({
   auth: z.array(EntrypointAuth).min(1).optional(),
   principals: z.array(EntrypointPrincipal).min(1).optional(),
   impact_floor: ImpactFloor.optional(),
+  /** Open vocabularies: what a key or resource is, and how its boundary is trusted. */
+  category: z.string().min(1).optional(),
+  trust_boundary: z.string().min(1).optional(),
+  /** What a derived node was derived from. A statement field: never a difference. */
+  derived_from: z.string().min(1).optional(),
 });
 export type Node = z.infer<typeof Node>;
 
@@ -201,7 +206,11 @@ export type CarriedObject = z.infer<typeof CarriedObject>;
 export const ObjectAct = z.object({
   act: z.string().min(1),
   to: z.string().min(1).optional(),
-  from: z.string().min(1).optional(),
+  /** The state, or every state, the act moves the object out of. */
+  from: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
+  admits: z.array(z.string()).optional(),
+  enforces: z.array(Srn).optional(),
+  raises: z.array(Srn).optional(),
   fail: z.enum(["open", "closed"]).optional(),
   because: z.string().optional(),
   implements: Srn.optional(),
@@ -214,6 +223,8 @@ export const Edge = z.object({
   type: EdgeType,
   from: Srn,
   to: Srn,
+  /** Absent means the edge holds in every environment. */
+  env: EnvSlug.optional(),
   via: z.string().min(1).optional(),
   gated_by: z.array(Srn).optional(),
   contract: Srn.optional(),

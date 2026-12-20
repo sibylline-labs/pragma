@@ -85,6 +85,7 @@ Declares an environment variable, binding, or secret at its TypeScript `*Env` me
 - `category` (optional): `database` | `cache` | `queue` | `storage` | `saas` | `log_store` | `analytics` | `tee_security` | `worker` | `external` | `unknown`.
 - `trust_boundary` (optional): `federated_identity` | `workload_identity` | `api_key` | `oauth` | `cf_binding` | `mtls` | `none_public` | `unknown`.
 - `consumed_by` (optional, **`secret` keys only**): SRN or list of service SRNs granted read access. Setting `consumed_by` on `plain`/`tf` emits `key-consumed-by-on-plain` warning.
+  In a manifest `keys:` entry, `consumed_by` may also name a service bare (`web`), read as `srn:service:web`.
 - `created_at` (optional): `YYYY-MM-DD`.
 
 `description` is **not** a valid `@pragma:key` field (`key-block-malformed`); put long descriptions in `pragma.yaml` `keys:` if needed.
@@ -287,7 +288,7 @@ Declares an external door: `srn:entrypoint:<host-service>/<door>`, hosted by the
 
 **Allowed keys:**
 - `door` (**required**): `/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/`. Split doors only when exposure, auth, principals or target differ — never one per route.
-- `exposure` (when not derived): `public` | `webhook` | `binding`. A Worker's exposure is derived from its wrangler config (`routes`/`route`, `workers_dev`, `preview_urls`); restating it is `entry-derived-redundant`.
+- `exposure` (when not derived): `public` | `webhook` | `binding`. A Worker's exposure is derived from its `cloudflare.config.ts` (read statically, per mode) or wrangler config (`routes`/`route`, `workers_dev`, `preview_urls`); restating it is `entry-derived-redundant`.
 - `auth` (**required**): list of `{ kind, gate?, verified_by?, because? }`, `kind` ∈ `bearer`, `session-cookie`, `webhook-hmac`, `oauth-callback`, `delegated`, `none`. `none` needs `because:` and `principals` including `anonymous`; `delegated` needs `verified_by:` naming a service that declares a concrete-auth door.
 - `principals` (**required**): `anonymous`, `user`, `admin`, `service`, `vendor`, `operator`.
 - `impact_floor` (optional): `U0`–`U3`.
@@ -388,6 +389,7 @@ exclude_keys:
   - LOG_LEVEL
 ungoverned:
   - LOCAL_DEBUG_FLAG
+  - { key: VENDOR_URL, reason: set by the vendor's installer }   # a reason, for tools that require one
 envs:
   staging:
     target: cloudflare-worker

@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { EnvSlug, GovernanceTier, KeyType } from "./graph-schema";
-import { isSrn, OBJECT_NAME_RE, SERVICE_NAME_RE } from "./srn";
+import { isSrn, normalizeServiceSrn, OBJECT_NAME_RE, SERVICE_NAME_RE } from "./srn";
 
 export const KEY_CATEGORIES = [
   "database",
@@ -37,6 +37,11 @@ export const CREATED_AT_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const ValidSrn = z.string().refine(isSrn, "must be a valid SRN");
 
+/** A consumer grant: a valid SRN, or the bare name of a service in this estate. */
+const ConsumerRef = z
+  .string()
+  .refine((v) => isSrn(v) || normalizeServiceSrn(v) !== null, "must be a valid SRN or a bare service name");
+
 const KeyMetaSchema = z
   .object({
     type: KeyType.optional(),
@@ -45,7 +50,7 @@ const KeyMetaSchema = z
     srn: ValidSrn.optional(),
     category: z.enum(KEY_CATEGORIES).optional(),
     trust_boundary: z.enum(TRUST_BOUNDARIES).optional(),
-    consumed_by: z.union([ValidSrn, z.array(ValidSrn)]).optional(),
+    consumed_by: z.union([ConsumerRef, z.array(ConsumerRef)]).optional(),
     created_at: z.string().regex(CREATED_AT_RE).optional(),
     description: z.string().optional(),
   })
@@ -109,6 +114,12 @@ export const KindsEntrySchema = z
   });
 export type KindsEntry = z.infer<typeof KindsEntrySchema>;
 
+/** A key left ungoverned on purpose: its bare name, or `{ key, reason }` saying why. */
+const UngovernedEntrySchema = z.union([
+  z.string().min(1),
+  z.object({ key: z.string().min(1), reason: z.string().min(1) }).passthrough(),
+]);
+
 const DiscoverSchema = z
   .object({
     paths: z.array(z.string().min(1)).optional(),
@@ -117,7 +128,7 @@ const DiscoverSchema = z
     /** A scalar anchor governs every queue; a list scopes each catalogue to one transport. */
     kinds: z.union([AnchorRef, z.array(KindsEntrySchema).min(1)]).optional(),
     objects: z.array(ObjectAnchorSchema).optional(),
-    ungoverned: z.array(z.string().min(1)).optional(),
+    ungoverned: z.array(UngovernedEntrySchema).optional(),
   })
   .passthrough();
 
@@ -152,7 +163,7 @@ export const PragmaManifestSchema = z
     envs: z.record(EnvSlug, EnvConfigSchema).optional(),
     keys: z.record(z.string().min(1), KeyMetaSchema).optional(),
     exclude_keys: z.array(z.string().min(1)).optional(),
-    ungoverned: z.array(z.string().min(1)).optional(),
+    ungoverned: z.array(UngovernedEntrySchema).optional(),
     seams: z
       .object({
         calls: z.array(SeamCallSchema).optional(),
@@ -174,6 +185,20 @@ export const PragmaManifestSchema = z
 
 export type PragmaManifest = z.infer<typeof PragmaManifestSchema>;
 export type ManifestKeyMeta = z.infer<typeof KeyMetaSchema>;
+
+/** Every key name a manifest exempts, from `ungoverned:` and `discover.ungoverned:`, in either form. */
+export function ungovernedKeyNames(manifest: PragmaManifest): string[] {
+  return [...(manifest.ungoverned ?? []), ...(manifest.discover?.ungoverned ?? [])].map((u) =>
+    typeof u === "string" ? u : u.key,
+  );
+}
+
+/** A manifest key's grants as SRNs: a bare service name is its `srn:service:`. Absent stays absent. */
+export function manifestConsumers(meta: ManifestKeyMeta | undefined): string[] | undefined {
+  if (meta?.consumed_by === undefined) return undefined;
+  const refs = Array.isArray(meta.consumed_by) ? meta.consumed_by : [meta.consumed_by];
+  return refs.map((r) => normalizeServiceSrn(r) ?? r);
+}
 
 export interface LoadedManifest {
   readonly file: string;
