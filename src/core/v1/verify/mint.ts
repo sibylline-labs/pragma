@@ -16,8 +16,8 @@ import {
 } from "../../../contracts/v1/index";
 import type { AssembledV1 } from "../graph/assemble";
 
-export function verifyMint(assembled: AssembledV1): V1Finding[] {
-  const findings: V1Finding[] = [];
+export function verifyMint(assembled: AssembledV1, parseFindings: readonly V1Finding[] = []): V1Finding[] {
+  const findings: V1Finding[] = [...parseFindings.filter((f) => f.gate === "G-Mint")];
   const nodesById = new Map<string, V1Node>(assembled.graph.nodes.map((n) => [n.id, n]));
 
   for (const t of assembled.graph.transitions) {

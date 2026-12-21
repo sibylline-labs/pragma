@@ -8,6 +8,7 @@ import { parseSrn } from "../../../contracts/v1/index";
 import { lexTs } from "../../events/lex";
 import { resolveBoundaryTypeExpr, type BoundaryTypeResolution } from "./boundary-types";
 import { findPrimitiveCalls, objMember } from "./expr-eval";
+import { indexPyFile, resolvePySpecifier } from "./py-index";
 import { extractJsDocs, extractModuleEdges, parseObjTag, parseWireTag, type FileImport, type FileReExport, type LocalExportAlias } from "./ts-types";
 
 export type { BoundaryTypeResolution } from "./boundary-types";
@@ -31,6 +32,7 @@ export interface TypeIndexEntry {
   readonly owner?: string;
   readonly independent?: boolean;
   readonly terminal?: boolean;
+  readonly generic?: boolean;
 }
 
 export type TypeResolveResult =
@@ -40,6 +42,7 @@ export type TypeResolveResult =
 export interface TypeIndexOptions {
   readonly packageEntrypoints?: ReadonlyMap<string, string>;
   readonly tsPathAliases?: readonly { readonly prefix: string; readonly targetDir: string }[];
+  readonly pySourceRoots?: readonly string[];
 }
 
 interface FileTypeTable {
@@ -117,48 +120,19 @@ function indexTsFile(file: SourceFileInput): FileTypeTable {
   return { decls, ...extractModuleEdges(toks) };
 }
 
-function indexPyFile(file: SourceFileInput): FileTypeTable {
-  const decls = new Map<string, TypeIndexEntry>();
-  const imports: FileImport[] = [];
-  const lines = file.source.split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const fromImp = /^\s*from\s+([A-Za-z0-9_.]+)\s+import\s+(.+)$/.exec(line);
-    if (fromImp) {
-      const mod = fromImp[1]!;
-      for (const item of fromImp[2]!.replace(/[()]/g, "").split(",")) {
-        const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?\s*$/.exec(item);
-        if (m) imports.push({ imported: m[1]!, local: m[2] ?? m[1]!, from: mod, line: i + 1 });
-      }
-      continue;
-    }
-    const declM = /^\s*(?:class\s+([A-Za-z_][A-Za-z0-9_]*)\b|([A-Za-z_][A-Za-z0-9_]*)\s*=\s*NewType\()/.exec(line);
-    const sym = declM?.[1] ?? declM?.[2];
-    if (!sym) continue;
-    const commentLines: string[] = [];
-    for (let k = i - 1; k >= 0; k--) {
-      const t = lines[k]!.trim();
-      if (t.startsWith("#")) commentLines.unshift(t);
-      else if (t === "" || t.startsWith("@")) continue;
-      else break;
-    }
-    const block = commentLines.join("\n");
-    const objTag = parseObjTag(block);
-    if (objTag) {
-      decls.set(sym, {
-        kind: "obj", srn: objTag.srn, file: file.path, line: i + 1, symbol: sym,
-        ...(objTag.stateKind ? { stateKind: objTag.stateKind } : {}),
-        ...(objTag.owner ? { owner: objTag.owner } : {}),
-        ...(objTag.independent ? { independent: objTag.independent } : {}),
-        ...(objTag.terminal ? { terminal: objTag.terminal } : {}),
-      });
-    } else {
-      const wireSrn = parseWireTag(block);
-      if (wireSrn) decls.set(sym, { kind: "wire", srn: wireSrn, file: file.path, line: i + 1, symbol: sym });
+function inferImplicitPyRoots(files: readonly SourceFileInput[]): string[] {
+  const roots = new Set<string>();
+  for (const f of files) {
+    if (f.lang !== "py") continue;
+    const parts = normalizePosix(f.path).split("/");
+    if ((parts[0] === "apps" || parts[0] === "services" || parts[0] === "packages") && parts[1]) {
+      roots.add(`${parts[0]}/${parts[1]}`);
+      if (parts[2] === "src") roots.add(`${parts[0]}/${parts[1]}/src`);
+    } else if (parts[0] === "src") {
+      roots.add("src");
     }
   }
-  return { decls, imports, reExports: [], localExports: [] };
+  return [...roots].sort();
 }
 
 export class WorkspaceTypeIndex {
@@ -166,11 +140,13 @@ export class WorkspaceTypeIndex {
   private readonly knownFiles: ReadonlySet<string>;
   private readonly pkgEntries: ReadonlyMap<string, string>;
   private readonly tsAliases: readonly { readonly prefix: string; readonly targetDir: string }[];
+  private readonly pySourceRoots: readonly string[];
 
   constructor(files: readonly SourceFileInput[], opts: TypeIndexOptions = {}) {
     this.knownFiles = new Set(files.map((f) => normalizePosix(f.path)));
     this.pkgEntries = opts.packageEntrypoints ?? new Map();
     this.tsAliases = opts.tsPathAliases ?? [];
+    this.pySourceRoots = [...new Set([...(opts.pySourceRoots ?? []), ...inferImplicitPyRoots(files)])];
     for (const f of files) {
       const norm = normalizePosix(f.path);
       this.tables.set(norm, f.lang === "py" ? indexPyFile({ ...f, path: norm }) : indexTsFile({ ...f, path: norm }));
@@ -185,6 +161,9 @@ export class WorkspaceTypeIndex {
 
   resolveSpecifier(fromFile: string, spec: string): string | null {
     const normFrom = normalizePosix(fromFile);
+    if (normFrom.endsWith(".py")) {
+      return resolvePySpecifier(normFrom, spec, this.knownFiles, this.pySourceRoots);
+    }
     const candidates: string[] = [];
     if (spec.startsWith(".")) {
       const base = spec.replace(/\.(?:[cm]?js|jsx)$/, "");
@@ -204,10 +183,6 @@ export class WorkspaceTypeIndex {
           candidates.push(normalizePosix(`${alias.targetDir}/${rest}`));
         }
       }
-      if (normFrom.endsWith(".py") && /^[A-Za-z0-9_.]+$/.test(spec)) {
-        const pyPath = spec.replace(/\./g, "/");
-        candidates.push(pyPath, normalizePosix(`${dirnamePosix(normFrom)}/${pyPath}`));
-      }
     }
 
     const suffixes = ["", ".ts", ".tsx", ".mts", "/index.ts", "/index.tsx", ".py", "/__init__.py"];
@@ -220,8 +195,14 @@ export class WorkspaceTypeIndex {
     return null;
   }
 
-  resolveSymbol(fromFile: string, name: string): TypeResolveResult {
+  resolveSymbol(fromFile: string, name: string, visited: Set<string> = new Set(), depth = 0): TypeResolveResult {
     const norm = normalizePosix(fromFile);
+    const key = `sym:${norm}#${name}`;
+    if (visited.has(key) || depth > MAX_REEXPORT_DEPTH) {
+      return { ok: false, reason: "cycle", detail: `alias/import cycle resolving '${name}' in ${norm}` };
+    }
+    visited.add(key);
+
     const table = this.tables.get(norm);
     if (!table) return { ok: false, reason: "unresolvable", detail: `unknown file ${norm}` };
 
@@ -232,17 +213,32 @@ export class WorkspaceTypeIndex {
       if (!imp) return { ok: false, reason: "unresolvable", detail: `namespace '${ns}' is not imported in ${norm}` };
       const target = this.resolveSpecifier(norm, imp.from);
       if (!target) return { ok: false, reason: "unresolvable", detail: `cannot resolve module '${imp.from}' from ${norm}` };
-      return this.resolveExport(target, member, new Set(), 0);
+      return this.resolveExport(target, member, new Set(visited), depth + 1);
     }
 
     const local = table.decls.get(name);
     if (local) return { ok: true, entry: local };
 
-    const imp = table.imports.find((i) => i.local === name);
-    if (!imp) return { ok: false, reason: "unresolvable", detail: `type '${name}' has no @pragma:obj/@pragma:wire declaration or import in ${norm}` };
-    const target = this.resolveSpecifier(norm, imp.from);
-    if (!target) return { ok: false, reason: "unresolvable", detail: `cannot resolve module '${imp.from}' for type '${name}' in ${norm}` };
-    return this.resolveExport(target, imp.imported, new Set(), 0);
+    const localAlias = table.localExports.find((e) => e.exported === name && e.local !== name);
+    if (localAlias) return this.resolveSymbol(norm, localAlias.local, visited, depth + 1);
+
+    const imp = table.imports.find((i) => i.local === name && i.imported !== "*");
+    if (imp) {
+      const target = this.resolveSpecifier(norm, imp.from);
+      if (!target) return { ok: false, reason: "unresolvable", detail: `cannot resolve module '${imp.from}' for type '${name}' in ${norm}` };
+      return this.resolveExport(target, imp.imported, new Set(visited), depth + 1);
+    }
+
+    let sawCycle: TypeResolveResult | null = null;
+    for (const star of table.imports) {
+      if (star.local !== "*" || star.imported !== "*") continue;
+      const target = this.resolveSpecifier(norm, star.from);
+      if (!target) continue;
+      const res = this.resolveExport(target, name, new Set(visited), depth + 1);
+      if (res.ok) return res;
+      if (res.reason === "cycle") sawCycle = res;
+    }
+    return sawCycle ?? { ok: false, reason: "unresolvable", detail: `type '${name}' has no @pragma:obj/@pragma:wire declaration or import in ${norm}` };
   }
 
   private resolveExport(file: string, name: string, visited: Set<string>, depth: number): TypeResolveResult {

@@ -161,6 +161,37 @@ export function parseGenericType(raw: string): { readonly base: string; readonly
   return { base, args: splitTopLevel(s.slice(lt + 1, -1), ",") };
 }
 
-export const UNTYPED_BOUNDARY_NAMES = new Set(["any", "unknown", "Response", "Request", "object", "Object", "Function"]);
-export const VOID_LIKE_TYPES = new Set(["void", "undefined", "null", "never"]);
-export const PRIMITIVE_SCALAR_TYPES = new Set(["string", "number", "boolean", "bigint", "symbol"]);
+/** Parse outer Python bracket generic `Name[Arg1, Arg2]` with balanced `[...]`, or null. */
+export function parseBracketGeneric(raw: string): { readonly base: string; readonly args: readonly string[] } | null {
+  const s = raw.trim();
+  const lb = s.indexOf("[");
+  if (lb <= 0 || !s.endsWith("]")) return null;
+  const base = s.slice(0, lb).trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(base)) return null;
+  let depth = 0;
+  for (let i = lb; i < s.length; i++) {
+    if (s[i] === "[") depth++;
+    else if (s[i] === "]") {
+      depth--;
+      if (depth === 0 && i < s.length - 1) return null;
+    }
+  }
+  if (depth !== 0) return null;
+  return { base, args: splitTopLevel(s.slice(lb + 1, -1), ",") };
+}
+
+export const UNTYPED_BOUNDARY_NAMES = new Set([
+  "any", "unknown", "Response", "Request", "object", "Object", "Function",
+  "Any", "typing.Any", "dict", "Dict", "typing.Dict", "Mapping", "MutableMapping",
+  "JSONResponse", "PlainTextResponse", "StreamingResponse", "HTMLResponse",
+  "StarletteResponse", "httpx.Response", "requests.Response",
+  "fastapi.Request", "fastapi.Response", "starlette.requests.Request", "starlette.responses.Response",
+]);
+export const VOID_LIKE_TYPES = new Set([
+  "void", "undefined", "null", "never",
+  "None", "NoReturn", "Never", "typing.NoReturn", "typing.Never",
+]);
+export const PRIMITIVE_SCALAR_TYPES = new Set([
+  "string", "number", "boolean", "bigint", "symbol",
+  "str", "int", "float", "bool", "bytes",
+]);

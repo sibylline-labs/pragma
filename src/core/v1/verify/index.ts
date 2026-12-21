@@ -66,7 +66,7 @@ export function verifyV1(
   });
   const all: V1Finding[] = [
     ...verifyBoundary(workspace, assembled),
-    ...verifyMint(assembled),
+    ...verifyMint(assembled, workspace.parseFindings),
     ...verifyTrust(assembled),
     ...contractRes.findings,
     ...verifyCoherence(assembled, opts.observations),
