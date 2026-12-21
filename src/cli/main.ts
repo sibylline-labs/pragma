@@ -10,6 +10,7 @@ import { runGraphCommand } from "./commands/graph";
 import { runLintCommand } from "./commands/lint";
 import { runPushCommand } from "./commands/push";
 import { reportCliError } from "./output";
+import { runPragmaV1Cli } from "./v1/main";
 
 const USAGE = `pragma ${pkg.version} — code-derived architecture graphs, pragma linting, and boundary policies
 
@@ -22,6 +23,7 @@ Commands:
   check     Enforce boundary policy (--format text|json|linear-extension) over code and target deltas
   diff      Diff a target.delta.json or two GraphIngest JSON files (--format text|json|mermaid|html|linear-extension)
   push      Optionally push assembled GraphIngest JSON to an explicitly configured URL
+  v1        Run the 1.0.0-alpha1 typed state-machine CLI (lint|graph|check|diff)
 
 Options:
   -h, --help      Show help
@@ -51,6 +53,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         return await runDiffCommand(rest);
       case "push":
         return await runPushCommand(rest);
+      case "v1":
+        return runPragmaV1Cli(rest);
       default:
         throw new PragmaCliError({
           slug: "cli-usage",

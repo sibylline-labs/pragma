@@ -27,12 +27,15 @@
     "typescript"
   ],
   "bin": {
-    "pragma": "./bin/pragma.ts"
+    "pragma": "./bin/pragma.ts",
+    "pragma-v1": "./bin/pragma-v1.ts"
   },
   "exports": {
     ".": "./src/index.ts",
     "./static": "./src/core/events/static.ts",
-    "./v1": "./src/contracts/v1/index.ts"
+    "./v1": "./src/core/v1/index.ts",
+    "./v1/contracts": "./src/contracts/v1/index.ts",
+    "./v1/io": "./src/io/v1/index.ts"
   },
   "files": [
     "bin/",
@@ -40,6 +43,7 @@
     "patterns/",
     "skills/",
     "scripts/action-run.ts",
+    "scripts/action-run-v1.ts",
     "action.yml",
     "docs/",
     "README.md",

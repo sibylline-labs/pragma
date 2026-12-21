@@ -32,6 +32,7 @@ import { assembleBaseGraph, emptyGraph } from "../src/io/base-graph";
 import { changedTargetDeltas } from "../src/io/git";
 import { loadBoundaryPolicy, readForbiddenImportSources } from "../src/io/policy-loader";
 import { loadEstate } from "../src/io/workspace";
+import { runActionV1 } from "./action-run-v1";
 
 interface PrEventInfo {
   readonly repo: string;
@@ -81,7 +82,20 @@ function writeGithubOutput(key: string, value: string): void {
   if (outFile) appendFileSync(outFile, `${key}=${value}\n`, "utf8");
 }
 
+function requestedSchemaVersion(argv: readonly string[]): string {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--schema-version" && argv[i + 1]) return argv[i + 1]!;
+    if (a.startsWith("--schema-version=")) return a.slice("--schema-version=".length);
+  }
+  return (process.env.PRAGMA_SCHEMA_VERSION ?? "0.8.0").trim();
+}
+
 export async function runAction(argv: readonly string[] = []): Promise<number> {
+  const sv = requestedSchemaVersion(argv);
+  if (sv === "v1" || sv === "1.0.0-alpha1") {
+    return await runActionV1(argv);
+  }
   const { values } = parseArgs({
     args: [...argv],
     options: {
@@ -89,6 +103,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
       policy: { type: "string" },
       base: { type: "string" },
       event: { type: "string" },
+      "schema-version": { type: "string" },
       "comment-out": { type: "string" },
       "dry-run": { type: "boolean", default: false },
       "no-comment": { type: "boolean", default: false },

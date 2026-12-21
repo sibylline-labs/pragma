@@ -1,8 +1,106 @@
 # Pragma Authoring Reference
 
-Exact syntax and validation rules for `@sibylline-labs/pragma` inline pragmas and `pragma.yaml` manifests.
+Exact syntax and validation rules for `@sibylline-labs/pragma` `1.0.0-alpha1` typed state-machine primitives and legacy `0.8.0` inline pragmas.
 
-## Placement Rules
+## Pragma 1.0.0-alpha1 Primitives (TypeScript)
+
+### 1. Objects & Wire Envelopes (`defineObject`, `@pragma:obj`, `defineEnvelope`, `@pragma:wire`)
+
+Anchor payloads and wire wrappers once at their type definitions. Never nest generic brackets inside SRN strings — wire envelopes use `srn:wire:<owner>/<name>[@<ver>]` and ride in the edge `envelope` field.
+
+```ts
+export const SessionObj = defineObject({
+  id: "srn:obj:acme-accounts/Session",
+  states: {
+    raw: "entry",
+    verified: { kind: "minted", owner: "acme-accounts" },
+    revoked: { kind: "minted", owner: "acme-accounts", terminal: true },
+  },
+  order: ["raw", "verified", "revoked"],
+  alias: "User Session",
+});
+
+/** @pragma:obj srn:obj:acme-accounts/Session#raw@1 (entry) */
+export type RawSession = string;
+
+/** @pragma:obj srn:obj:acme-accounts/Session#verified@1 (minted: acme-accounts) */
+export interface VerifiedSession { readonly userId: string }
+
+/** @pragma:wire srn:wire:acme-gateway/ApiResult@1 */
+export type ApiResult<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly code: string };
+
+export const ApiResultEnvelope = defineEnvelope({
+  id: "srn:wire:acme-gateway/ApiResult@1",
+  refusals: [
+    { code: "unauthorized", retryable: false },
+    { code: "rate_limited", retryable: true },
+  ],
+});
+```
+
+- Mark sink-only minted states `terminal: true` so `G-Coherence` does not flag `obj-state-orphaned`.
+- Mark user/external-authority states `independent: true` so `G-Trust` rejects any `anyOf` formula satisfiable solely by estate-held secrets (`trust-self-forgeable`).
+- Declare `derived_from: ["srn:config:<owner>/<KEY>"]` on deterministic objects so every participating service must declare `@pragma:key` for each governed parameter (`derived-param-missing`).
+
+### 2. Custody Reads (`@pragma:key`)
+
+```ts
+export interface AccountsEnv {
+  /** @pragma:key srn:secret:acme-accounts/SESSION_HMAC_KEY */
+  SESSION_HMAC_KEY: string;
+}
+```
+
+### 3. Inbound Doors (`defineDoor`, `doorRouter`, `queueDoor`) & Minting (`verifier`, `defineTransition`)
+
+```ts
+export const verifySession = verifier({
+  name: "verify-session",
+  from: ["srn:obj:acme-accounts/Session#raw@1"],
+  to: "srn:obj:acme-accounts/Session#verified@1",
+  anchor: { allOf: [{ srn: "srn:secret:acme-accounts/SESSION_HMAC_KEY" }, { srn: "srn:res:idp/jwks", probe: "http:jwks-fetch" }] },
+});
+
+export const bffDoor = defineDoor({
+  door: "srn:door:acme-gateway/bff",
+  accepts: ["srn:obj:acme-accounts/Session#raw@1"],
+  returns: ["srn:obj:acme-accounts/Session#verified@1"],
+  envelope: "srn:wire:acme-gateway/ApiResult@1",
+  guards: ["srn:flag:acme-gateway/BFF_ENABLED"],
+});
+
+export const eventsConsumer = queueDoor({
+  door: "srn:door:acme-events/ingest",
+  from: "srn:res:cloudflare/queue/events",
+  accepts: ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
+  envelope: "srn:wire:acme-events/QueueEnvelope@1",
+});
+```
+
+- Omit `exposure` when `cloudflare.config.ts` / `wrangler.*` derives it unambiguously (`via-config-mismatch` warning on redundant restatement).
+- Intentionally unauthenticated doors must declare `guards: []` and `open: { because: "<reason>" }`.
+- WebSockets split upgrade handshake (`via: "https"`, minting a verified lease) from frame traffic (`via: "ws"`).
+- Cron and Durable Object alarms use `exposure: "cron"`, `via: "cron"`, and `from: "srn:res:cloudflare/cron/<name>"` (or `/alarm/<name>`).
+- Body-opaque proxies use the reserved entry object `srn:obj:http/raw@1` paired with a downstream anchored verifier door.
+
+### 4. Outbound Clients (`defineClient`, `bffClient`, `rpcBoundary`, `queueClient`)
+
+```ts
+export const accountsClient = defineClient({
+  to: "srn:door:acme-accounts/verify",
+  calls: {
+    verify: (raw: RawSession): Promise<ApiResult<VerifiedSession>> => callBackend(raw),
+  },
+});
+```
+
+- Omit `via` when `cloudflare.config.ts` / `wrangler.*` derives `binding` or `queue:push`; uniform method return types derive `envelope` automatically.
+- Multiple modular clients sharing `(from, to)` merge onto one graph edge with all declaration sites and unioned guards preserved.
+- Cross-repo calls attach `pin: "<ref-or-sha>"` and verify against an object-scoped pin cache (`unchanged-at-pin` locally, fail-closed under `--strict`).
+
+---
+
+## Legacy 0.8.0 Inline Pragmas & Placement Rules
 
 Every pragma marker is reconciled against AST-lifted declarations. An unattached or misplaced marker fails lint with `*-marker-unlifted` or `*-line-comment`.
 

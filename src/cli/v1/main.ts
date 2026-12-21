@@ -1,0 +1,43 @@
+/**
+ * Main CLI router for pragma 1.0.0-alpha1 (`pragma-v1` and `pragma v1`).
+ */
+
+import pkg from "../../../package.json";
+import { SCHEMA_VERSION_V1 } from "../../contracts/v1/index";
+import { runV1CheckOrDiffCommand, runV1GraphCommand, runV1LintCommand } from "./commands";
+
+const USAGE = `pragma-v1 ${SCHEMA_VERSION_V1} (pkg ${pkg.version}) — typed state-machine architecture graphs and six static gates
+
+Usage:
+  pragma-v1 lint [dir] [--cwd <dir>] [--json|--format text|json] [--strict] [--observations <file>] [--pin-cache <file>]
+  pragma-v1 graph [dir] [--cwd <dir>] [--graph <file>] [--format json|mermaid|html] [--direction LR|TB] [--out <file>] [--with-findings] [--include-reads]
+  pragma-v1 check [<base-graph.json> <head-dir> | --base <ref|file> [--cwd <dir>]] [--json|--format text|json]
+  pragma-v1 diff [<base-graph.json> <head-dir> | --base <ref|file> [--cwd <dir>]] [--format md|text|json|mermaid|html] [--out <file>]
+
+Options:
+  -h, --help      Show help
+  -v, --version   Show version
+`;
+
+export function runPragmaV1Cli(argv: readonly string[]): number {
+  const [cmd, ...rest] = argv;
+  if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+  if (cmd === "-v" || cmd === "--version") {
+    process.stdout.write(`${SCHEMA_VERSION_V1}\n`);
+    return 0;
+  }
+
+  try {
+    if (cmd === "lint") return runV1LintCommand(rest);
+    if (cmd === "graph") return runV1GraphCommand(rest);
+    if (cmd === "check" || cmd === "diff") return runV1CheckOrDiffCommand(cmd, rest);
+    process.stderr.write(`Unknown command: ${cmd}\n${USAGE}`);
+    return 2;
+  } catch (err) {
+    process.stderr.write(`pragma-v1 error: ${(err as Error).message}\n`);
+    return 2;
+  }
+}
