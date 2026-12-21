@@ -10,7 +10,7 @@ const CORPUS_PATH = join(REPO_ROOT, "tests/fixtures/golden-0.8.0/corpus.jsonl");
 interface CorpusEntry {
   readonly id: string;
   readonly args: readonly string[];
-  readonly normalize: "none" | "graph-json";
+  readonly normalize: "none" | "graph-json" | "html";
   readonly snapshot: string;
   readonly exitCode: number;
 }
@@ -38,6 +38,15 @@ function normalizeGraphJson(raw: string): string {
   return `${JSON.stringify(obj, null, 2)}\n`;
 }
 
+function normalizeHtml(raw: string): string {
+  // Bun 1.4 escapes non-ASCII code points inside embedded JS strings as \uXXXX while Bun 1.5 keeps raw UTF-8;
+  // leave ASCII escapes (\u003c etc.) untouched so XSS escaping remains asserted verbatim.
+  return raw.replace(/\\u([0-9A-Fa-f]{4})/g, (m, hex: string) => {
+    const cp = Number.parseInt(hex, 16);
+    return cp >= 0x80 ? String.fromCharCode(cp) : m;
+  });
+}
+
 function runPragma(args: readonly string[]): { code: number; stdout: string; stderr: string } {
   const env = { ...process.env };
   delete env.BUN_CONFIG_VERBOSE_FETCH;
@@ -57,8 +66,14 @@ describe("golden 0.8.0 CLI output-contract snapshots", () => {
     (_id, entry) => {
       const res = runPragma(entry.args);
       expect(res.code, res.stderr).toBe(entry.exitCode);
-      const actual = entry.normalize === "graph-json" ? normalizeGraphJson(res.stdout) : res.stdout;
-      const expected = readFileSync(join(REPO_ROOT, entry.snapshot), "utf8");
+      const actual =
+        entry.normalize === "graph-json"
+          ? normalizeGraphJson(res.stdout)
+          : entry.normalize === "html"
+            ? normalizeHtml(res.stdout)
+            : res.stdout;
+      const expectedRaw = readFileSync(join(REPO_ROOT, entry.snapshot), "utf8");
+      const expected = entry.normalize === "html" ? normalizeHtml(expectedRaw) : expectedRaw;
       expect(actual).toBe(expected);
     },
   );
