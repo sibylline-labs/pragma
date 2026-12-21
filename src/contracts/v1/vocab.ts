@@ -34,10 +34,10 @@ export const V1ObjSrnSchema = z
   .string()
   .max(V1_FIELD_BOUNDS.srn)
   .refine((s) => isSrnKind(s, "obj"), { message: "expected srn:obj:..." });
-export const V1EnvSrnSchema = z
+export const V1WireSrnSchema = z
   .string()
   .max(V1_FIELD_BOUNDS.srn)
-  .refine((s) => isSrnKind(s, "env"), { message: "expected srn:env:..." });
+  .refine((s) => isSrnKind(s, "wire"), { message: "expected srn:wire:..." });
 export const V1AnchorSrnSchema = z.string().max(V1_FIELD_BOUNDS.srn).refine(isAnchorSrn, {
   message: "trust anchor leaf must be srn:secret:... or srn:res:...",
 });
@@ -104,6 +104,7 @@ export const V1_FINDING_SLUGS = [
   "contract-out-mismatch",
   "contract-version-mismatch",
   "contract-envelope-mismatch",
+  "contract-pin-unmeasured",
   "posture-trust-lost",
   "posture-state-widened",
   "posture-guard-removed",

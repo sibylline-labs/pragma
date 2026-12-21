@@ -15,15 +15,15 @@
       "via": "https",
       "accepts": ["srn:obj:acme-auth/Session#verified@1"],
       "returns": ["srn:obj:acme-billing/Invoice#issued@1"],
-      "envelope": "srn:env:acme-billing/ApiEnvelope@1",
+      "envelope": "srn:wire:acme-billing/ApiEnvelope@1",
       "guards": ["srn:flag:acme-billing/INVOICING_ENABLED"],
       "impact_floor": "U1",
       "declarations": [{ "path": "07-python-fastapi.py", "line": 60, "symbol": "create_invoice", "primitive": "@door" }],
       "provenance": "authored"
     },
     {
-      "id": "srn:env:acme-billing/ApiEnvelope@1",
-      "kind": "env",
+      "id": "srn:wire:acme-billing/ApiEnvelope@1",
+      "kind": "wire",
       "name": "ApiEnvelope@1",
       "owner": "acme-billing",
       "version": "1",
@@ -31,7 +31,7 @@
         { "code": "unauthorized", "retryable": false },
         { "code": "rate_limited", "retryable": true }
       ],
-      "declarations": [{ "path": "07-python-fastapi.py", "line": 29, "symbol": "ApiEnvelope", "primitive": "@pragma:env" }],
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 29, "symbol": "ApiEnvelope", "primitive": "@pragma:wire" }],
       "provenance": "authored"
     },
     {
@@ -94,7 +94,7 @@
       "via": "https",
       "in": ["srn:obj:acme-auth/Session#verified@1"],
       "out": ["srn:obj:acme-billing/Invoice#issued@1"],
-      "envelope": "srn:env:acme-billing/ApiEnvelope@1",
+      "envelope": "srn:wire:acme-billing/ApiEnvelope@1",
       "trust_anchors": { "srn": "srn:secret:acme-auth/SESSION_HMAC_KEY" },
       "declarations": [{ "path": "07-python-fastapi.py", "line": 73, "symbol": "create_invoice", "primitive": "@client" }],
       "provenance": "authored"

@@ -5,5 +5,6 @@
 
 export * from "./srn";
 export * from "./schema";
+export * from "./pin-cache";
 export * from "./trust-anchors";
 export * from "./validate";

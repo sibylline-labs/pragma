@@ -7,7 +7,7 @@ import {
   configSrn,
   cronResSrn,
   doorSrn,
-  envSrn,
+  wireSrn,
   flagSrn,
   formatAnchorFormula,
   GraphV1Schema,
@@ -114,15 +114,15 @@ describe("v1 flat SRN grammar", () => {
     expect(objectStateOf(obj!.raw)).toBe("verified");
     expect(srnVersionOf(obj!.raw)).toBe("2");
 
-    const env = parseSrn(envSrn("acme-gateway", "ApiResult", "1"));
-    expect(env).toEqual({
-      raw: "srn:env:acme-gateway/ApiResult@1",
-      kind: "env",
+    const wire = parseSrn(wireSrn("acme-gateway", "ApiResult", "1"));
+    expect(wire).toEqual({
+      raw: "srn:wire:acme-gateway/ApiResult@1",
+      kind: "wire",
       owner: "acme-gateway",
       name: "ApiResult",
       version: "1",
     });
-    expect(stripSrnVersion(env!.raw)).toBe("srn:env:acme-gateway/ApiResult");
+    expect(stripSrnVersion(wire!.raw)).toBe("srn:wire:acme-gateway/ApiResult");
 
     expect(parseSrn(secretSrn("acme-vault", "SIGNING_KEY"))?.owner).toBe("acme-vault");
     expect(parseSrn(flagSrn("acme-gateway", "NEW_CHECKOUT"))?.kind).toBe("flag");
@@ -140,7 +140,8 @@ describe("v1 flat SRN grammar", () => {
       oversized,
       "srn:obj:acme/Envelope<Session>",
       "srn:obj:acme/dashResponse(session#cookie@1)",
-      "srn:env:acme/Result[Order]",
+      "srn:wire:acme/Result[Order]",
+      "srn:env:acme/ApiResult@1",
       "srn:svc:prod/acme-gateway",
       "srn:svc:dev:acme-gateway",
       "srn:service:acme-gateway",
@@ -194,8 +195,8 @@ describe("v1 graph schema and boolean trust-anchor algebra", () => {
           provenance: "authored",
         },
         {
-          id: "srn:env:acme-gateway/ApiResult@1",
-          kind: "env",
+          id: "srn:wire:acme-gateway/ApiResult@1",
+          kind: "wire",
           name: "ApiResult@1",
           owner: "acme-gateway",
           refusals: [
@@ -223,7 +224,7 @@ describe("v1 graph schema and boolean trust-anchor algebra", () => {
           via: "https",
           in: ["srn:obj:acme-accounts/Session#raw@1"],
           out: [],
-          envelope: "srn:env:acme-gateway/ApiResult@1",
+          envelope: "srn:wire:acme-gateway/ApiResult@1",
           guards: [],
           trust_anchors: { srn: "srn:secret:acme-accounts/SESSION_KEY" },
           declarations: [],

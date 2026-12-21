@@ -13,7 +13,7 @@ export const V1_SRN_KINDS = [
   "door",
   "res",
   "obj",
-  "env",
+  "wire",
   "secret",
   "flag",
   "config",
@@ -48,7 +48,7 @@ export type ParsedSrn =
     }
   | {
       readonly raw: string;
-      readonly kind: "env";
+      readonly kind: "wire";
       readonly owner: string;
       readonly name: string;
       readonly version?: string;
@@ -72,7 +72,7 @@ const RES_RE = new RegExp(
 const OBJ_RE = new RegExp(
   `^srn:obj:(${OWNER_SEG})/(${NAME_SEG})(?:#(${NAME_SEG}))?(?:@(${VERSION_SEG}))?$`,
 );
-const ENV_RE = new RegExp(`^srn:env:(${OWNER_SEG})/(${NAME_SEG})(?:@(${VERSION_SEG}))?$`);
+const WIRE_RE = new RegExp(`^srn:wire:(${OWNER_SEG})/(${NAME_SEG})(?:@(${VERSION_SEG}))?$`);
 const SECRET_RE = new RegExp(`^srn:secret:(${OWNER_SEG})/(${NAME_SEG})$`);
 const FLAG_RE = new RegExp(`^srn:flag:(${OWNER_SEG})/(${NAME_SEG})$`);
 const CONFIG_RE = new RegExp(`^srn:config:(${OWNER_SEG})/(${NAME_SEG})$`);
@@ -112,11 +112,11 @@ export function parseSrn(input: string): ParsedSrn | null {
     };
   }
 
-  m = ENV_RE.exec(input);
+  m = WIRE_RE.exec(input);
   if (m) {
     return {
       raw: input,
-      kind: "env",
+      kind: "wire",
       owner: m[1]!,
       name: m[2]!,
       ...(m[3] !== undefined ? { version: m[3] } : {}),
@@ -167,15 +167,15 @@ export function baseObjectSrn(srn: string): string | null {
   return `srn:obj:${p.owner}/${p.name}`;
 }
 
-/** Strip `@ver` from an `srn:obj:...` or `srn:env:...` SRN while preserving `#state`. */
+/** Strip `@ver` from an `srn:obj:...` or `srn:wire:...` SRN while preserving `#state`. */
 export function stripSrnVersion(srn: string): string {
   const p = parseSrn(srn);
   if (!p) return srn;
   if (p.kind === "obj") {
     return `srn:obj:${p.owner}/${p.name}${p.state ? `#${p.state}` : ""}`;
   }
-  if (p.kind === "env") {
-    return `srn:env:${p.owner}/${p.name}`;
+  if (p.kind === "wire") {
+    return `srn:wire:${p.owner}/${p.name}`;
   }
   return srn;
 }
@@ -188,7 +188,7 @@ export function objectStateOf(srn: string): string | undefined {
 export function srnVersionOf(srn: string): string | undefined {
   const p = parseSrn(srn);
   if (!p) return undefined;
-  return p.kind === "obj" || p.kind === "env" ? p.version : undefined;
+  return p.kind === "obj" || p.kind === "wire" ? p.version : undefined;
 }
 
 export function isQueueResSrn(srn: string): boolean {
@@ -233,7 +233,7 @@ export function displayNameOfSrn(srn: string): string {
       return p.resourceId ? `${p.provider}/${p.resourceType}/${p.resourceId}` : `${p.provider}/${p.resourceType}`;
     case "obj":
       return `${p.name}${p.state ? `#${p.state}` : ""}${p.version ? `@${p.version}` : ""}`;
-    case "env":
+    case "wire":
       return `${p.name}${p.version ? `@${p.version}` : ""}`;
     case "secret":
     case "flag":
@@ -252,8 +252,8 @@ export const cronResSrn = (scheduleName: string, provider = "cloudflare"): strin
   `srn:res:${provider}/cron/${scheduleName}`;
 export const objSrn = (owner: string, name: string, state?: string, version?: string): string =>
   `srn:obj:${owner}/${name}${state ? `#${state}` : ""}${version ? `@${version}` : ""}`;
-export const envSrn = (owner: string, name: string, version?: string): string =>
-  `srn:env:${owner}/${name}${version ? `@${version}` : ""}`;
+export const wireSrn = (owner: string, name: string, version?: string): string =>
+  `srn:wire:${owner}/${name}${version ? `@${version}` : ""}`;
 export const secretSrn = (owner: string, name: string): string => `srn:secret:${owner}/${name}`;
 export const flagSrn = (owner: string, name: string): string => `srn:flag:${owner}/${name}`;
 export const configSrn = (owner: string, name: string): string => `srn:config:${owner}/${name}`;

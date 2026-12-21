@@ -42,14 +42,14 @@
       "via": "ws",
       "accepts": ["srn:obj:acme-bus/WsLease#verified@1", "srn:obj:acme-bus/ClientFrame#raw@1"],
       "returns": ["srn:obj:acme-bus/ServerEvent#pushed@1"],
-      "envelope": "srn:env:acme-bus/WsFrameEnvelope@1",
+      "envelope": "srn:wire:acme-bus/WsFrameEnvelope@1",
       "impact_floor": "U1",
       "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 28, "symbol": "streamDoor", "primitive": "defineDoor" }],
       "provenance": "authored"
     },
     {
-      "id": "srn:env:acme-bus/WsFrameEnvelope@1",
-      "kind": "env",
+      "id": "srn:wire:acme-bus/WsFrameEnvelope@1",
+      "kind": "wire",
       "name": "WsFrameEnvelope@1",
       "owner": "acme-bus",
       "version": "1",
@@ -57,7 +57,7 @@
         { "code": "lease_expired", "retryable": true },
         { "code": "invalid_frame", "retryable": false }
       ],
-      "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 5, "symbol": "WsFrameEnvelope", "primitive": "@pragma:env" }],
+      "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 5, "symbol": "WsFrameEnvelope", "primitive": "@pragma:wire" }],
       "provenance": "authored"
     },
     {
@@ -130,7 +130,7 @@
       "via": "ws",
       "in": ["srn:obj:acme-bus/WsLease#verified@1", "srn:obj:acme-bus/ClientFrame#raw@1"],
       "out": ["srn:obj:acme-bus/ServerEvent#pushed@1"],
-      "envelope": "srn:env:acme-bus/WsFrameEnvelope@1",
+      "envelope": "srn:wire:acme-bus/WsFrameEnvelope@1",
       "trust_anchors": { "srn": "srn:secret:acme-bus/BUS_LEASE_HMAC_KEY" },
       "declarations": [{ "path": "apps/acme-cli/src/bus.ts", "line": 22, "symbol": "busStreamClient", "primitive": "defineClient" }],
       "provenance": "authored"
