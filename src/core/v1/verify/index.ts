@@ -74,8 +74,10 @@ export function verifyV1(
 
   let diff: GraphV1Diff | undefined;
   if (opts.baseGraph) {
-    diff = diffV1Graphs(opts.baseGraph, assembled.graph);
+    diff = diffV1Graphs(opts.baseGraph, assembled.graph, workspace.parseFindings);
     all.push(...diff.findings);
+  } else {
+    all.push(...workspace.parseFindings.filter((f) => f.gate === "G-Posture"));
   }
 
   const findings = sortFindings(all);

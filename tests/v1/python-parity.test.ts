@@ -612,6 +612,130 @@ define_client(
     expect(renderV1DiffMermaid(diff, headGraph)).toContain("flowchart LR");
     expect(renderV1DiffHtml(diff, headGraph)).toContain("<!doctype html>");
   });
+
+  // admits: boundary-io: exercises lexPy, readPyExpr, buildPyDoorDecl/buildPyClientDecl, and diffV1Graphs across Python decorator/call/dict/unpack/f-string/concat/ternary/escaped-whitespace open shapes and cross-object minted->entry widening
+  test("fails_closed_on_python_unjustified_open_and_cross_object_widening", () => {
+    const openWs = parseV1Sources([
+      {
+        path: "services/acme-py/open_escapes.py",
+        service: "acme-py",
+        lang: "py",
+        source: `
+reason = "dynamic"
+base_open = {"because": "from_var"}
+
+@door(door="srn:door:acme-py/dec-empty", exposure="public", open={})
+def dec_empty() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-blank", exposure="public", open={"because": ""})
+def dec_blank() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-ws", exposure="public", open={"because": "   \\t  "})
+def dec_ws() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-esc-ws", exposure="public", open={"because": "\\x20\\u0020"})
+def dec_esc_ws() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-bool", exposure="public", open=True)
+def dec_bool() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-fstr", exposure="public", open={"because": f"{reason}"})
+def dec_fstr() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-adj-fstr", exposure="public", open={"because": "ok " f"{reason}"})
+def dec_adj_fstr() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-concat", exposure="public", open={"because": "ok" + reason})
+def dec_concat() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-paren-fmt", exposure="public", open={"because": ("ok").format(reason)})
+def dec_paren_fmt() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-ternary", exposure="public", open={"because": "ok" if reason else ""})
+def dec_ternary() -> None:
+    pass
+
+@door(door="srn:door:acme-py/dec-unpack", exposure="public", open={**base_open, "because": "ok"})
+def dec_unpack() -> None:
+    pass
+
+dict_door = define_door({"door": "srn:door:acme-py/dict-arg", "exposure": "public", "open": {}})
+kw_unpack_door = define_door(door="srn:door:acme-py/kw-unpack", exposure="public", **{"open": {}})
+cli_empty = define_client(to="srn:door:acme-py/valid-open", via="https", open={})
+cli_blank = define_client(to="srn:door:acme-py/valid-open", via="https", open={"because": ""})
+cli_bool = define_client(to="srn:door:acme-py/valid-open", via="https", open=True)
+
+@door(door="srn:door:acme-py/valid-open", exposure="public", open={"because": "public " "healthcheck"})
+def valid_open() -> None:
+    pass
+
+@door(door="srn:door:acme-py/non-open", exposure="public", accepts=["srn:obj:acme-auth/Session#raw@1"])
+def non_open() -> None:
+    pass
+`,
+      },
+    ]);
+    const openAssembled = assembleV1Graph(openWs);
+    const openVerified = verifyV1(openWs, openAssembled);
+    const flagged = openVerified.errors.filter((f) => f.slug === "posture-open-unjustified").map((f) => f.symbol);
+
+    for (const sym of [
+      "dec_empty", "dec_blank", "dec_ws", "dec_esc_ws", "dec_bool",
+      "dec_fstr", "dec_adj_fstr", "dec_concat", "dec_paren_fmt", "dec_ternary", "dec_unpack",
+      "dict_door", "kw_unpack_door", "cli_empty", "cli_blank", "cli_bool",
+    ]) {
+      expect(flagged, `expected Python ${sym} to fail closed`).toContain(sym);
+    }
+    expect(flagged).not.toContain("valid_open");
+    expect(flagged).not.toContain("non_open");
+
+    // Python cross-object minted -> entry widening on standalone door without downstream calls change
+    const objsPy = `
+OrgObj = define_object(id="srn:obj:acme/org", states={"ctx-admin": {"kind": "minted", "owner": "acme"}})
+SessionObj = define_object(id="srn:obj:acme/session", states={"cookie": "entry"})
+ReqObj = define_object(id="srn:obj:acme/req", states={"raw": "entry"})
+`;
+    const pyBase = assembleV1Graph(
+      parseV1Sources([
+        {
+          path: "services/acme-py/doors.py",
+          service: "acme-py",
+          lang: "py",
+          source: `${objsPy}
+define_door(door="srn:door:acme-py/admin", exposure="public", accepts=["srn:obj:acme/org#ctx-admin@1"])
+define_door(door="srn:door:acme-py/safe", exposure="public", accepts=["srn:obj:acme/org#ctx-admin@1"])
+`,
+        },
+      ]),
+    ).graph;
+    const pyHead = assembleV1Graph(
+      parseV1Sources([
+        {
+          path: "services/acme-py/doors.py",
+          service: "acme-py",
+          lang: "py",
+          source: `${objsPy}
+define_door(door="srn:door:acme-py/admin", exposure="public", accepts=["srn:obj:acme/session#cookie@1"])
+define_door(door="srn:door:acme-py/safe", exposure="public", accepts=["srn:obj:acme/org#ctx-admin@1", "srn:obj:acme/req#raw@1"])
+`,
+        },
+      ]),
+    ).graph;
+
+    const pyDiff = diffV1Graphs(pyBase, pyHead);
+    const pyWidened = pyDiff.findings.filter((f) => f.slug === "posture-state-widened" && f.tier === "error").map((f) => f.symbol);
+    expect(pyWidened).toContain("srn:door:acme-py/admin");
+    expect(pyWidened).not.toContain("srn:door:acme-py/safe");
+  });
 });
 
 describe("Python CLI and composite Action v1 subprocess integration", () => {

@@ -777,4 +777,173 @@ describe("all 6 enforcement gates negative cases and regressions", () => {
     const diff = diffV1Graphs(assembled.graph, widenedHead);
     expect(diff.findings.some((f) => f.slug === "posture-state-widened" && f.tier === "error")).toBe(true);
   });
+
+  // admits: boundary-io: exercises lexTs, readExpr, and parseOpenReason across all TS open escape shapes (empty/whitespace/escaped-whitespace/bool/null/dynamic/template/as-op/spread/computed/duplicate) and valid open/non-open controls
+  test("fails_closed_on_ts_unjustified_open_declarations", () => {
+    const files: SourceFileInput[] = [
+      {
+        path: "apps/acme-edge/src/open-escapes.ts",
+        service: "acme-edge",
+        lang: "ts",
+        source: `
+          const reason = "dynamic";
+          const extra = { because: "" };
+          const open = { because: "shorthand" };
+
+          export const emptyObj = defineDoor({ door: "srn:door:acme-edge/empty-obj", exposure: "public", open: {} });
+          export const emptyStr = defineDoor({ door: "srn:door:acme-edge/empty-str", exposure: "public", open: { because: "" } });
+          export const blankStr = defineDoor({ door: "srn:door:acme-edge/blank-str", exposure: "public", open: { because: "   \\t  " } });
+          export const escapedBlank = defineDoor({ door: "srn:door:acme-edge/escaped-blank", exposure: "public", open: { because: "\\u0020\\x20\\u{20}" } });
+          export const tplEscapedBlank = defineDoor({ door: "srn:door:acme-edge/tpl-escaped-blank", exposure: "public", open: { because: \`\\u0020\` } });
+          export const boolTrue = defineDoor({ door: "srn:door:acme-edge/bool-true", exposure: "public", open: true });
+          export const boolFalse = defineDoor({ door: "srn:door:acme-edge/bool-false", exposure: "public", open: false });
+          export const nullOpen = defineDoor({ door: "srn:door:acme-edge/null-open", exposure: "public", open: null });
+          export const varBecause = defineDoor({ door: "srn:door:acme-edge/var-because", exposure: "public", open: { because: reason } });
+          export const tplBecause = defineDoor({ door: "srn:door:acme-edge/tpl-because", exposure: "public", open: { because: \`for \${reason}\` } });
+          export const concatBecause = defineDoor({ door: "srn:door:acme-edge/concat-because", exposure: "public", open: { because: "ok" + reason } });
+          export const asOpBecause = defineDoor({ door: "srn:door:acme-edge/as-op-because", exposure: "public", open: { because: "ok" as string + reason } });
+          export const spreadOpen = defineDoor({ door: "srn:door:acme-edge/spread-open", exposure: "public", open: { because: "ok", ...extra } });
+          export const shorthandOpen = defineDoor({ door: "srn:door:acme-edge/shorthand-open", exposure: "public", open });
+          export const computedOpen = defineDoor({ door: "srn:door:acme-edge/computed-open", exposure: "public", ["open"]: {} });
+          export const computedBecause = defineDoor({ door: "srn:door:acme-edge/computed-because", exposure: "public", open: { ["because"]: "" } });
+          export const dupBecause = defineDoor({ door: "srn:door:acme-edge/dup-because", exposure: "public", open: { because: "ok", because: "" } });
+          export const clientEmpty = defineClient({ to: "srn:door:acme-edge/valid-open", via: "https", open: {} });
+          export const clientBlank = defineClient({ to: "srn:door:acme-edge/valid-open", via: "https", open: { because: "" } });
+          export const clientBool = defineClient({ to: "srn:door:acme-edge/valid-open", via: "https", open: true });
+
+          // Valid controls (must not trigger posture-open-unjustified)
+          export const validOpen = defineDoor({ door: "srn:door:acme-edge/valid-open", exposure: "public", open: { because: "public healthcheck" } as const });
+          export const validBacktick = defineDoor({ door: "srn:door:acme-edge/valid-backtick", exposure: "public", open: { because: \`static webhook ingress\` } });
+          export const nonOpenDoor = defineDoor({ door: "srn:door:acme-edge/non-open", exposure: "public", accepts: ["srn:obj:acme-edge/Req#raw"] });
+        `,
+      },
+    ];
+
+    const ws = parseV1Sources(files);
+    const assembled = assembleV1Graph(ws);
+    const verified = verifyV1(ws, assembled);
+    const openFindings = verified.errors.filter((f) => f.slug === "posture-open-unjustified");
+    const flaggedSymbols = openFindings.map((f) => f.symbol);
+
+    const expectedFlagged = [
+      "emptyObj", "emptyStr", "blankStr", "escapedBlank", "tplEscapedBlank", "boolTrue", "boolFalse", "nullOpen",
+      "varBecause", "tplBecause", "concatBecause", "asOpBecause", "spreadOpen", "shorthandOpen",
+      "computedOpen", "computedBecause", "dupBecause", "clientEmpty", "clientBlank", "clientBool",
+    ];
+    for (const sym of expectedFlagged) {
+      expect(flaggedSymbols, `expected ${sym} to fail closed`).toContain(sym);
+    }
+    expect(flaggedSymbols).not.toContain("validOpen");
+    expect(flaggedSymbols).not.toContain("validBacktick");
+    expect(flaggedSymbols).not.toContain("nonOpenDoor");
+
+    // Diff against itself must surface posture-open-unjustified without duplication
+    const diff = diffV1Graphs(assembled.graph, assembled.graph, ws.parseFindings);
+    const diffOpen = diff.findings.filter((f) => f.slug === "posture-open-unjustified" && f.tier === "error");
+    expect(diffOpen.length).toBe(expectedFlagged.length);
+
+    // verifyV1 with baseGraph must not duplicate posture-open-unjustified findings
+    const combined = verifyV1(ws, assembled, { baseGraph: assembled.graph });
+    expect(combined.errors.filter((f) => f.slug === "posture-open-unjustified").length).toBe(expectedFlagged.length);
+  });
+
+  // admits: algorithmic: pins cross-object minted->entry, dropped-minted, stateless replacement, deleted-base-object, single-report Step1+Step2 interaction, and zero-FP additive entry payload / minted consolidation / minted swap cases on doors and edges
+  test("fails_closed_on_cross_object_minted_to_entry_state_widening", () => {
+    const sharedObjects = `
+      export const OrgObj = defineObject({
+        id: "srn:obj:acme/org",
+        states: {
+          raw: "entry",
+          "ctx-member": { kind: "minted", owner: "acme" },
+          "ctx-operator": { kind: "minted", owner: "acme" },
+          "ctx-admin": { kind: "minted", owner: "acme" },
+        },
+        order: ["raw", "ctx-member", "ctx-operator", "ctx-admin"],
+      });
+      export const SessionObj = defineObject({
+        id: "srn:obj:acme/session",
+        states: { cookie: "entry" },
+      });
+      export const TenantObj = defineObject({
+        id: "srn:obj:acme/tenant",
+        states: { verified: { kind: "minted", owner: "acme" } },
+      });
+      export const BillingObj = defineObject({
+        id: "srn:obj:acme/billing",
+        states: { admin: { kind: "minted", owner: "acme" } },
+      });
+      export const ReqObj = defineObject({
+        id: "srn:obj:acme/req",
+        states: { raw: "entry" },
+      });
+    `;
+
+    const buildGraph = (body: string, includeOrg = true) => {
+      const objects = includeOrg
+        ? sharedObjects
+        : sharedObjects.replace(/export const OrgObj = defineObject\([\s\S]*?\}\);/, "");
+      const ws = parseV1Sources([{ path: "apps/acme/src/index.ts", service: "acme", lang: "ts", source: `${objects}\n${body}` }]);
+      return assembleV1Graph(ws).graph;
+    };
+
+    const baseGraph = buildGraph(`
+      export const standaloneDoor = defineDoor({ door: "srn:door:acme/standalone", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const doorWithBody = defineDoor({ door: "srn:door:acme/with-body", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1", "srn:obj:acme/req#raw@1"] });
+      export const doorDropToBody = defineDoor({ door: "srn:door:acme/drop-to-body", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1", "srn:obj:acme/req#raw@1"] });
+      export const doorDropAll = defineDoor({ door: "srn:door:acme/drop-all", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const doorTwoMinted = defineDoor({ door: "srn:door:acme/two-minted", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1", "srn:obj:acme/tenant#verified@1"] });
+      export const doorStateless = defineDoor({ door: "srn:door:acme/stateless", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const doorSameAndCross = defineDoor({ door: "srn:door:acme/same-and-cross", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const edgeTarget = defineDoor({ door: "srn:door:acme/edge-target", exposure: "binding", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const edgeClient = defineClient({ to: "srn:door:acme/edge-target", via: "https", in: ["srn:obj:acme/org#ctx-admin@1"] });
+
+      // Non-widening control doors
+      export const doorAddPayload = defineDoor({ door: "srn:door:acme/add-payload", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const doorConsolidate = defineDoor({ door: "srn:door:acme/consolidate", exposure: "public", accepts: ["srn:obj:acme/org#ctx-member@1", "srn:obj:acme/org#ctx-operator@1"] });
+      export const doorSwapMinted = defineDoor({ door: "srn:door:acme/swap-minted", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+    `);
+
+    const headGraph = buildGraph(`
+      export const standaloneDoor = defineDoor({ door: "srn:door:acme/standalone", exposure: "public", accepts: ["srn:obj:acme/session#cookie@1"] });
+      export const doorWithBody = defineDoor({ door: "srn:door:acme/with-body", exposure: "public", accepts: ["srn:obj:acme/session#cookie@1", "srn:obj:acme/req#raw@1"] });
+      export const doorDropToBody = defineDoor({ door: "srn:door:acme/drop-to-body", exposure: "public", accepts: ["srn:obj:acme/req#raw@1"] });
+      export const doorDropAll = defineDoor({ door: "srn:door:acme/drop-all", exposure: "public", accepts: [] });
+      export const doorTwoMinted = defineDoor({ door: "srn:door:acme/two-minted", exposure: "public", accepts: ["srn:obj:acme/tenant#verified@1", "srn:obj:acme/session#cookie@1"] });
+      export const doorStateless = defineDoor({ door: "srn:door:acme/stateless", exposure: "public", accepts: ["srn:obj:acme/session@1"] });
+      export const doorSameAndCross = defineDoor({ door: "srn:door:acme/same-and-cross", exposure: "public", accepts: ["srn:obj:acme/org#raw@1", "srn:obj:acme/req#raw@1"] });
+      export const edgeTarget = defineDoor({ door: "srn:door:acme/edge-target", exposure: "binding", accepts: ["srn:obj:acme/org#ctx-admin@1"] });
+      export const edgeClient = defineClient({ to: "srn:door:acme/edge-target", via: "https", in: ["srn:obj:acme/session#cookie@1"] });
+
+      // Non-widening controls (must NOT fire posture-state-widened)
+      export const doorAddPayload = defineDoor({ door: "srn:door:acme/add-payload", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1", "srn:obj:acme/req#raw@1"] });
+      export const doorConsolidate = defineDoor({ door: "srn:door:acme/consolidate", exposure: "public", accepts: ["srn:obj:acme/org#ctx-admin@1", "srn:obj:acme/req#raw@1"] });
+      export const doorSwapMinted = defineDoor({ door: "srn:door:acme/swap-minted", exposure: "public", accepts: ["srn:obj:acme/billing#admin@1", "srn:obj:acme/req#raw@1"] });
+    `);
+
+    const diff = diffV1Graphs(baseGraph, headGraph);
+    const widened = diff.findings.filter((f) => f.slug === "posture-state-widened" && f.tier === "error");
+    const widenedSyms = widened.map((f) => f.symbol);
+
+    expect(widenedSyms).toContain("srn:door:acme/standalone");
+    expect(widenedSyms).toContain("srn:door:acme/with-body");
+    expect(widenedSyms).toContain("srn:door:acme/drop-to-body");
+    expect(widenedSyms).toContain("srn:door:acme/drop-all");
+    expect(widenedSyms).toContain("srn:door:acme/two-minted");
+    expect(widenedSyms).toContain("srn:door:acme/stateless");
+    expect(widenedSyms).toContain("calls:srn:svc:acme->srn:door:acme/edge-target");
+    // Same-object widening + additive entry payload reports exactly once (no Step 1 + Step 2 duplicate)
+    expect(widened.filter((f) => f.symbol === "srn:door:acme/same-and-cross").length).toBe(1);
+    // Zero false positives on additive payload, same-base minted consolidation, and cross-base minted swap
+    expect(widenedSyms).not.toContain("srn:door:acme/add-payload");
+    expect(widenedSyms).not.toContain("srn:door:acme/consolidate");
+    expect(widenedSyms).not.toContain("srn:door:acme/swap-minted");
+
+    // Deleted base object (org only defined in baseNodes, session only in headNodes) still fails closed
+    const headWithoutOrg = buildGraph(
+      `export const standaloneDoor = defineDoor({ door: "srn:door:acme/standalone", exposure: "public", accepts: ["srn:obj:acme/session#cookie@1"] });`,
+      false,
+    );
+    const delDiff = diffV1Graphs(baseGraph, headWithoutOrg);
+    expect(delDiff.findings.some((f) => f.slug === "posture-state-widened" && f.symbol === "srn:door:acme/standalone")).toBe(true);
+  });
 });

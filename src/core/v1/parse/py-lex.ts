@@ -12,6 +12,7 @@ export interface PyTok {
   readonly value: string;
   readonly line: number;
   readonly col: number;
+  readonly interpolated?: boolean;
 }
 
 export interface PyFStringExpr {
@@ -124,6 +125,19 @@ function scanPyString(
       }
       if (isRaw) {
         val += `\\${next}`;
+      } else if (next === "x" && /^[0-9A-Fa-f]{2}/.test(source.slice(k + 2, k + 4))) {
+        val += String.fromCodePoint(parseInt(source.slice(k + 2, k + 4), 16));
+        k += 4;
+        continue;
+      } else if (next === "u" && /^[0-9A-Fa-f]{4}/.test(source.slice(k + 2, k + 6))) {
+        val += String.fromCodePoint(parseInt(source.slice(k + 2, k + 6), 16));
+        k += 6;
+        continue;
+      } else if (next === "U" && /^[0-9A-Fa-f]{8}/.test(source.slice(k + 2, k + 10))) {
+        const cp = parseInt(source.slice(k + 2, k + 10), 16);
+        val += cp <= 0x10ffff ? String.fromCodePoint(cp) : next;
+        k += 10;
+        continue;
       } else {
         val += next === "n" ? "\n" : next === "t" ? "\t" : next === "r" ? "\r" : next;
       }
@@ -203,13 +217,12 @@ function lexPyInternal(source: string, fDepth: number, lineOffset: number): PyLe
       const scanned = scanPyString(source, quotePos, strPrefix.includes("r"), startLine);
       if (!scanned) return null;
       const tokIdx = toks.length;
-      toks.push({ kind: "string", value: scanned.value, line: startLine, col });
+      const fSlices = strPrefix.includes("f") && fDepth < MAX_FSTRING_DEPTH ? extractFStringSlices(scanned.rawBody, startLine) : [];
+      toks.push({ kind: "string", value: scanned.value, line: startLine, col, ...(fSlices.length > 0 ? { interpolated: true } : {}) });
       lineHasCode = true;
-      if (strPrefix.includes("f") && fDepth < MAX_FSTRING_DEPTH) {
-        for (const slice of extractFStringSlices(scanned.rawBody, startLine)) {
-          const inner = lexPyInternal(slice.code, fDepth + 1, slice.line - 1);
-          if (inner && inner.toks.length > 0) fStringExprs.push({ hostTokIdx: tokIdx, toks: inner.toks });
-        }
+      for (const slice of fSlices) {
+        const inner = lexPyInternal(slice.code, fDepth + 1, slice.line - 1);
+        if (inner && inner.toks.length > 0) fStringExprs.push({ hostTokIdx: tokIdx, toks: inner.toks });
       }
       line = scanned.endLine;
       if (scanned.lastLineStart >= 0) lineStart = scanned.lastLineStart;

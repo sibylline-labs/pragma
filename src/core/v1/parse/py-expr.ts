@@ -82,34 +82,41 @@ export function computePyBlockEnd(toks: readonly PyTok[], colonIdx: number, head
   return toks.length;
 }
 
+const PY_VALUE_ENDS = new Set([",", ")", "]", "}", ":"]);
+const PY_EXPR_STOPS = new Set([",", ")", "]", "}", ":", "\n"]);
+
 export function readPyExpr(c: PyCursor): StaticExpr {
   c.skipNewlines();
   const t = c.peek();
   const line = t?.line ?? 1;
   if (!t) return { t: "opaque", line };
 
+  let value: StaticExpr;
   if (t.kind === "string") {
     let v = t.value;
+    let interpolated = Boolean(t.interpolated);
     c.pos++;
-    while (c.peek()?.kind === "string") { v += c.peek()!.value; c.pos++; }
-    return { t: "str", v, line };
-  }
-  if (t.kind === "punct" && t.value === "-" && c.peek(1)?.kind === "number") {
+    while (c.peek()?.kind === "string") {
+      if (c.peek()!.interpolated) interpolated = true;
+      v += c.peek()!.value;
+      c.pos++;
+    }
+    value = interpolated ? { t: "opaque", line } : { t: "str", v, line };
+  } else if (t.kind === "punct" && t.value === "-" && c.peek(1)?.kind === "number") {
     c.pos += 2;
     const num = -Number(c.peek(-1)!.value.replace(/_/g, ""));
-    return Number.isFinite(num) ? { t: "num", v: num, line } : { t: "opaque", line };
-  }
-  if (t.kind === "number") {
+    value = Number.isFinite(num) ? { t: "num", v: num, line } : { t: "opaque", line };
+  } else if (t.kind === "number") {
     c.pos++;
     const num = Number(t.value.replace(/_/g, ""));
-    return Number.isFinite(num) ? { t: "num", v: num, line } : { t: "opaque", line };
-  }
-  if (t.kind === "ident" && (t.value === "True" || t.value === "False")) {
+    value = Number.isFinite(num) ? { t: "num", v: num, line } : { t: "opaque", line };
+  } else if (t.kind === "ident" && (t.value === "True" || t.value === "False")) {
     c.pos++;
-    return { t: "bool", v: t.value === "True", line };
-  }
-  if (t.kind === "ident" && t.value === "None") { c.pos++; return { t: "null", line }; }
-  if (t.kind === "punct" && (t.value === "[" || t.value === "(")) {
+    value = { t: "bool", v: t.value === "True", line };
+  } else if (t.kind === "ident" && t.value === "None") {
+    c.pos++;
+    value = { t: "null", line };
+  } else if (t.kind === "punct" && (t.value === "[" || t.value === "(")) {
     const close = t.value === "[" ? "]" : ")";
     c.pos++;
     const items: StaticExpr[] = [];
@@ -121,22 +128,30 @@ export function readPyExpr(c: PyCursor): StaticExpr {
       if (!c.isPunct(close)) c.skipUntilTopLevel(new Set([",", close]));
     }
     if (c.isPunct(close)) c.pos++;
-    if (close === ")" && items.length === 1 && !sawComma) return items[0]!;
-    return { t: "arr", items, line };
-  }
-  if (t.kind === "punct" && t.value === "{") return readPyDict(c);
-  if (t.kind === "ident") {
+    value = close === ")" && items.length === 1 && !sawComma ? items[0]! : { t: "arr", items, line };
+  } else if (t.kind === "punct" && t.value === "{") {
+    value = readPyDict(c);
+  } else if (t.kind === "ident") {
     const parts = [t.value];
     c.pos++;
     while (c.isPunct(".") && c.isIdent(undefined, 1)) { parts.push(c.peek(1)!.value); c.pos += 2; }
     if (c.isPunct("(")) {
       const { posArgs } = readPyCallConfig(c);
-      return { t: "call", callee: parts.join("."), typeArgs: [], args: posArgs, line };
+      value = { t: "call", callee: parts.join("."), typeArgs: [], args: posArgs, line };
+    } else {
+      value = { t: "ident", name: parts.join("."), line };
     }
-    return { t: "ident", name: parts.join("."), line };
+  } else {
+    c.pos++;
+    value = { t: "opaque", line };
   }
-  c.pos++;
-  return { t: "opaque", line };
+
+  const next = c.peek();
+  if (next !== undefined && next.kind !== "newline" && !(next.kind === "punct" && PY_VALUE_ENDS.has(next.value))) {
+    c.skipUntilTopLevel(PY_EXPR_STOPS);
+    return { t: "opaque", line };
+  }
+  return value;
 }
 
 function readPyDict(c: PyCursor): StaticExpr {
@@ -180,6 +195,18 @@ export function readPyCallConfig(c: PyCursor): PyCallArgs {
 
   while (c.peek() !== undefined && !c.isPunct(")")) {
     if (c.isPunct(",")) { c.pos++; continue; }
+    if (c.isPunct("**") && c.isPunct("{", 1)) {
+      c.pos++;
+      const unpacked = readPyDict(c);
+      if (unpacked.t === "obj") {
+        for (const m of unpacked.members) {
+          const normKey = m.key ? (KW_KEY_ALIAS[m.key] ?? m.key) : null;
+          members.push({ ...m, key: normKey });
+          if (normKey) seenKeys.add(normKey);
+        }
+      }
+      continue;
+    }
     if (c.isPunct("*") || c.isPunct("**")) { c.skipUntilTopLevel(new Set([",", ")"])); continue; }
     if (c.peek()?.kind === "ident" && c.isPunct("=", 1)) {
       const kTok = c.peek()!;

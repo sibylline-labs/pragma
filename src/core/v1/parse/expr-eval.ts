@@ -173,9 +173,10 @@ export function readExpr(c: TokenCursor): StaticExpr {
     c.skipOne();
   }
 
-  if (c.isIdent("as") || c.isIdent("satisfies")) {
-    c.skipUntil(VALUE_END, true);
-    return value;
+  while (c.isIdent("as") || c.isIdent("satisfies")) {
+    c.pos++;
+    if (c.isPunct("{")) c.skipGroup();
+    else readTypeText(c, new Set([",", ";", "+", "?", "&&", "||", "??", "==", "!=", "===", "!=="]));
   }
   const next = c.peek();
   if (next !== undefined && !isNewStatement(c) && !(next.kind === "punct" && (VALUE_END.has(next.value) || CLOSERS.has(next.value)))) {
@@ -198,7 +199,14 @@ function readObjExpr(c: TokenCursor): StaticExpr {
       continue;
     }
     if (k.kind === "punct" && k.value === "[") {
+      const litKey = c.peek(2)?.kind === "punct" && c.peek(2)!.value === "]" ? literalOf(c.peek(1)) : null;
       c.skipGroup();
+      if (litKey !== null && c.isPunct(":")) {
+        c.pos++;
+        members.push({ key: litKey, shorthand: false, value: readExpr(c), line: k.line });
+        if (!c.isPunct(",") && !c.isPunct("}")) c.skipUntil(VALUE_END);
+        continue;
+      }
       if (c.isPunct(":")) c.pos++;
       c.skipUntil(VALUE_END);
       members.push({ key: null, shorthand: false, value: { t: "opaque", line: k.line }, line: k.line });

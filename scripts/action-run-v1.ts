@@ -114,7 +114,7 @@ export async function runActionV1(argv: readonly string[] = []): Promise<number>
   const lintErrors = lintResult?.errors.length ?? 0;
 
   const baseGraph = assembleV1BaseGraph(workdir, baseRef, { observations: obs }) ?? emptyV1Graph();
-  const diff = diffV1Graphs(baseGraph, assembled.graph);
+  const diff = diffV1Graphs(baseGraph, assembled.graph, ws.parseFindings);
   const boundaryFindings = runCheck ? diff.findings.filter((f) => f.tier === "error").length : 0;
 
   const mermaidDiff = renderV1DiffMermaid(diff, assembled.graph);

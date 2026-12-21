@@ -266,4 +266,123 @@ describe("promoted output contracts via real bin/pragma-v1.ts, bin/pragma.ts v1,
     expect(readFileSync(commentOut, "utf8")).toContain("## Pragma v1 Posture Diff — FAIL");
     expect(readFileSync(commentOut, "utf8")).toContain("posture-guard-removed");
   });
+
+  // admits: integration: runs real bin/pragma-v1.ts lint, check --base, and action-run.ts subprocesses on an on-disk TS+Python git repo verifying exit 1 on open:{}/open:{because:""}/open:true and standalone door org#ctx-admin@1 -> session#cookie@1
+  test("fails_cli_lint_and_check_on_unjustified_open_and_cross_object_widening", () => {
+    const work = mkdtempSync(join(scratchBase, "pragma-v1-posture-cli-"));
+    tempDirs.push(work);
+    const repoDir = join(work, "estate");
+    mkdirSync(join(repoDir, "apps/acme-api/src"), { recursive: true });
+    mkdirSync(join(repoDir, "services/acme-py"), { recursive: true });
+
+    const baseTs = `
+      export const OrgObj = defineObject({
+        id: "srn:obj:acme/org",
+        states: { "ctx-admin": { kind: "minted", owner: "acme" } },
+      });
+      export const SessionObj = defineObject({
+        id: "srn:obj:acme/session",
+        states: { cookie: "entry" },
+      });
+      export const adminDoor = defineDoor({
+        door: "srn:door:acme-api/admin",
+        exposure: "public",
+        accepts: ["srn:obj:acme/org#ctx-admin@1"],
+      });
+    `;
+    const basePy = `
+OrgObj = define_object(id="srn:obj:acme/org", states={"ctx-admin": {"kind": "minted", "owner": "acme"}})
+SessionObj = define_object(id="srn:obj:acme/session", states={"cookie": "entry"})
+define_door(door="srn:door:acme-py/admin", exposure="public", accepts=["srn:obj:acme/org#ctx-admin@1"])
+`;
+    writeFileSync(join(repoDir, "apps/acme-api/src/index.ts"), baseTs);
+    writeFileSync(join(repoDir, "services/acme-py/app.py"), basePy);
+
+    git(repoDir, ["init", "-b", "main"]);
+    git(repoDir, ["config", "user.email", "ci@example.com"]);
+    git(repoDir, ["config", "user.name", "CI Bot"]);
+    git(repoDir, ["add", "."]);
+    git(repoDir, ["commit", "-m", "initial commit"]);
+    const baseSha = git(repoDir, ["rev-parse", "HEAD"]);
+
+    // 1. Standalone TS + Python door cross-object minted -> entry widening (no downstream calls change) -> check exits 1
+    writeFileSync(
+      join(repoDir, "apps/acme-api/src/index.ts"),
+      baseTs.replace('accepts: ["srn:obj:acme/org#ctx-admin@1"]', 'accepts: ["srn:obj:acme/session#cookie@1"]'),
+    );
+    writeFileSync(
+      join(repoDir, "services/acme-py/app.py"),
+      basePy.replace('accepts=["srn:obj:acme/org#ctx-admin@1"]', 'accepts=["srn:obj:acme/session#cookie@1"]'),
+    );
+    const widenCheck = runBun(BIN_V1, ["check", "--base", baseSha, "--cwd", repoDir, "--json"]);
+    expect(widenCheck.code).toBe(1);
+    const widenJson = JSON.parse(widenCheck.stdout) as { ok: boolean; blocking: number; findings: { slug: string; symbol: string }[] };
+    expect(widenJson.ok).toBe(false);
+    expect(widenJson.blocking).toBe(2);
+    const widenedSyms = widenJson.findings.filter((f) => f.slug === "posture-state-widened").map((f) => f.symbol);
+    expect(widenedSyms).toContain("srn:door:acme-api/admin");
+    expect(widenedSyms).toContain("srn:door:acme-py/admin");
+
+    // 2. TS & Python open: {}, open: { because: "" }, open: true on defineDoor and defineClient -> lint & check exit 1
+    for (const [tsOpen, pyOpen] of [
+      ["{}", "{}"],
+      ['{ because: "" }', '{"because": ""}'],
+      ["true", "True"],
+    ] as const) {
+      writeFileSync(
+        join(repoDir, "apps/acme-api/src/index.ts"),
+        `${baseTs}
+        export const openDoor = defineDoor({ door: "srn:door:acme-api/open-test", exposure: "public", open: ${tsOpen} });
+        export const openClient = defineClient({ to: "srn:door:acme-api/open-test", via: "https", open: ${tsOpen} });
+      `,
+      );
+      writeFileSync(
+        join(repoDir, "services/acme-py/app.py"),
+        `${basePy}
+define_door(door="srn:door:acme-py/open-test", exposure="public", open=${pyOpen})
+define_client(to="srn:door:acme-py/open-test", via="https", open=${pyOpen})
+`,
+      );
+
+      const lintRes = runBun(BIN_V1, ["lint", repoDir, "--json"]);
+      expect(lintRes.code, `lint for ${tsOpen}`).toBe(1);
+      const lintJson = JSON.parse(lintRes.stdout) as { ok: boolean; findings: { slug: string }[] };
+      expect(lintJson.ok).toBe(false);
+      expect(lintJson.findings.filter((f) => f.slug === "posture-open-unjustified").length).toBe(4);
+
+      const checkRes = runBun(BIN_V1, ["check", "--base", baseSha, "--cwd", repoDir, "--json"]);
+      expect(checkRes.code, `check for ${tsOpen}`).toBe(1);
+      const checkJson = JSON.parse(checkRes.stdout) as { ok: boolean; blocking: number; findings: { slug: string }[] };
+      expect(checkJson.ok).toBe(false);
+      expect(checkJson.findings.filter((f) => f.slug === "posture-open-unjustified").length).toBe(4);
+    }
+
+    // 3. Action v1 with PRAGMA_RUN_LINT=false still fails closed on open: {} and avoids duplicate rows when both run
+    const eventFile = join(work, "event.json");
+    writeFileSync(
+      eventFile,
+      JSON.stringify({
+        repository: { full_name: "example/acme-v1-posture" },
+        pull_request: { number: 12, base: { sha: baseSha, ref: "main" } },
+      }),
+    );
+    const commentOut = join(work, "action-comment.md");
+    const actionCheckOnly = runBun(
+      ACTION_SCRIPT,
+      ["--schema-version", "1.0.0-alpha1", "--cwd", repoDir, "--event", eventFile, "--comment-out", commentOut, "--dry-run"],
+      { PRAGMA_RUN_LINT: "false", PRAGMA_RUN_CHECK: "true" },
+    );
+    expect(actionCheckOnly.code).toBe(1);
+    expect(readFileSync(commentOut, "utf8")).toContain("posture-open-unjustified");
+
+    const actionBoth = runBun(
+      ACTION_SCRIPT,
+      ["--schema-version", "1.0.0-alpha1", "--cwd", repoDir, "--event", eventFile, "--comment-out", commentOut, "--dry-run"],
+      { PRAGMA_RUN_LINT: "true", PRAGMA_RUN_CHECK: "true" },
+    );
+    expect(actionBoth.code).toBe(1);
+    const bothMd = readFileSync(commentOut, "utf8");
+    const openRows = bothMd.split("\n").filter((l) => l.includes("`posture-open-unjustified`"));
+    expect(openRows.length).toBe(4);
+  });
 });

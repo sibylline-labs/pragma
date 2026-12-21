@@ -14,6 +14,7 @@ import {
 } from "../../../contracts/v1/index";
 import { objMember, type StaticExpr } from "./expr-eval";
 import type { ParsedClientDecl, ParsedDoorDecl, ParsedDoorMint } from "./ir";
+import { parseOpenReason } from "./open-reason";
 import {
   normalizeCronTarget,
   normalizeQueueTarget,
@@ -229,7 +230,7 @@ export function buildPyDoorDecl(
   }
   const envSrn = checkEnvelopes(envSet, authoredEnv, file.path, line, sym || door, findings);
   const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
-  const openBecause = strVal(objMember(objMember(cfg, "open"), "because"));
+  const open = parseOpenReason(cfg, { file: file.path, line, symbol: sym || door, kind: "Door" }, findings);
   const floorRaw = strVal(objMember(cfg, "impact_floor"));
   const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
   const mints = parseDoorMints(objMember(cfg, "mints"), file.path, idx);
@@ -238,7 +239,7 @@ export function buildPyDoorDecl(
     door, service: file.service, file: file.path, line, symbol: sym || door, primitive: prim,
     ...(authoredExposure ? { authoredExposure } : {}), ...(authoredVia ? { authoredVia } : {}), ...(from ? { from } : {}),
     accepts: [...inSet], ...(returns !== undefined ? { returns } : {}), ...(envSrn ? { envelope: envSrn } : {}),
-    ...(guards !== undefined ? { guards } : {}), ...(openBecause ? { open: { because: openBecause } } : {}),
+    ...(guards !== undefined ? { guards } : {}), ...(open ? { open } : {}),
     ...(impactFloor ? { impact_floor: impactFloor } : {}), ...(mints ? { mints } : {}),
   };
 }
@@ -274,13 +275,13 @@ export function buildPyClientDecl(
   const envSrn = checkEnvelopes(envSet, authoredEnv, file.path, line, sym || prim, findings);
   const outList = isQueuePrim ? [] : [...outSet];
   const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
-  const openBecause = strVal(objMember(objMember(cfg, "open"), "because"));
+  const open = parseOpenReason(cfg, { file: file.path, line, symbol: sym || prim, kind: "Client" }, findings);
   const pin = strVal(objMember(cfg, "pin"));
   const binding = strVal(objMember(cfg, "binding"));
   return {
     from, to, service: file.service, file: file.path, line, symbol: sym || prim, primitive: prim,
     ...(authoredVia ? { authoredVia } : {}), ...(binding ? { binding } : {}), in: [...inSet], out: outList,
     ...(envSrn ? { envelope: envSrn } : {}), ...(guards !== undefined ? { guards } : {}),
-    ...(openBecause ? { open: { because: openBecause } } : {}), ...(pin ? { pin } : {}),
+    ...(open ? { open } : {}), ...(pin ? { pin } : {}),
   };
 }
