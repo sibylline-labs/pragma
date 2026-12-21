@@ -52,7 +52,11 @@ const EXPOSURE_RANK: Readonly<Record<string, number>> = { binding: 0, cron: 0, q
 const readTargetSet = (graph: GraphV1): Set<string> =>
   new Set(graph.edges.filter((e): e is V1ReadEdge => e.type === "reads").map((e) => e.to));
 
-export function diffV1Graphs(base: GraphV1, head: GraphV1): GraphV1Diff {
+export function diffV1Graphs(
+  base: GraphV1,
+  head: GraphV1,
+  headParseFindings: readonly V1Finding[] = [],
+): GraphV1Diff {
   const baseNodes = new Map(base.nodes.map((n) => [n.id, n]));
   const headNodes = new Map(head.nodes.map((n) => [n.id, n]));
   const baseEdges = new Map(base.edges.map((e) => [e.id, e]));
@@ -99,7 +103,7 @@ export function diffV1Graphs(base: GraphV1, head: GraphV1): GraphV1Diff {
     }
   }
 
-  const findings: V1Finding[] = [];
+  const findings: V1Finding[] = [...headParseFindings.filter((f) => f.gate === "G-Posture")];
   const baseReads = readTargetSet(base);
   const headReads = readTargetSet(head);
 

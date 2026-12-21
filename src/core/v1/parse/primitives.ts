@@ -26,6 +26,7 @@ import type {
   ParsedReadDecl,
   ParsedTransitionDecl,
 } from "./ir";
+import { parseOpenReason } from "./open-reason";
 import {
   extractBoundaryMethods,
   normalizeCronTarget,
@@ -157,7 +158,7 @@ export function extractTsPrimitives(
         : undefined;
       const envSrn = authoredEnv ?? extracted.derivedEnv;
       const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
-      const openBecause = strVal(objMember(objMember(cfg, "open"), "because"));
+      const open = parseOpenReason(cfg, { file: file.path, line: c.line, symbol: c.symbol || door, kind: "Door" }, findings);
       const floorRaw = strVal(objMember(cfg, "impact_floor"));
       const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
       const mintsExpr = objMember(cfg, "mints");
@@ -182,7 +183,7 @@ export function extractTsPrimitives(
         ...(authoredExposure ? { authoredExposure } : {}), ...(authoredVia ? { authoredVia } : {}),
         ...(from ? { from } : {}), accepts, ...(returns !== undefined ? { returns } : {}),
         ...(envSrn ? { envelope: envSrn } : {}), ...(guards !== undefined ? { guards } : {}),
-        ...(openBecause ? { open: { because: openBecause } } : {}),
+        ...(open ? { open } : {}),
         ...(impactFloor ? { impact_floor: impactFloor } : {}), ...(mints && mints.length > 0 ? { mints } : {}),
       });
     } else if (CLIENT_CALLEES.has(c.callee)) {
@@ -198,7 +199,7 @@ export function extractTsPrimitives(
       const inList = [...new Set([...explicitIn, ...extracted.inObjs])];
       const outList = c.callee === "queueClient" ? [] : [...new Set([...explicitOut, ...extracted.outObjs])];
       const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
-      const openBecause = strVal(objMember(objMember(cfg, "open"), "because"));
+      const open = parseOpenReason(cfg, { file: file.path, line: c.line, symbol: c.symbol || c.callee, kind: "Client" }, findings);
       const pin = strVal(objMember(cfg, "pin"));
       const binding = strVal(objMember(cfg, "binding"));
       const envelope = authoredEnv ?? extracted.derivedEnv;
@@ -206,7 +207,7 @@ export function extractTsPrimitives(
         from, to, service: file.service, file: file.path, line: c.line, symbol: c.symbol || c.callee,
         primitive: c.callee, ...(authoredVia ? { authoredVia } : {}), ...(binding ? { binding } : {}),
         in: inList, out: outList, ...(envelope ? { envelope } : {}), ...(guards !== undefined ? { guards } : {}),
-        ...(openBecause ? { open: { because: openBecause } } : {}), ...(pin ? { pin } : {}),
+        ...(open ? { open } : {}), ...(pin ? { pin } : {}),
       });
     }
   }

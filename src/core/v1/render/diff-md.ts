@@ -16,7 +16,14 @@ export function renderV1DiffMarkdown(
   extraFindings: readonly V1Finding[] = [],
   mermaidDiff?: string,
 ): string {
-  const combined = [...extraFindings, ...diff.findings];
+  const seen = new Set<string>();
+  const combined: V1Finding[] = [];
+  for (const f of [...extraFindings, ...diff.findings]) {
+    const key = `${f.gate}\0${f.slug}\0${f.file}\0${f.line}\0${f.symbol}\0${f.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    combined.push(f);
+  }
   const errors = combined.filter((f) => f.tier === "error");
   const warnings = combined.filter((f) => f.tier === "warn");
   const status = errors.length === 0 ? "PASS" : "FAIL";

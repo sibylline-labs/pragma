@@ -474,7 +474,7 @@ Between base and head, a `calls` edge or transition dropped a mandatory trust an
 Fix: restore the mandatory trust anchors on the boundary path or transition.
 
 ### posture-state-widened
-Between base and head, a door or `calls` edge widened its accepted object state to a strictly weaker state (either along the object's declared `order` partial order or from `minted` to `entry`).
+Between base and head, a door or `calls` edge widened its accepted object state to a strictly weaker state (along the object's declared `order` partial order, from `minted` to `entry` on the same or distinct `srn:obj:` bases, or by dropping a `minted` requirement without a `minted` replacement).
 Fix: restore the stricter required object state on the door or edge.
 
 ### posture-guard-removed
@@ -484,6 +484,10 @@ Fix: restore the removed guard on the door or edge.
 ### posture-new-unanchored-path
 Between base and head, a newly introduced path from an external door reaches a non-open internal target or `srn:res:public-web/...` with empty `trust_anchors`.
 Fix: require a minted object state from an anchored verifier before reaching the internal target.
+
+### posture-open-unjustified
+A door or client primitive (`defineDoor`, `doorRouter`, `queueDoor`, `defineClient`, `bffClient`, `rpcBoundary`, `queueClient`, or Python `@door`/`define_door`/`@client`/`define_client` equivalents) declares `open` without a non-empty static string literal `open.because` justification.
+Fix: provide a non-empty static string literal `open: { because: "<justification>" }` (at most 512 characters) or remove `open`.
 
 ### posture-exposure-widened
 Advisory warning: between base and head, a door widened exposure (for example `binding` to `public`), changed from guarded to `open`, or added a new `public`/`webhook` door.

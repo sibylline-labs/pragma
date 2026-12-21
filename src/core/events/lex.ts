@@ -27,6 +27,24 @@ const REGEX_AFTER_PUNCT = new Set("(,=:[!&|?{};~^+-*%<>".split(""));
 const PUNCT3 = ["...", "===", "!==", "**=", "<<=", ">>="];
 const PUNCT2 = ["=>", "?.", "??", "&&", "||", "==", "!=", "<=", ">=", "++", "--", "+=", "-=", "*=", "/=", "::"];
 
+const decodeJsEscape = (source: string, k: number): { readonly ch: string; readonly next: number } => {
+  const esc = source[k + 1]!;
+  if (esc === "x" && /^[0-9A-Fa-f]{2}/.test(source.slice(k + 2, k + 4))) {
+    return { ch: String.fromCodePoint(parseInt(source.slice(k + 2, k + 4), 16)), next: k + 4 };
+  }
+  if (esc === "u" && source[k + 2] === "{") {
+    const close = source.indexOf("}", k + 3);
+    const hex = close > k + 3 ? source.slice(k + 3, close) : "";
+    const cp = /^[0-9A-Fa-f]{1,6}$/.test(hex) ? parseInt(hex, 16) : -1;
+    if (cp >= 0 && cp <= 0x10ffff) return { ch: String.fromCodePoint(cp), next: close + 1 };
+  }
+  if (esc === "u" && /^[0-9A-Fa-f]{4}/.test(source.slice(k + 2, k + 6))) {
+    return { ch: String.fromCodePoint(parseInt(source.slice(k + 2, k + 6), 16)), next: k + 6 };
+  }
+  const ch = esc === "n" ? "\n" : esc === "t" ? "\t" : esc === "r" ? "\r" : esc === "\n" ? "" : esc;
+  return { ch, next: k + 2 };
+};
+
 export function lexTs(source: string): LexTok[] | null {
   const toks: LexTok[] = [];
   const n = source.length;
@@ -69,9 +87,9 @@ export function lexTs(source: string): LexTok[] | null {
       while (k < n && source[k] !== ch) {
         if (source[k] === "\n") return null;
         if (source[k] === "\\" && k + 1 < n) {
-          const esc = source[k + 1]!;
-          val += esc === "n" ? "\n" : esc === "t" ? "\t" : esc === "r" ? "\r" : esc === "\n" ? "" : esc;
-          k += 2;
+          const dec = decodeJsEscape(source, k);
+          val += dec.ch;
+          k = dec.next;
           continue;
         }
         val += source[k]!;
@@ -87,10 +105,17 @@ export function lexTs(source: string): LexTok[] | null {
       let k = i + 1;
       let depth = 0;
       let plain = true;
+      let val = "";
       while (k < n) {
         const c = source[k]!;
         if (c === "\\" && k + 1 < n) {
-          k += 2;
+          if (plain) {
+            const dec = decodeJsEscape(source, k);
+            val += dec.ch;
+            k = dec.next;
+          } else {
+            k += 2;
+          }
           continue;
         }
         if (depth === 0 && c === "`") break;
@@ -101,10 +126,11 @@ export function lexTs(source: string): LexTok[] | null {
           continue;
         }
         if (depth > 0 && c === "}") depth--;
+        if (plain) val += c;
         k++;
       }
       if (k >= n) return null;
-      const raw = source.slice(i + 1, k);
+      const raw = plain ? val : source.slice(i + 1, k);
       advance(k + 1);
       toks.push({ kind: "template", value: raw, line: startLine, ...(plain ? { plain: true } : {}) });
       regexAllowed = false;

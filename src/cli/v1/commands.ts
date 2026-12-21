@@ -203,15 +203,18 @@ export function runV1CheckOrDiffCommand(cmd: "check" | "diff", rest: readonly st
   const onlyDirs = parseOnlyDirs(values.only);
   const headIsGraphFile = isExistingFile(headArg);
   const obs = headIsGraphFile ? undefined : loadV1Observations(values.observations, headArg);
+  const headWs = headIsGraphFile
+    ? null
+    : loadV1Workspace(headArg, { includeTests: values["include-tests"], onlyDirs });
   const headGraph = headIsGraphFile
     ? loadV1GraphFile(headArg)
-    : assembleV1Graph(loadV1Workspace(headArg, { includeTests: values["include-tests"], onlyDirs }), { observations: obs }).graph;
+    : assembleV1Graph(headWs!, { observations: obs }).graph;
   const baseGraph = resolveBaseGraph(baseArg, headIsGraphFile ? process.cwd() : headArg, {
     includeTests: values["include-tests"],
     onlyDirs,
     observations: obs,
   });
-  const diff = diffV1Graphs(baseGraph, headGraph);
+  const diff = diffV1Graphs(baseGraph, headGraph, headWs?.parseFindings);
 
   if (cmd === "diff") {
     let out: string;

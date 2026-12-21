@@ -217,9 +217,10 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `contract-envelope-mismatch` | G-Contract | error | Caller and door (or modular clients sharing an edge) disagree on `srn:wire:...` envelope. Standardize one `@pragma:wire` envelope. |
 | `contract-pin-unmeasured` | G-Contract | warn / error (`--strict`) | Degraded cross-repo `@<sha>` pin lacks an object-scoped `unchanged-at-pin` cache proof. Refresh pin cache or rerun without `--strict` locally. |
 | `posture-trust-lost` | G-Posture | error | Base -> head edge or transition lost a mandatory trust anchor or became self-forgeable. Restore mandatory trust anchors. |
-| `posture-state-widened` | G-Posture | error | Base -> head door or edge widened accepted state (`minted -> entry` or weaker state in `order`). Restore stricter required state. |
+| `posture-state-widened` | G-Posture | error | Base -> head door or edge widened accepted state (same- or cross-object `minted -> entry`, dropped `minted` state, or weaker state in `order`). Restore stricter required state. |
 | `posture-guard-removed` | G-Posture | error | Base -> head door or edge removed a declared guard. Restore the removed guard. |
 | `posture-new-unanchored-path` | G-Posture | error | Base -> head introduced a new unanchored path from an external door to a non-open internal target. Require an anchored minted state. |
+| `posture-open-unjustified` | G-Posture | error | Door or client declares `open` without a non-empty static string literal `open.because`. Provide a static `open: { because: "..." }` justification or remove `open`. |
 | `posture-exposure-widened` | G-Posture | warn | Advisory: door widened exposure, changed to `open`, or added a new external door. Confirm exposure is intentional. |
 | `obj-state-orphaned` | G-Coherence | error | Non-terminal `minted` state has zero downstream consumers. Consume at a boundary or mark `terminal: true`. |
 | `derived-param-missing` | G-Coherence | error | Service participating in a `derived_from` object lacks a `reads` edge for a governed parameter SRN. Declare `@pragma:key` on its `Env`. |

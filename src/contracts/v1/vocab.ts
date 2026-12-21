@@ -109,6 +109,7 @@ export const V1_FINDING_SLUGS = [
   "posture-state-widened",
   "posture-guard-removed",
   "posture-new-unanchored-path",
+  "posture-open-unjustified",
   "posture-exposure-widened",
   "obj-state-orphaned",
   "derived-param-missing",
