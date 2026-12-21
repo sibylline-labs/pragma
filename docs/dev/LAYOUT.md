@@ -8,7 +8,7 @@
 bin/
   pragma.ts               Executable entrypoint (--no-env-file --config=/dev/null)
 src/
-  contracts/              Pure Zod schemas, SRN grammar, and error slugs (zero I/O)
+  contracts/              Pure Zod schemas, SRN grammar, error slugs, and frozen `v1/` (1.0.0-alpha1) schema contract (zero I/O)
   core/
     pragma/               AST pragma lifters (calls/seam, key, uses, emits, queue, consumes, acts, entry)
     events/               Event catalogues, event-flow descriptors, flow sites, event gates, static lexer/reader (`/static` export)

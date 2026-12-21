@@ -31,7 +31,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./static": "./src/core/events/static.ts"
+    "./static": "./src/core/events/static.ts",
+    "./v1": "./src/contracts/v1/index.ts"
   },
   "files": [
     "bin/",
