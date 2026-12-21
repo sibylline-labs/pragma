@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0.0-alpha1",
+  "source": "torture-03-ssrf-public-web",
+  "generated_at": "2026-06-01T00:00:00.000Z",
+  "nodes": [
+    { "id": "srn:svc:acme-fetcher", "kind": "svc", "name": "acme-fetcher", "owner": "acme-fetcher", "declarations": [], "provenance": "derived" },
+    {
+      "id": "srn:door:acme-fetcher/preview",
+      "kind": "door",
+      "name": "acme-fetcher/preview",
+      "owner": "acme-fetcher",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-fetcher/TargetUrl#raw@1"],
+      "returns": ["srn:obj:acme-fetcher/RemoteDocument#untrusted@1"],
+      "mints": ["srn:obj:acme-fetcher/TargetUrl#ssrf-checked@1"],
+      "impact_floor": "U1",
+      "declarations": [{ "path": "apps/acme-fetcher/src/preview.ts", "line": 12, "symbol": "previewDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:res:public-web/http/link-preview",
+      "kind": "res",
+      "name": "public-web/http/link-preview",
+      "owner": "public-web",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:res:public-web/policy/ssrf-egress-guard",
+      "kind": "res",
+      "name": "public-web/policy/ssrf-egress-guard",
+      "owner": "public-web",
+      "probe": "ssrf:block-private-cidrs-and-redirects",
+      "observed": true,
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:config:acme-fetcher/SSRF_DENY_PRIVATE_CIDRS",
+      "kind": "config",
+      "name": "acme-fetcher/SSRF_DENY_PRIVATE_CIDRS",
+      "owner": "acme-fetcher",
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-fetcher/TargetUrl",
+      "kind": "obj",
+      "name": "TargetUrl",
+      "owner": "acme-fetcher",
+      "states": {
+        "raw": { "kind": "entry" },
+        "ssrf-checked": { "kind": "minted", "owner": "acme-fetcher" }
+      },
+      "order": [["raw", "ssrf-checked"]],
+      "derived_from": ["srn:config:acme-fetcher/SSRF_DENY_PRIVATE_CIDRS"],
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-fetcher/RemoteDocument",
+      "kind": "obj",
+      "name": "RemoteDocument",
+      "owner": "acme-fetcher",
+      "states": { "untrusted": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    }
+  ],
+  "edges": [
+    {
+      "id": "calls:srn:svc:acme-fetcher->srn:res:public-web/http/link-preview",
+      "type": "calls",
+      "from": "srn:svc:acme-fetcher",
+      "to": "srn:res:public-web/http/link-preview",
+      "via": "https",
+      "in": ["srn:obj:acme-fetcher/TargetUrl#ssrf-checked@1"],
+      "out": ["srn:obj:acme-fetcher/RemoteDocument#untrusted@1"],
+      "guards": ["srn:config:acme-fetcher/SSRF_DENY_PRIVATE_CIDRS"],
+      "trust_anchors": { "srn": "srn:res:public-web/policy/ssrf-egress-guard", "probe": "ssrf:block-private-cidrs-and-redirects", "observed": true },
+      "declarations": [{ "path": "apps/acme-fetcher/src/preview.ts", "line": 28, "symbol": "publicWebClient", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "reads:srn:svc:acme-fetcher->srn:config:acme-fetcher/SSRF_DENY_PRIVATE_CIDRS",
+      "type": "reads",
+      "from": "srn:svc:acme-fetcher",
+      "to": "srn:config:acme-fetcher/SSRF_DENY_PRIVATE_CIDRS",
+      "required": true,
+      "declarations": [],
+      "provenance": "authored"
+    }
+  ],
+  "transitions": [
+    {
+      "name": "verify-ssrf-target-url",
+      "owner": "acme-fetcher",
+      "from": ["srn:obj:acme-fetcher/TargetUrl#raw@1"],
+      "to": "srn:obj:acme-fetcher/TargetUrl#ssrf-checked@1",
+      "anchor": { "srn": "srn:res:public-web/policy/ssrf-egress-guard", "probe": "ssrf:block-private-cidrs-and-redirects", "observed": true },
+      "declarations": [{ "path": "apps/acme-fetcher/src/preview.ts", "line": 18, "symbol": "verifyTargetUrl", "primitive": "verifier" }]
+    }
+  ]
+}

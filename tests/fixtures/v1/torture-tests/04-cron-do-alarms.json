@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.0.0-alpha1",
+  "source": "torture-04-cron-do-alarms",
+  "generated_at": "2026-06-01T00:00:00.000Z",
+  "nodes": [
+    { "id": "srn:svc:acme-scheduler", "kind": "svc", "name": "acme-scheduler", "owner": "acme-scheduler", "declarations": [], "provenance": "derived" },
+    { "id": "srn:svc:acme-billing", "kind": "svc", "name": "acme-billing", "owner": "acme-billing", "declarations": [], "provenance": "derived" },
+    {
+      "id": "srn:res:cloudflare/cron/billing-meter",
+      "kind": "res",
+      "name": "cloudflare/cron/billing-meter",
+      "owner": "cloudflare",
+      "probe": "infra:cron-trigger-bound",
+      "observed": true,
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:res:cloudflare/alarm/heartbeat",
+      "kind": "res",
+      "name": "cloudflare/alarm/heartbeat",
+      "owner": "cloudflare",
+      "probe": "infra:durable-object-alarm-bound",
+      "observed": true,
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:door:acme-scheduler/billing-meter",
+      "kind": "door",
+      "name": "acme-scheduler/billing-meter",
+      "owner": "acme-scheduler",
+      "exposure": "cron",
+      "via": "cron",
+      "accepts": ["srn:obj:acme-scheduler/CronTick#platform@1"],
+      "mints": ["srn:obj:acme-scheduler/MeterBatch#authorized@1"],
+      "declarations": [{ "path": "apps/acme-scheduler/src/cron.ts", "line": 8, "symbol": "billingMeterDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:door:acme-scheduler/heartbeat",
+      "kind": "door",
+      "name": "acme-scheduler/heartbeat",
+      "owner": "acme-scheduler",
+      "exposure": "cron",
+      "via": "cron",
+      "accepts": ["srn:obj:acme-scheduler/AlarmTick#platform@1"],
+      "mints": ["srn:obj:acme-scheduler/HeartbeatReport#recorded@1"],
+      "declarations": [{ "path": "apps/acme-scheduler/src/alarm.ts", "line": 8, "symbol": "heartbeatDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:door:acme-billing/record-usage",
+      "kind": "door",
+      "name": "acme-billing/record-usage",
+      "owner": "acme-billing",
+      "exposure": "binding",
+      "via": "binding",
+      "accepts": ["srn:obj:acme-scheduler/MeterBatch#authorized@1"],
+      "declarations": [{ "path": "apps/acme-billing/src/usage.ts", "line": 6, "symbol": "recordUsageDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-scheduler/CronTick",
+      "kind": "obj",
+      "name": "CronTick",
+      "owner": "acme-scheduler",
+      "states": { "platform": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-scheduler/AlarmTick",
+      "kind": "obj",
+      "name": "AlarmTick",
+      "owner": "acme-scheduler",
+      "states": { "platform": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-scheduler/MeterBatch",
+      "kind": "obj",
+      "name": "MeterBatch",
+      "owner": "acme-scheduler",
+      "states": { "authorized": { "kind": "minted", "owner": "acme-scheduler" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-scheduler/HeartbeatReport",
+      "kind": "obj",
+      "name": "HeartbeatReport",
+      "owner": "acme-scheduler",
+      "states": { "recorded": { "kind": "minted", "owner": "acme-scheduler", "terminal": true } },
+      "declarations": [],
+      "provenance": "authored"
+    }
+  ],
+  "edges": [
+    {
+      "id": "calls:srn:res:cloudflare/cron/billing-meter->srn:door:acme-scheduler/billing-meter",
+      "type": "calls",
+      "from": "srn:res:cloudflare/cron/billing-meter",
+      "to": "srn:door:acme-scheduler/billing-meter",
+      "via": "cron",
+      "in": ["srn:obj:acme-scheduler/CronTick#platform@1"],
+      "out": [],
+      "trust_anchors": { "srn": "srn:res:cloudflare/cron/billing-meter", "probe": "infra:cron-trigger-bound", "observed": true },
+      "declarations": [{ "path": "apps/acme-scheduler/src/cron.ts", "line": 8, "symbol": "billingMeterDoor", "primitive": "defineDoor" }],
+      "provenance": "derived"
+    },
+    {
+      "id": "calls:srn:res:cloudflare/alarm/heartbeat->srn:door:acme-scheduler/heartbeat",
+      "type": "calls",
+      "from": "srn:res:cloudflare/alarm/heartbeat",
+      "to": "srn:door:acme-scheduler/heartbeat",
+      "via": "cron",
+      "in": ["srn:obj:acme-scheduler/AlarmTick#platform@1"],
+      "out": [],
+      "trust_anchors": { "srn": "srn:res:cloudflare/alarm/heartbeat", "probe": "infra:durable-object-alarm-bound", "observed": true },
+      "declarations": [{ "path": "apps/acme-scheduler/src/alarm.ts", "line": 8, "symbol": "heartbeatDoor", "primitive": "defineDoor" }],
+      "provenance": "derived"
+    },
+    {
+      "id": "calls:srn:svc:acme-scheduler->srn:door:acme-billing/record-usage",
+      "type": "calls",
+      "from": "srn:svc:acme-scheduler",
+      "to": "srn:door:acme-billing/record-usage",
+      "via": "binding",
+      "in": ["srn:obj:acme-scheduler/MeterBatch#authorized@1"],
+      "out": [],
+      "trust_anchors": { "srn": "srn:res:cloudflare/cron/billing-meter", "probe": "infra:cron-trigger-bound", "observed": true },
+      "declarations": [{ "path": "apps/acme-scheduler/src/cron.ts", "line": 22, "symbol": "billingClient", "primitive": "defineClient" }],
+      "provenance": "derived"
+    }
+  ],
+  "transitions": [
+    {
+      "name": "mint-cron-meter-batch",
+      "owner": "acme-scheduler",
+      "from": ["srn:obj:acme-scheduler/CronTick#platform@1"],
+      "to": "srn:obj:acme-scheduler/MeterBatch#authorized@1",
+      "anchor": { "srn": "srn:res:cloudflare/cron/billing-meter", "probe": "infra:cron-trigger-bound", "observed": true },
+      "declarations": [{ "path": "apps/acme-scheduler/src/cron.ts", "line": 14, "symbol": "authorizeMeterBatch", "primitive": "verifier" }]
+    },
+    {
+      "name": "record-alarm-heartbeat",
+      "owner": "acme-scheduler",
+      "from": ["srn:obj:acme-scheduler/AlarmTick#platform@1"],
+      "to": "srn:obj:acme-scheduler/HeartbeatReport#recorded@1",
+      "anchor": { "srn": "srn:res:cloudflare/alarm/heartbeat", "probe": "infra:durable-object-alarm-bound", "observed": true },
+      "declarations": [{ "path": "apps/acme-scheduler/src/alarm.ts", "line": 14, "symbol": "recordHeartbeat", "primitive": "verifier" }]
+    }
+  ]
+}

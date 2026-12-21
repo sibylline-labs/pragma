@@ -1,0 +1,42 @@
+flowchart LR
+  classDef service fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
+  classDef resource fill:#1f3d2b,stroke:#4ade80,color:#f8fafc
+  classDef contract fill:#3b2754,stroke:#c084fc,color:#f8fafc
+  classDef config_key fill:#423117,stroke:#fbbf24,color:#fef3c7
+  classDef event fill:#4a1d33,stroke:#f472b6,color:#fce7f3
+  classDef entrypoint fill:#3f2a12,stroke:#fb923c,color:#ffedd5
+  classDef other fill:#27272a,stroke:#a1a1aa,color:#f4f4f5
+  subgraph contracts["contract"]
+    srn_contract_billing_charge(["charge"]):::contract
+  end
+  subgraph entrypoints["entrypoint"]
+    srn_entrypoint_gateway_api[/"api · public · bearer"/]:::entrypoint
+  end
+  subgraph events["event"]
+    srn_event_gateway_billing_charge_requested_1>"billing.charge_requested@1"]:::event
+  end
+  subgraph flags["flag"]
+    srn_flag_gateway_checkout_v2("checkout_v2"):::other
+  end
+  subgraph resources["resource"]
+    srn_resource_cloudflare_queue_billing_jobs[("billing-jobs")]:::resource
+    srn_resource_stripe_service_stripe[("stripe")]:::resource
+  end
+  subgraph services["service"]
+    srn_service_acme["acme"]:::service
+    srn_service_billing["billing"]:::service
+    srn_service_gateway["gateway"]:::service
+    srn_service_web["web"]:::service
+  end
+  srn_entrypoint_gateway_api -->|"calls"| srn_service_billing
+  srn_service_gateway -->|"calls (queue) · 1 event"| srn_resource_cloudflare_queue_billing_jobs
+  srn_service_gateway -->|"calls (https)"| srn_service_billing
+  srn_service_web -->|"calls (https)"| srn_service_gateway
+  srn_service_billing -.->|"consumes (queue)"| srn_resource_cloudflare_queue_billing_jobs
+  srn_service_gateway -.->|"consumes"| srn_flag_gateway_checkout_v2
+  srn_service_gateway ==>|"emits"| srn_event_gateway_billing_charge_requested_1
+  srn_service_billing -.->|"inherits"| srn_service_acme
+  srn_service_gateway -.->|"inherits"| srn_service_acme
+  srn_service_web -.->|"inherits"| srn_service_acme
+  srn_service_billing -.->|"provides"| srn_contract_billing_charge
+  srn_service_gateway -.->|"provides"| srn_entrypoint_gateway_api

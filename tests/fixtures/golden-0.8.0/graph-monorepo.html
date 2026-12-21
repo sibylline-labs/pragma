@@ -1,0 +1,1899 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pragma Graph — pragma-example/acme-monorepo</title>
+<style>
+:root {
+  --color-ground: #f5f2ee;
+  --color-sunken: #f0ede8;
+  --color-panel: #fdfcfb;
+  --color-raised: #fdfcfb;
+  --color-ink: #0a0a0a;
+  --color-ink-2: rgb(10 10 10 / 0.72);
+  --color-ink-3: rgb(10 10 10 / 0.6);
+  --color-rule: rgb(10 10 10 / 0.3);
+  --color-hairline: rgb(10 10 10 / 0.1);
+  --color-hairline-strong: rgb(10 10 10 / 0.2);
+  --color-gold: #1a6b3c;
+  --color-danger: #b92d1b;
+  --color-added: #15803d;
+  --color-removed: #b92d1b;
+  --color-changed: #b45309;
+  --gl-l: 0.44;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Playfair Display", Georgia, Cambria, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --color-ground: #0e1116;
+  --color-sunken: #0a0c10;
+  --color-panel: #151a21;
+  --color-raised: #1b212a;
+  --color-ink: #f5f2ee;
+  --color-ink-2: rgb(245 242 238 / 0.82);
+  --color-ink-3: rgb(245 242 238 / 0.66);
+  --color-rule: rgb(245 242 238 / 0.34);
+  --color-hairline: rgb(245 242 238 / 0.12);
+  --color-hairline-strong: rgb(245 242 238 / 0.26);
+  --color-gold: #8bc540;
+  --color-danger: #ff8a66;
+  --color-added: #4ade80;
+  --color-removed: #ff8a66;
+  --color-changed: #fbbf24;
+  --gl-l: 0.8;
+  color-scheme: dark;
+}
+
+.graph-lab {
+  --gl-calls: oklch(var(--gl-l) 0.12 52);
+  --gl-consumes: oklch(var(--gl-l) 0.12 248);
+  --gl-inherits: oklch(calc(var(--gl-l) - 0.01) 0.13 305);
+  --gl-shares: oklch(calc(var(--gl-l) - 0.01) 0.11 162);
+  --gl-maps: oklch(calc(var(--gl-l) + 0.01) 0.15 22);
+  --gl-provides: oklch(var(--gl-l) 0.11 128);
+  --gl-emits: oklch(var(--gl-l) 0.14 345);
+  --gl-service: oklch(var(--gl-l) 0.12 52);
+  --gl-resource: oklch(calc(var(--gl-l) - 0.01) 0.09 205);
+  --gl-key: oklch(calc(var(--gl-l) - 0.02) 0.015 72);
+  --gl-secret: oklch(var(--gl-l) 0.12 78);
+  --gl-flag: oklch(calc(var(--gl-l) - 0.01) 0.12 152);
+  --gl-var: oklch(var(--gl-l) 0.12 248);
+  --gl-entrypoint: oklch(calc(var(--gl-l) - 0.01) 0.13 278);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-sans);
+  background: var(--color-ground);
+  color: var(--color-ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.gl-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-panel);
+  z-index: 10;
+}
+.gl-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+.gl-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-3);
+  background: var(--color-sunken);
+  border: 1px solid var(--color-hairline);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gl-pill-diff { display: inline-flex; gap: 6px; align-items: center; }
+.gl-diff-add { color: var(--color-added); font-weight: 600; }
+.gl-diff-rem { color: var(--color-removed); font-weight: 600; }
+.gl-diff-chg { color: var(--color-changed); font-weight: 600; }
+
+.gl-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.gl-input, .gl-select {
+  height: 28px;
+  background: var(--color-sunken);
+  color: var(--color-ink);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 7px;
+  padding: 0 9px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.gl-input { width: 190px; }
+.gl-input:focus, .gl-select:focus {
+  outline: 1.5px solid var(--color-gold);
+  outline-offset: -1px;
+}
+.gl-select { max-width: 190px; }
+
+.gl-seg {
+  display: inline-flex;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 7px;
+  background: var(--color-sunken);
+  padding: 2px;
+  gap: 1px;
+}
+.gl-seg button {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.gl-seg button:hover { color: var(--color-ink); }
+.gl-seg button.active {
+  background: var(--color-panel);
+  color: var(--color-ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.gl-btn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--color-panel);
+  color: var(--color-ink-2);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gl-btn:hover { color: var(--color-ink); border-color: var(--color-rule); }
+.gl-btn.active {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+  background: color-mix(in oklab, var(--color-gold) 10%, var(--color-panel));
+}
+
+.gl-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-ground);
+  font-size: 11.5px;
+}
+.gl-filterbar.hidden { display: none; }
+.gl-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.gl-filter-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-ink-3);
+  margin-right: 2px;
+}
+.gl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-panel);
+  color: var(--color-ink-2);
+  font-size: 11px;
+  cursor: pointer;
+  user-select: none;
+}
+.gl-chip.off { opacity: 0.42; background: transparent; }
+.gl-chip-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; }
+.gl-chip-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+
+.gl-main { flex: 1; min-height: 0; display: flex; }
+.graph-lab-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  background:
+    radial-gradient(circle at 1px 1px, var(--color-hairline) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--color-sunken);
+}
+.graph-lab-canvas:active { cursor: grabbing; }
+.graph-lab-canvas > svg { display: block; width: 100%; height: 100%; user-select: none; }
+
+.graph-lab-chip {
+  translate: var(--chip-x) var(--chip-y);
+  scale: calc(1 / max(1, var(--gl-k, 1)));
+}
+
+.gl-seam-tip {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  max-width: 320px;
+  border-radius: 10px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-raised);
+  padding: 8px 11px;
+  font-size: 11.5px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+.gl-seam-tip.hidden { display: none; }
+.gl-seam-tip-title { font-weight: 500; color: var(--color-ink); }
+.gl-seam-tip-meta { margin-top: 3px; color: var(--color-ink-3); }
+.gl-seam-tip-site {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gl-corner-br {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 5;
+}
+.gl-minimap {
+  width: 168px;
+  height: 108px;
+  border-radius: 10px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-panel);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+  cursor: crosshair;
+  display: block;
+}
+.gl-zoom-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-panel);
+  padding: 2px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+}
+.gl-zoom-bar button {
+  width: 26px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+.gl-zoom-bar button:hover { background: var(--color-sunken); color: var(--color-ink); }
+.gl-zoom-pct {
+  width: 42px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.gl-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-panel);
+  color: var(--color-ink-3);
+  font-size: 11px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+  z-index: 5;
+  max-width: 250px;
+}
+.gl-legend-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 6px 11px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.gl-legend-toggle:hover { color: var(--color-ink); }
+.gl-legend-body { display: flex; flex-direction: column; gap: 4px; padding: 0 11px 10px; }
+.gl-legend-body.hidden { display: none; }
+.gl-legend-row { display: flex; align-items: center; gap: 8px; }
+.gl-legend-hint { padding-top: 4px; opacity: 0.78; font-size: 10.5px; }
+
+.gl-aside {
+  width: 340px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--color-hairline);
+  background: var(--color-panel);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.gl-aside-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--color-hairline);
+  padding: 6px 10px;
+  gap: 4px;
+}
+.gl-aside-tabs button {
+  flex: 1;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.gl-aside-tabs button:hover { color: var(--color-ink); }
+.gl-aside-tabs button.active {
+  background: var(--color-sunken);
+  color: var(--color-ink);
+  border-color: var(--color-hairline);
+}
+.gl-aside-body { flex: 1; overflow: auto; padding: 12px 14px; font-size: 12.5px; }
+.gl-aside h2 {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+  color: var(--color-ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.gl-aside h2:first-child { margin-top: 0; }
+.gl-kv {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+  word-break: break-word;
+}
+.gl-k { color: var(--color-ink-3); font-size: 11.5px; }
+.gl-mono { font-family: var(--font-mono); font-size: 11px; }
+.gl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--color-hairline-strong);
+}
+.gl-badge-added { color: var(--color-added); border-color: color-mix(in oklab, var(--color-added) 45%, transparent); background: color-mix(in oklab, var(--color-added) 10%, transparent); }
+.gl-badge-removed { color: var(--color-removed); border-color: color-mix(in oklab, var(--color-removed) 45%, transparent); background: color-mix(in oklab, var(--color-removed) 10%, transparent); }
+.gl-badge-changed { color: var(--color-changed); border-color: color-mix(in oklab, var(--color-changed) 45%, transparent); background: color-mix(in oklab, var(--color-changed) 10%, transparent); }
+
+.gl-list { list-style: none; padding: 0; margin: 4px 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.gl-list li {
+  padding: 6px 8px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 7px;
+  background: var(--color-sunken);
+  font-size: 11.5px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gl-list li:hover { border-color: var(--color-gold); }
+.gl-list li.static { cursor: default; }
+.gl-list li.static:hover { border-color: var(--color-hairline); }
+.gl-list-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-ink-3); }
+.gl-ask-btns { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.gl-ask-btn {
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-sunken);
+  color: var(--color-ink-2);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.gl-ask-btn:hover { color: var(--color-ink); border-color: var(--color-rule); }
+.gl-ask-btn.active { background: var(--color-gold); color: var(--color-ground); border-color: var(--color-gold); }
+.gl-ask-summary { color: var(--color-ink-2); line-height: 1.45; margin: 0 0 10px; font-size: 12px; }
+.gl-actions-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.gl-field-diff { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-mono); font-size: 10.5px; }
+.gl-field-name { font-weight: 600; color: var(--color-ink); }
+.gl-field-old { color: var(--color-removed); }
+.gl-field-new { color: var(--color-added); }
+
+@media (max-width: 900px) {
+  .gl-main { flex-direction: column; }
+  .gl-aside { width: 100%; height: 42%; border-left: 0; border-top: 1px solid var(--color-hairline); }
+  .gl-minimap { display: none; }
+}
+</style>
+</head>
+<body class="graph-lab">
+<header class="gl-header">
+  <h1 class="gl-title">Pragma Graph — pragma-example/acme-monorepo</h1>
+  <span class="gl-pill" id="gl-stats"></span>
+  
+  <div class="gl-controls">
+    <input id="gl-search" class="gl-input" type="search" placeholder="Filter by name or SRN...">
+    <select id="gl-root" class="gl-select" aria-label="Root node"></select>
+    <select id="gl-dir" class="gl-select" aria-label="Walk direction" style="width:112px">
+      <option value="both" selected>Both ways</option>
+      <option value="out">Depends on</option>
+      <option value="in">Depended on</option>
+    </select>
+    <select id="gl-depth" class="gl-select" aria-label="Hop depth" style="width:92px">
+      <option value="1">1 hop</option>
+      <option value="2" selected>2 hops</option>
+      <option value="3">3 hops</option>
+      <option value="0">All hops</option>
+    </select>
+    <div class="gl-seg" role="group" aria-label="Layout">
+      <button type="button" data-layout="bands" class="active">Bands</button>
+      <button type="button" data-layout="radial">Radial</button>
+      <button type="button" data-layout="web">Web</button>
+    </div>
+    
+    <button id="gl-fold" type="button" class="gl-btn active" title="Fold fans of 3+ leaves into counted stand-ins">Fold</button>
+    <button id="gl-filters-toggle" type="button" class="gl-btn">Filters</button>
+    <button id="gl-theme" type="button" class="gl-btn">Night</button>
+    <button id="gl-copy-mmd" type="button" class="gl-btn">Mermaid</button>
+    <button id="gl-copy-json" type="button" class="gl-btn">JSON</button>
+  </div>
+</header>
+<div id="gl-filterbar" class="gl-filterbar hidden">
+  <div id="gl-filter-kinds" class="gl-filter-group"></div>
+  <div id="gl-filter-types" class="gl-filter-group"></div>
+</div>
+<main class="gl-main">
+  <section id="gl-stage" class="graph-lab-canvas">
+    <svg id="gl-svg" role="img" aria-label="Architecture graph">
+      <defs>
+        <marker id="gl-arrow-calls" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-calls)"/></marker>
+        <marker id="gl-arrow-consumes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-consumes)"/></marker>
+        <marker id="gl-arrow-inherits" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-inherits)"/></marker>
+        <marker id="gl-arrow-shares_resource" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-shares)"/></marker>
+        <marker id="gl-arrow-maps_to" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-maps)"/></marker>
+        <marker id="gl-arrow-provides" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-provides)"/></marker>
+        <marker id="gl-arrow-emits" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--gl-emits)"/></marker>
+        <marker id="gl-arrow-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--color-danger)"/></marker>
+        <marker id="gl-arrow-added" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--color-added)"/></marker>
+        <marker id="gl-arrow-removed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--color-removed)"/></marker>
+        <marker id="gl-arrow-changed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,1 L 9,5 L 0,9 z" fill="var(--color-changed)"/></marker>
+      </defs>
+      <g id="gl-viewport"></g>
+    </svg>
+    <div id="gl-seam-tip" class="gl-seam-tip hidden"></div>
+    <div class="gl-corner-br">
+      <svg id="gl-minimap" class="gl-minimap" viewBox="0 0 168 108" role="img" aria-label="Overview"></svg>
+      <div class="gl-zoom-bar">
+        <button id="gl-zoom-out" type="button" aria-label="Zoom out">−</button>
+        <span id="gl-zoom-pct" class="gl-zoom-pct">100%</span>
+        <button id="gl-zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="gl-fit" type="button" aria-label="Fit graph (F)" title="Fit (F)">⊡</button>
+      </div>
+    </div>
+    <div class="gl-legend">
+      <button id="gl-legend-toggle" class="gl-legend-toggle" type="button" aria-expanded="false">Key <span>+</span></button>
+      <div id="gl-legend-body" class="gl-legend-body hidden"></div>
+    </div>
+  </section>
+  <aside class="gl-aside">
+    <div class="gl-aside-tabs">
+      <button type="button" data-tab="inspector" class="active">Inspector</button>
+      <button type="button" data-tab="ask" class="">Ask</button>
+    </div>
+    <div id="gl-aside-body" class="gl-aside-body"></div>
+  </aside>
+</main>
+<script id="pragma-data" type="application/json">{"graph":{"schema_version":"0.8.0","source":"pragma-example/acme-monorepo","generated_at":"2026-01-01T00:00:00.000Z","nodes":[{"id":"srn:config:acme/LOG_LEVEL","kind":"config_key","name":"LOG_LEVEL","description":"Structured log level","key_type":"plain","status":"active","authority":"git","declarations":[],"provenance":"stamped"},{"id":"srn:config:billing/STRIPE_SECRET_KEY","kind":"config_key","name":"STRIPE_SECRET_KEY","key_type":"secret","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"services/billing/worker.py","symbol":"BillingSettings.stripe_secret","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"srn:config:gateway/PUBLIC_ORIGIN","kind":"config_key","name":"PUBLIC_ORIGIN","key_type":"plain","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"GatewayEnv.PUBLIC_ORIGIN","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"srn:contract:billing/charge","kind":"contract","name":"charge","status":"active","authority":"git","declarations":[],"provenance":"derived"},{"id":"srn:entrypoint:gateway/api","kind":"entrypoint","name":"api","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"publicApi","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"derived","exposure":"public","auth":[{"kind":"bearer","gate":"srn:contract:gateway/object/token"}],"principals":["user","admin"]},{"id":"srn:event:gateway/billing.charge_requested@1","kind":"event","name":"billing.charge_requested@1","status":"active","authority":"git","declarations":[],"provenance":"derived"},{"id":"srn:flag:gateway/checkout_v2","kind":"flag","name":"checkout_v2","status":"active","authority":"git","declarations":[],"provenance":"derived"},{"id":"srn:resource:cloudflare/queue/billing-jobs","kind":"resource","name":"billing-jobs","status":"active","authority":"git","declarations":[],"provenance":"derived"},{"id":"srn:resource:stripe/service/stripe","kind":"resource","name":"stripe","status":"active","authority":"git","declarations":[],"provenance":"derived"},{"id":"srn:service:acme","kind":"service","name":"acme","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"pragma.yaml","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"srn:service:billing","kind":"service","name":"billing","owner":"finance","tier":"governed","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"services/billing/eris.yaml","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"srn:service:gateway","kind":"service","name":"gateway","owner":"platform","tier":"governed","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/pragma.yaml","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"srn:service:web","kind":"service","name":"web","status":"active","authority":"git","declarations":[{"repo":"example/acme-monorepo","path":"apps/web/pragma.yaml","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"}],"edges":[{"id":"calls:srn:entrypoint:gateway/api-\u003esrn:service:billing","type":"calls","from":"srn:entrypoint:gateway/api","to":"srn:service:billing","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"publicApi","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"derived"},{"id":"calls:srn:service:gateway-\u003esrn:resource:cloudflare/queue/billing-jobs","type":"calls","from":"srn:service:gateway","to":"srn:resource:cloudflare/queue/billing-jobs","via":"queue","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"enqueueCharge","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored","events":["srn:event:gateway/billing.charge_requested@1"]},{"id":"calls:srn:service:gateway-\u003esrn:service:billing","type":"calls","from":"srn:service:gateway","to":"srn:service:billing","via":"https","contract":"srn:contract:billing/charge","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"routeCheckout","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"calls:srn:service:web-\u003esrn:service:gateway","type":"calls","from":"srn:service:web","to":"srn:service:gateway","via":"https","declarations":[{"repo":"example/acme-monorepo","path":"apps/web/src/app.tsx","symbol":"CheckoutButton","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"consumes:srn:config:billing/STRIPE_SECRET_KEY-\u003esrn:resource:stripe/service/stripe","type":"consumes","from":"srn:config:billing/STRIPE_SECRET_KEY","to":"srn:resource:stripe/service/stripe","declarations":[],"provenance":"authored"},{"id":"consumes:srn:service:billing-\u003esrn:config:acme/LOG_LEVEL","type":"consumes","from":"srn:service:billing","to":"srn:config:acme/LOG_LEVEL","declarations":[],"provenance":"derived"},{"id":"consumes:srn:service:billing-\u003esrn:config:billing/STRIPE_SECRET_KEY","type":"consumes","from":"srn:service:billing","to":"srn:config:billing/STRIPE_SECRET_KEY","declarations":[],"provenance":"derived"},{"id":"consumes:srn:service:billing-\u003esrn:resource:cloudflare/queue/billing-jobs","type":"consumes","from":"srn:service:billing","to":"srn:resource:cloudflare/queue/billing-jobs","via":"queue","declarations":[{"repo":"example/acme-monorepo","path":"services/billing/worker.py","symbol":"process_charge","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"consumes:srn:service:gateway-\u003esrn:config:gateway/PUBLIC_ORIGIN","type":"consumes","from":"srn:service:gateway","to":"srn:config:gateway/PUBLIC_ORIGIN","declarations":[],"provenance":"derived"},{"id":"consumes:srn:service:gateway-\u003esrn:flag:gateway/checkout_v2","type":"consumes","from":"srn:service:gateway","to":"srn:flag:gateway/checkout_v2","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"routeCheckout","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"consumes:srn:service:web-\u003esrn:config:acme/LOG_LEVEL","type":"consumes","from":"srn:service:web","to":"srn:config:acme/LOG_LEVEL","declarations":[],"provenance":"derived"},{"id":"emits:srn:service:gateway-\u003esrn:event:gateway/billing.charge_requested@1","type":"emits","from":"srn:service:gateway","to":"srn:event:gateway/billing.charge_requested@1","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"enqueueCharge","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"inherits:srn:service:billing-\u003esrn:service:acme","type":"inherits","from":"srn:service:billing","to":"srn:service:acme","declarations":[],"provenance":"derived"},{"id":"inherits:srn:service:gateway-\u003esrn:service:acme","type":"inherits","from":"srn:service:gateway","to":"srn:service:acme","declarations":[],"provenance":"derived"},{"id":"inherits:srn:service:web-\u003esrn:service:acme","type":"inherits","from":"srn:service:web","to":"srn:service:acme","declarations":[],"provenance":"derived"},{"id":"provides:srn:service:billing-\u003esrn:contract:billing/charge","type":"provides","from":"srn:service:billing","to":"srn:contract:billing/charge","declarations":[{"repo":"example/acme-monorepo","path":"services/billing/worker.py","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"authored"},{"id":"provides:srn:service:gateway-\u003esrn:entrypoint:gateway/api","type":"provides","from":"srn:service:gateway","to":"srn:entrypoint:gateway/api","declarations":[{"repo":"example/acme-monorepo","path":"services/gateway/src/index.ts","symbol":"publicApi","commit_sha":"0000000000000000000000000000000000000000","derived_at":"2026-01-01T00:00:00.000Z"}],"provenance":"derived"}],"env_mappings":[{"service":"billing","env":"eu-west-1","target":"gke"},{"service":"gateway","env":"staging","target":"cloudflare-worker"},{"service":"gateway","env":"production","target":"cloudflare-worker"}],"observations":[],"verdicts":[],"bindings":[],"proposals":[],"probe_definitions":[]},"mermaid":"flowchart LR\n  classDef service fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc\n  classDef resource fill:#1f3d2b,stroke:#4ade80,color:#f8fafc\n  classDef contract fill:#3b2754,stroke:#c084fc,color:#f8fafc\n  classDef config_key fill:#423117,stroke:#fbbf24,color:#fef3c7\n  classDef event fill:#4a1d33,stroke:#f472b6,color:#fce7f3\n  classDef entrypoint fill:#3f2a12,stroke:#fb923c,color:#ffedd5\n  classDef other fill:#27272a,stroke:#a1a1aa,color:#f4f4f5\n  subgraph contracts[\"contract\"]\n    srn_contract_billing_charge([\"charge\"]):::contract\n  end\n  subgraph entrypoints[\"entrypoint\"]\n    srn_entrypoint_gateway_api[/\"api · public · bearer\"/]:::entrypoint\n  end\n  subgraph events[\"event\"]\n    srn_event_gateway_billing_charge_requested_1\u003e\"billing.charge_requested@1\"]:::event\n  end\n  subgraph flags[\"flag\"]\n    srn_flag_gateway_checkout_v2(\"checkout_v2\"):::other\n  end\n  subgraph resources[\"resource\"]\n    srn_resource_cloudflare_queue_billing_jobs[(\"billing-jobs\")]:::resource\n    srn_resource_stripe_service_stripe[(\"stripe\")]:::resource\n  end\n  subgraph services[\"service\"]\n    srn_service_acme[\"acme\"]:::service\n    srn_service_billing[\"billing\"]:::service\n    srn_service_gateway[\"gateway\"]:::service\n    srn_service_web[\"web\"]:::service\n  end\n  srn_entrypoint_gateway_api --\u003e|\"calls\"| srn_service_billing\n  srn_service_gateway --\u003e|\"calls (queue) · 1 event\"| srn_resource_cloudflare_queue_billing_jobs\n  srn_service_gateway --\u003e|\"calls (https)\"| srn_service_billing\n  srn_service_web --\u003e|\"calls (https)\"| srn_service_gateway\n  srn_service_billing -.-\u003e|\"consumes (queue)\"| srn_resource_cloudflare_queue_billing_jobs\n  srn_service_gateway -.-\u003e|\"consumes\"| srn_flag_gateway_checkout_v2\n  srn_service_gateway ==\u003e|\"emits\"| srn_event_gateway_billing_charge_requested_1\n  srn_service_billing -.-\u003e|\"inherits\"| srn_service_acme\n  srn_service_gateway -.-\u003e|\"inherits\"| srn_service_acme\n  srn_service_web -.-\u003e|\"inherits\"| srn_service_acme\n  srn_service_billing -.-\u003e|\"provides\"| srn_contract_billing_charge\n  srn_service_gateway -.-\u003e|\"provides\"| srn_entrypoint_gateway_api\n","diff":null,"kindColors":{"service":"var(--gl-service)","resource":"var(--gl-resource)","config_key":"var(--gl-key)","flag":"var(--gl-flag)","dynamic_config":"var(--gl-var)","contract":"var(--gl-inherits)","pint_scope":"var(--gl-maps)","sri_resource":"var(--gl-provides)","chain_address":"var(--gl-shares)","event":"var(--gl-emits)","entrypoint":"var(--gl-entrypoint)"},"typeColors":{"calls":"var(--gl-calls)","consumes":"var(--gl-consumes)","inherits":"var(--gl-inherits)","shares_resource":"var(--gl-shares)","maps_to":"var(--gl-maps)","provides":"var(--gl-provides)","emits":"var(--gl-emits)"},"edgeDashes":{"calls":"","emits":"1.5 4","consumes":"","provides":"","inherits":"5 3","shares_resource":"","maps_to":""}}</script>
+<script>(() => {
+
+  const DATA = JSON.parse(document.getElementById("pragma-data").textContent);
+  const { graph, mermaid, diff, kindColors, typeColors } = DATA;
+  const NS = "http://www.w3.org/2000/svg";
+
+  const NODE_KINDS = [
+    "service", "resource", "config_key", "flag", "dynamic_config",
+    "contract", "pint_scope", "sri_resource", "chain_address", "event", "entrypoint",
+  ];
+  const EDGE_TYPES = ["calls", "consumes", "inherits", "shares_resource", "maps_to", "provides", "emits"];
+  const KIND_WORD = {
+    service: "service", resource: "resource", config_key: "config key", flag: "gate",
+    dynamic_config: "variable", contract: "contract", pint_scope: "PINT scope",
+    sri_resource: "SRI resource", chain_address: "chain address", event: "event", entrypoint: "entrypoint",
+  };
+  const KIND_PLURAL = {
+    service: "services", resource: "resources", config_key: "config keys", flag: "gates",
+    dynamic_config: "variables", contract: "contracts", pint_scope: "PINT scopes",
+    sri_resource: "SRI resources", chain_address: "chain addresses", event: "events", entrypoint: "entrypoints",
+  };
+  const TYPE_WORD = {
+    calls: "calls", consumes: "consumes", inherits: "inherits",
+    shares_resource: "shares", maps_to: "maps to", provides: "provides", emits: "emits",
+  };
+  const KIND_ORDER = {
+    entrypoint: 0, service: 1, event: 2, resource: 3, contract: 4, flag: 5, dynamic_config: 6, config_key: 7,
+  };
+  const ICON_PATHS = {
+    service: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
+    resource: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M 3 5v14a9 3 0 0 0 18 0V5"/><path d="M 3 12a9 3 0 0 0 18 0"/>',
+    config_key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m 21 2-9.6 9.6"/><path d="m 15.5 7.5 3 3L22 7l-3-3"/>',
+    secret: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M 7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/>',
+    flag: '<path d="M 4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
+    dynamic_config: '<line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><circle cx="12" cy="4" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="14" cy="20" r="2"/>',
+    contract: '<path d="M 14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m 10 13-2 2 2 2"/><path d="m 14 17 2-2-2-2"/>',
+    event: '<circle cx="12" cy="12" r="2"/><path d="M 16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>',
+    entrypoint: '<path d="M 13 4h3a2 2 0 0 1 2 2v14"/><path d="M 2 20h3"/><path d="M 13 20h9"/><path d="M 10 12v.01"/><path d="M 13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/>',
+    fold: '<path d="M 21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m 3.3 7 8.7 5 8.7-5"/><path d="M 12 22V12"/>',
+    other: '<path d="M 10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M 14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  };
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const asLabel = (w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : "");
+  const trunc = (s, max) => (s.length > max ? s.slice(0, Math.max(1, max - 1)) + "…" : s);
+  const f = (n) => n.toFixed(1);
+  const cubicMid = (p0, c1, c2, p1) => 0.125 * p0 + 0.375 * c1 + 0.375 * c2 + 0.125 * p1;
+  const append = (map, key, val) => {
+    const list = map.get(key);
+    if (list === undefined) map.set(key, [val]);
+    else list.push(val);
+  };
+  const dashOf = (type, via, provenance) => {
+    if (via === "https") return "7 4";
+    if (via === "queue") return "1.5 4";
+    if (type === "inherits") return "5 3";
+    if (provenance !== undefined && provenance !== "authored") return "2 4";
+    return undefined;
+  };
+  const widthOf = (type) => (type === "calls" ? 1.8 : type === "consumes" ? 1.2 : 1.1);
+  const elSvg = (tag, attrs) => {
+    const el = document.createElementNS(NS, tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+    return el;
+  };
+
+  const diffNodeMarks = new Map(Object.entries((diff && diff.nodes) || {}));
+  const diffEdgeMarks = new Map(Object.entries((diff && diff.edges) || {}));
+  const diffNodeFields = new Map(Object.entries((diff && diff.nodeFields) || {}));
+  const diffEdgeFields = new Map(Object.entries((diff && diff.edgeFields) || {}));
+  const diffTouchedNodes = new Set(diffNodeMarks.keys());
+  for (const e of graph.edges) {
+    if (diffEdgeMarks.has(e.id)) { diffTouchedNodes.add(e.from); diffTouchedNodes.add(e.to); }
+  }
+
+  function indexGraph(g) {
+    const out = new Map(), inn = new Map(), nodes = new Map(), edges = new Map();
+    for (const n of g.nodes) nodes.set(n.id, n);
+    for (const e of g.edges) {
+      edges.set(e.id, e);
+      append(out, e.from, e);
+      append(inn, e.to, e);
+    }
+    return { graph: g, nodes, edges, out, in: inn };
+  }
+  const idx = indexGraph(graph);
+  const nameOf = (id) => idx.nodes.get(id)?.name || id;
+  const presentKinds = NODE_KINDS.filter((k) => graph.nodes.some((n) => n.kind === k));
+  const presentTypes = EDGE_TYPES.filter((t) => graph.edges.some((e) => e.type === t));
+
+  const state = {
+    root: null,
+    dir: "both",
+    depth: 2,
+    layout: "bands",
+    folding: true,
+    diffOnly: Boolean(diff && diffTouchedNodes.size > 0),
+    kinds: new Set(presentKinds.filter((k) => k !== "config_key" || presentKinds.length === 1 || (diff && [...diffNodeMarks.keys()].some((id) => idx.nodes.get(id)?.kind === "config_key")))),
+    types: new Set(presentTypes),
+    open: new Set(),
+    query: "",
+    selected: null,
+    selectedEdge: null,
+    hoveredNode: null,
+    tab: diff ? "ask" : "inspector",
+    ask: diff ? "diff" : "relies",
+    filtersOpen: false,
+    legendOpen: false,
+    dark: false,
+  };
+  if (state.kinds.size === 0) for (const k of presentKinds) state.kinds.add(k);
+
+
+  function layers(ids, edges) {
+    const indeg = new Map(ids.map((id) => [id, 0]));
+    const succ = new Map();
+    for (const e of edges) {
+      if (e.from === e.to) continue;
+      indeg.set(e.to, (indeg.get(e.to) || 0) + 1);
+      append(succ, e.from, e.to);
+    }
+    const layer = new Map();
+    const queue = ids.filter((id) => indeg.get(id) === 0);
+    let head = 0;
+    for (const id of queue) layer.set(id, 0);
+    const remaining = new Map(indeg);
+    const done = new Set();
+    for (;;) {
+      while (head < queue.length) {
+        const id = queue[head++];
+        if (done.has(id)) continue;
+        done.add(id);
+        for (const s of succ.get(id) || []) {
+          if (done.has(s)) continue;
+          layer.set(s, Math.max(layer.get(s) || 0, (layer.get(id) || 0) + 1));
+          const left = (remaining.get(s) || 1) - 1;
+          remaining.set(s, left);
+          if (left === 0) queue.push(s);
+        }
+      }
+      const stuck = ids
+        .filter((id) => !done.has(id))
+        .sort((a, b) => (remaining.get(a) || 0) - (remaining.get(b) || 0) || (layer.get(b) || 0) - (layer.get(a) || 0) || a.localeCompare(b));
+      const next = stuck[0];
+      if (next === undefined) break;
+      if (!layer.has(next)) layer.set(next, 0);
+      queue.push(next);
+    }
+    return layer;
+  }
+
+  function admitted(id) {
+    const n = idx.nodes.get(id);
+    if (!n) return false;
+    if (id !== state.root && !state.kinds.has(n.kind)) return false;
+    if (state.diffOnly && diff && !diffTouchedNodes.has(id)) return false;
+    if (state.query) {
+      const q = state.query;
+      if (!n.name.toLowerCase().includes(q) && !n.id.toLowerCase().includes(q) && !n.kind.toLowerCase().includes(q)) {
+        if (id !== state.root) return false;
+      }
+    }
+    return true;
+  }
+
+  function walkFrom(root, step, maxDepth) {
+    const depth = new Map([[root, 0]]);
+    const parent = new Map();
+    let frontier = [root];
+    let d = 0;
+    while (frontier.length > 0 && (maxDepth === 0 || d < maxDepth)) {
+      d += 1;
+      const next = [];
+      for (const cur of frontier) {
+        const seams = (step === "out" ? idx.out.get(cur) : idx.in.get(cur)) || [];
+        for (const e of seams) {
+          if (!state.types.has(e.type)) continue;
+          const other = step === "out" ? e.to : e.from;
+          if (depth.has(other) || !admitted(other)) continue;
+          depth.set(other, d);
+          parent.set(other, { node: cur, edge: e.id });
+          next.push(other);
+        }
+      }
+      frontier = next;
+    }
+    return { depth, parent };
+  }
+
+  function walkScene() {
+    if (state.root === null) {
+      const ids = graph.nodes.filter((n) => admitted(n.id)).map((n) => n.id);
+      const set = new Set(ids);
+      const edges = graph.edges.filter((e) => state.types.has(e.type) && set.has(e.from) && set.has(e.to));
+      const depth = layers(ids, edges);
+      return {
+        root: null,
+        depth,
+        side: new Map(ids.map((id) => [id, 1])),
+        parent: new Map(),
+        edges,
+        maxDepth: Math.max(0, ...depth.values()),
+      };
+    }
+    if (!idx.nodes.has(state.root)) return null;
+    const outWalk = state.dir === "in" ? null : walkFrom(state.root, "out", state.depth);
+    const inWalk = state.dir === "out" ? null : walkFrom(state.root, "in", state.depth);
+    const depth = new Map(), side = new Map(), parent = new Map();
+    for (const [w, s] of [[outWalk, 1], [inWalk, -1]]) {
+      if (!w) continue;
+      for (const [id, d] of w.depth) {
+        if (depth.has(id)) continue;
+        depth.set(id, d);
+        side.set(id, id === state.root ? 0 : s);
+        const p = w.parent.get(id);
+        if (p) parent.set(id, p);
+      }
+    }
+    const edges = graph.edges.filter((e) => state.types.has(e.type) && depth.has(e.from) && depth.has(e.to));
+    return { root: state.root, depth, side, parent, edges, maxDepth: Math.max(0, ...depth.values()) };
+  }
+
+  const FAN_MIN = 3;
+  function buildScene(reach) {
+    const root = reach.root;
+    const roleOf = (e) => {
+      const p = reach.parent.get(e.to)?.edge === e.id || reach.parent.get(e.from)?.edge === e.id;
+      if (p) return "tree";
+      const a = reach.depth.get(e.from) || 0, b = reach.depth.get(e.to) || 0;
+      return Math.abs(a - b) === 1 ? "next" : "cross";
+    };
+    const degree = new Map();
+    for (const e of reach.edges) { append(degree, e.from, e); append(degree, e.to, e); }
+    const groups = new Map();
+    if (state.folding) {
+      for (const [id] of reach.depth) {
+        const n = idx.nodes.get(id);
+        const seams = degree.get(id) || [];
+        const others = new Set(seams.map((e) => (e.from === id ? e.to : e.from)));
+        if (!n || id === root || n.kind === "service" || diffNodeMarks.has(id) || others.size !== 1 || others.has(id)) continue;
+        if (seams.some((e) => diffEdgeMarks.has(e.id))) continue;
+        const neighbour = [...others][0];
+        const key = "fold:" + n.kind + ":" + neighbour;
+        const g = groups.get(key) || { neighbour, kind: n.kind, leaves: [], seams: [] };
+        g.leaves.push(id);
+        g.seams.push(...seams);
+        groups.set(key, g);
+      }
+    }
+    const memberOf = new Map(), nodes = new Map(), edges = [];
+    for (const [key, g] of groups) {
+      if (g.leaves.length < FAN_MIN || state.open.has(key)) continue;
+      const leaves = g.leaves.sort();
+      for (const l of leaves) memberOf.set(l, key);
+      for (const s of g.seams) memberOf.set(s.id, key);
+      const first = leaves[0];
+      nodes.set(key, {
+        id: key, kind: g.kind, fold: true,
+        name: leaves.length + " " + (KIND_PLURAL[g.kind] || g.kind),
+        depth: Math.max(...leaves.map((l) => reach.depth.get(l) || 0)),
+        side: reach.side.get(first) ?? 1,
+        parent: reach.parent.has(first) ? g.neighbour : null,
+        members: leaves,
+        secrets: leaves.filter((l) => idx.nodes.get(l)?.key_type === "secret").length,
+      });
+      const outward = g.seams.filter((s) => s.from === g.neighbour).length >= g.seams.length / 2;
+      const tCounts = new Map();
+      for (const s of g.seams) tCounts.set(s.type, (tCounts.get(s.type) || 0) + 1);
+      const type = [...tCounts].sort((a, b) => b[1] - a[1])[0]?.[0] || "consumes";
+      edges.push({
+        id: key, from: outward ? g.neighbour : key, to: outward ? key : g.neighbour,
+        type, role: reach.parent.has(first) ? "tree" : "next", members: g.seams.map((s) => s.id).sort(),
+      });
+    }
+    for (const [id, d] of reach.depth) {
+      if (memberOf.has(id)) continue;
+      const n = idx.nodes.get(id);
+      nodes.set(id, {
+        id, kind: n.kind, fold: false, name: n.name, depth: d,
+        side: reach.side.get(id) ?? 1, parent: reach.parent.get(id)?.node || null,
+        node: n, members: [id], secrets: n.key_type === "secret" ? 1 : 0,
+      });
+      memberOf.set(id, id);
+    }
+    for (const e of reach.edges) {
+      if (memberOf.has(e.id)) continue;
+      memberOf.set(e.id, e.id);
+      edges.push({ id: e.id, from: e.from, to: e.to, type: e.type, role: roleOf(e), edge: e, members: [e.id] });
+    }
+    return { reach, root, nodes, edges, memberOf };
+  }
+
+
+  const SERVICE_H = 36, LEAF_H = 26;
+  const pillSize = (n) => {
+    const svc = n.kind === "service";
+    const text = n.name.length * (svc ? 7.6 : 6.6) + (svc ? 50 : 40) + (n.fold ? 10 : 0);
+    return { w: Math.round(Math.min(svc ? 250 : 230, Math.max(svc ? 120 : 84, text))), h: svc ? SERVICE_H : LEAF_H };
+  };
+  const dotRadius = (n) => (n.kind === "service" ? 9 : n.fold ? 7 : 5);
+  const byKindName = (a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || Number(a.fold) - Number(b.fold) || a.name.localeCompare(b.name);
+  function boundsOf(boxes, pad, extra) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const b of boxes.values()) {
+      minX = Math.min(minX, b.x - b.w / 2); maxX = Math.max(maxX, b.x + b.w / 2);
+      minY = Math.min(minY, b.y - b.h / 2); maxY = Math.max(maxY, b.y + b.h / 2);
+    }
+    for (const p of extra || []) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+    if (!Number.isFinite(minX)) return { minX: -120, minY: -120, maxX: 120, maxY: 120 };
+    return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+  }
+  function neighbours(scene) {
+    const out = new Map();
+    for (const e of scene.edges) {
+      if (e.from === e.to) continue;
+      append(out, e.from, e.to);
+      append(out, e.to, e.from);
+    }
+    return out;
+  }
+
+  function layoutBands(scene) {
+    const COLUMN_GAP = 150, WRAP_GAP = 28, ROW_GAP = 12, WRAP_AT = 16;
+    const cols = new Map();
+    for (const n of scene.nodes.values()) append(cols, n.side * n.depth, n);
+    const keys = [...cols.keys()].sort((a, b) => a - b);
+    const near = neighbours(scene);
+    const y = new Map();
+    const size = new Map([...scene.nodes.values()].map((n) => [n.id, pillSize(n)]));
+    const stack = (list) => {
+      let total = 0;
+      for (const n of list) total += (size.get(n.id)?.h || LEAF_H) + ROW_GAP;
+      let at = -total / 2;
+      for (const n of list) {
+        const h = size.get(n.id)?.h || LEAF_H;
+        y.set(n.id, at + h / 2);
+        at += h + ROW_GAP;
+      }
+    };
+    for (const k of keys) {
+      const list = (cols.get(k) || []).sort(byKindName);
+      cols.set(k, list);
+      stack(list);
+    }
+    const bary = (n, fromSet) => {
+      const ys = (near.get(n.id) || []).flatMap((m) => {
+        const o = scene.nodes.get(m);
+        return o && fromSet.has(o.side * o.depth) ? [y.get(m) || 0] : [];
+      });
+      return ys.length === 0 ? (y.get(n.id) || 0) : ys.reduce((a, b) => a + b, 0) / ys.length;
+    };
+    const centre = keys.indexOf(0) === -1 ? 0 : keys.indexOf(0);
+    for (let pass = 0; pass < 4; pass++) {
+      const order = pass % 2 === 0 ? [...keys.slice(centre + 1), ...keys.slice(0, centre).reverse()] : [...keys].reverse();
+      for (const k of order) {
+        const towardRoot = new Set([k > 0 ? k - 1 : k + 1, k + (pass % 2 === 0 ? 0 : k > 0 ? 1 : -1)]);
+        const scored = (cols.get(k) || []).map((n) => ({ n, b: bary(n, towardRoot) }));
+        scored.sort((a, b) => a.b - b.b || byKindName(a.n, b.n));
+        const sorted = scored.map((s) => s.n);
+        cols.set(k, sorted);
+        stack(sorted);
+      }
+    }
+    const boxes = new Map(), guides = [];
+    const colWidth = (k) => {
+      const list = cols.get(k) || [];
+      const subs = Math.ceil(list.length / WRAP_AT);
+      const w = Math.max(100, ...list.map((n) => size.get(n.id)?.w || 100));
+      return { subs, w, total: subs * w + (subs - 1) * WRAP_GAP };
+    };
+    const xOf = new Map();
+    const rootKey = keys.includes(0) ? 0 : (keys[0] ?? 0);
+    xOf.set(rootKey, 0);
+    for (const dirn of [1, -1]) {
+      let prev = rootKey;
+      const seq = dirn === 1 ? keys.filter((k) => k > rootKey) : keys.filter((k) => k < rootKey).reverse();
+      for (const k of seq) {
+        xOf.set(k, (xOf.get(prev) || 0) + dirn * (colWidth(prev).total / 2 + COLUMN_GAP + colWidth(k).total / 2));
+        prev = k;
+      }
+    }
+    let top = 0;
+    for (const k of keys) {
+      const list = cols.get(k) || [];
+      const { subs, w, total } = colWidth(k);
+      const cx = xOf.get(k) || 0;
+      for (let s = 0; s < subs; s++) {
+        const part = list.slice(s * WRAP_AT, (s + 1) * WRAP_AT);
+        stack(part);
+        const sx = cx - total / 2 + w / 2 + s * (w + WRAP_GAP);
+        for (const n of part) {
+          const sz = size.get(n.id) || { w: 100, h: LEAF_H };
+          boxes.set(n.id, { x: sx, y: y.get(n.id) || 0, w: sz.w, h: sz.h });
+          top = Math.min(top, (y.get(n.id) || 0) - sz.h / 2);
+        }
+      }
+    }
+    for (const k of keys) {
+      const hop = Math.abs(k);
+      const text = scene.root === null ? "layer " + hop : k === 0 ? "root" : (k > 0 ? "depends on" : "depended on by") + " · hop " + hop;
+      guides.push({ kind: "column", x: xOf.get(k) || 0, top: top - 34, text: text + " · " + (cols.get(k) || []).length });
+    }
+    const routes = new Map();
+    for (const e of scene.edges) {
+      const a = boxes.get(e.from), b = boxes.get(e.to);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      if (Math.abs(dx) < Math.max(a.w, b.w) / 2 + 4) {
+        const x0 = a.x + a.w / 2, x1 = b.x + b.w / 2;
+        const bulge = Math.max(x0, x1) + 30 + Math.min(80, Math.abs(b.y - a.y) * 0.25);
+        routes.set(e.id, {
+          d: "M" + f(x0) + "," + f(a.y) + " C" + f(bulge) + "," + f(a.y) + " " + f(bulge) + "," + f(b.y) + " " + f(x1) + "," + f(b.y),
+          mid: { x: cubicMid(x0, bulge, bulge, x1), y: (a.y + b.y) / 2 },
+        });
+        continue;
+      }
+      const s = Math.sign(dx), x0 = a.x + (s * a.w) / 2, x1 = b.x - (s * b.w) / 2, h = (x1 - x0) / 2;
+      routes.set(e.id, {
+        d: "M" + f(x0) + "," + f(a.y) + " C" + f(x0 + h) + "," + f(a.y) + " " + f(x1 - h) + "," + f(b.y) + " " + f(x1) + "," + f(b.y),
+        mid: { x: (x0 + x1) / 2, y: (a.y + b.y) / 2 },
+      });
+    }
+    return { kind: "bands", shape: "pill", boxes, routes, labels: new Map(), guides, bounds: boundsOf(boxes, 80, [{ x: 0, y: top - 50 }]) };
+  }
+
+  const VIRTUAL = "\u0000centre";
+  function treeOf(scene) {
+    const parent = new Map(), near = neighbours(scene);
+    for (const n of scene.nodes.values()) {
+      if (n.id === scene.root) continue;
+      if (n.parent !== null && scene.nodes.has(n.parent)) { parent.set(n.id, n.parent); continue; }
+      const up = (near.get(n.id) || []).map((m) => scene.nodes.get(m)).find((m) => m && m.depth === n.depth - 1 && m.side * n.side >= 0);
+      parent.set(n.id, up ? up.id : (scene.root || VIRTUAL));
+    }
+    return parent;
+  }
+
+  function layoutRadial(scene) {
+    const parent = treeOf(scene), centre = scene.root || VIRTUAL, kids = new Map();
+    for (const [c, p] of parent) { const n = scene.nodes.get(c); if (n) append(kids, p, n); }
+    for (const list of kids.values()) list.sort((a, b) => b.side - a.side || byKindName(a, b));
+    const weight = new Map();
+    const weigh = (id, seen) => {
+      if (seen.has(id)) return 1;
+      seen.add(id);
+      const own = 1 + 0.6 * (kids.get(id) || []).reduce((s, k) => s + weigh(k.id, seen), 0);
+      weight.set(id, own);
+      return own;
+    };
+    weigh(centre, new Set());
+    const depthOf = (id) => (id === VIRTUAL ? 0 : (scene.nodes.get(id)?.depth || 0) + (scene.root === null ? 1 : 0));
+    const count = new Map();
+    for (const n of scene.nodes.values()) count.set(depthOf(n.id), (count.get(depthOf(n.id)) || 0) + 1);
+    const maxD = Math.max(0, ...count.keys());
+    const radius = new Map([[0, 0]]);
+    for (let d = 1; d <= maxD; d++) radius.set(d, Math.max((radius.get(d - 1) || 0) + (d === 1 ? 230 : 260), ((count.get(d) || 0) * 26) / (2 * Math.PI)));
+    const angle = new Map();
+    const place = (id, a0, a1) => {
+      angle.set(id, (a0 + a1) / 2);
+      const list = kids.get(id) || [], total = list.reduce((s, k) => s + (weight.get(k.id) || 1), 0);
+      let at = a0;
+      for (const k of list) {
+        const span = ((a1 - a0) * (weight.get(k.id) || 1)) / Math.max(1, total);
+        if (!angle.has(k.id)) place(k.id, at, at + span);
+        at += span;
+      }
+    };
+    place(centre, -Math.PI / 2, (3 * Math.PI) / 2);
+    const boxes = new Map(), labels = new Map(), polar = (r, a) => ({ x: r * Math.cos(a), y: r * Math.sin(a) });
+    for (const n of scene.nodes.values()) {
+      const a = angle.get(n.id) || 0, r = radius.get(depthOf(n.id)) || 0, p = polar(r, a);
+      const rr = (n.id === scene.root ? 14 : dotRadius(n)) * 2;
+      boxes.set(n.id, { x: p.x, y: p.y, w: rr, h: rr });
+      const deg = ((((a * 180) / Math.PI) % 360) + 360) % 360, flip = deg > 90 && deg < 270;
+      labels.set(n.id, n.id === scene.root ? { angle: 0, anchor: "start" } : { angle: flip ? deg + 180 : deg, anchor: flip ? "end" : "start" });
+    }
+    const routes = new Map();
+    for (const e of scene.edges) {
+      const a = boxes.get(e.from), b = boxes.get(e.to);
+      if (!a || !b) continue;
+      if (parent.get(e.to) === e.from || parent.get(e.from) === e.to) {
+        const [pa, ch] = parent.get(e.to) === e.from ? [e.from, e.to] : [e.to, e.from];
+        const mr = ((radius.get(depthOf(pa)) || 0) + (radius.get(depthOf(ch)) || 0)) / 2;
+        const c1 = polar(mr, angle.get(pa) || 0), c2 = polar(mr, angle.get(ch) || 0);
+        const [p0, q1, q2, p1] = pa === e.from ? [a, c1, c2, b] : [a, c2, c1, b];
+        routes.set(e.id, {
+          d: "M" + f(p0.x) + "," + f(p0.y) + " C" + f(q1.x) + "," + f(q1.y) + " " + f(q2.x) + "," + f(q2.y) + " " + f(p1.x) + "," + f(p1.y),
+          mid: { x: cubicMid(p0.x, q1.x, q2.x, p1.x), y: cubicMid(p0.y, q1.y, q2.y, p1.y) },
+        });
+      } else {
+        const c = { x: (a.x + b.x) * 0.3, y: (a.y + b.y) * 0.3 };
+        routes.set(e.id, {
+          d: "M" + f(a.x) + "," + f(a.y) + " Q" + f(c.x) + "," + f(c.y) + " " + f(b.x) + "," + f(b.y),
+          mid: { x: (a.x + 2 * c.x + b.x) / 4, y: (a.y + 2 * c.y + b.y) / 4 },
+        });
+      }
+    }
+    const guides = [];
+    for (let d = 1; d <= maxD; d++) guides.push({ kind: "ring", r: radius.get(d) || 0, text: (scene.root === null ? "layer " + (d - 1) : "hop " + d) + " · " + (count.get(d) || 0) });
+    const R = radius.get(maxD) || 0;
+    return { kind: "radial", shape: "dot", boxes, routes, labels, guides, bounds: boundsOf(boxes, 220, [{ x: -R, y: -R }, { x: R, y: R }]) };
+  }
+
+
+  function clipBox(b, p) {
+    const dx = p.x - b.x, dy = p.y - b.y;
+    if (dx === 0 && dy === 0) return { x: b.x, y: b.y };
+    const sx = dx === 0 ? Infinity : b.w / 2 / Math.abs(dx);
+    const sy = dy === 0 ? Infinity : b.h / 2 / Math.abs(dy);
+    const s = Math.min(sx, sy, 1);
+    return { x: b.x + dx * s, y: b.y + dy * s };
+  }
+
+  function layoutWeb(scene) {
+    const seed = layoutRadial(scene);
+    const ids = [...scene.nodes.keys()];
+    const size = new Map(ids.map((id) => [id, pillSize(scene.nodes.get(id))]));
+    const pos = ids.map((id) => {
+      const b = seed.boxes.get(id);
+      return { x: b.x * 0.6, y: b.y * 0.6, vx: 0, vy: 0 };
+    });
+    const at = new Map(ids.map((id, i) => [id, i]));
+    const springs = scene.edges.flatMap((e) => {
+      const i = at.get(e.from), j = at.get(e.to);
+      return i === undefined || j === undefined || i === j ? [] : [{ i, j, rest: scene.nodes.get(e.to)?.kind === "service" && scene.nodes.get(e.from)?.kind === "service" ? 300 : 170 }];
+    });
+    const pinned = scene.root === null ? -1 : (at.get(scene.root) ?? -1);
+    const N = ids.length, REPEL_RANGE = 1200, CELL = 300, REACH = 4;
+    const cellKey = (cx, cy) => (cx + 8192) * 16384 + (cy + 8192);
+    for (let it = 0; it < 360; it++) {
+      const cool = 1 - it / 360;
+      const cells = new Map();
+      for (let i = 0; i < N; i++) {
+        const p = pos[i], key = cellKey(Math.floor(p.x / CELL), Math.floor(p.y / CELL));
+        const cell = cells.get(key);
+        if (!cell) cells.set(key, { x: p.x, y: p.y, n: 1, members: [i] });
+        else { cell.x += p.x; cell.y += p.y; cell.n += 1; cell.members.push(i); }
+      }
+      for (let i = 0; i < N; i++) {
+        const pi = pos[i], cx = Math.floor(pi.x / CELL), cy = Math.floor(pi.y / CELL);
+        for (let gx = cx - REACH; gx <= cx + REACH; gx++) {
+          for (let gy = cy - REACH; gy <= cy + REACH; gy++) {
+            const cell = cells.get(cellKey(gx, gy));
+            if (!cell) continue;
+            if (Math.abs(gx - cx) > 1 || Math.abs(gy - cy) > 1) {
+              const dx = pi.x - cell.x / cell.n, dy = pi.y - cell.y / cell.n, d2 = dx * dx + dy * dy;
+              if (d2 > REPEL_RANGE * REPEL_RANGE || d2 < 0.01) continue;
+              const force = (16000 * cell.n) / d2, d = Math.sqrt(d2);
+              pi.vx += (dx / d) * force; pi.vy += (dy / d) * force;
+              continue;
+            }
+            for (const j of cell.members) {
+              if (j <= i) continue;
+              const pj = pos[j];
+              let dx = pi.x - pj.x, dy = pi.y - pj.y, d2 = dx * dx + dy * dy;
+              if (d2 < 1) { dx = (i - j) * 0.5; dy = 0.5; d2 = 1; }
+              if (d2 > REPEL_RANGE * REPEL_RANGE) continue;
+              const force = 16000 / d2, d = Math.sqrt(d2);
+              pi.vx += (dx / d) * force; pi.vy += (dy / d) * force;
+              pj.vx -= (dx / d) * force; pj.vy -= (dy / d) * force;
+            }
+          }
+        }
+      }
+      for (const s of springs) {
+        const a = pos[s.i], b = pos[s.j], dx = b.x - a.x, dy = b.y - a.y, d = Math.max(1, Math.hypot(dx, dy));
+        const k = (d - s.rest) * 0.035;
+        a.vx += (dx / d) * k; a.vy += (dy / d) * k;
+        b.vx -= (dx / d) * k; b.vy -= (dy / d) * k;
+      }
+      for (let i = 0; i < N; i++) {
+        const p = pos[i];
+        p.vx -= p.x * 0.004; p.vy -= p.y * 0.004;
+        if (i === pinned) { p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; continue; }
+        const v = Math.hypot(p.vx, p.vy), cap = 40 * cool + 2;
+        if (v > cap) { p.vx = (p.vx / v) * cap; p.vy = (p.vy / v) * cap; }
+        p.x += p.vx; p.y += p.vy; p.vx *= 0.6; p.vy *= 0.6;
+      }
+    }
+    const sizes = ids.map((id) => size.get(id)), widest = Math.max(0, ...sizes.map((z) => z.w));
+    const byX = Array.from({ length: N }, (_, i) => i);
+    for (let pass = 0; pass < 80; pass++) {
+      let moved = false;
+      byX.sort((p, q) => pos[p].x - pos[q].x);
+      for (let u = 0; u < N; u++) {
+        for (let v = u + 1; v < N; v++) {
+          const p = byX[u], q = byX[v];
+          if (pos[q].x - pos[p].x >= widest + 10) break;
+          const i = Math.min(p, q), j = Math.max(p, q), a = pos[i], b = pos[j], sa = sizes[i], sb = sizes[j];
+          const ox = (sa.w + sb.w) / 2 + 10 - Math.abs(a.x - b.x);
+          const oy = (sa.h + sb.h) / 2 + 8 - Math.abs(a.y - b.y);
+          if (ox <= 0 || oy <= 0) continue;
+          moved = true;
+          const wa = i === pinned ? 0 : j === pinned ? 1 : 0.5;
+          if (oy < ox) {
+            const s = a.y <= b.y ? -1 : 1;
+            a.y += s * oy * wa; b.y -= s * oy * (1 - wa);
+          } else {
+            const s = a.x <= b.x ? -1 : 1;
+            a.x += s * ox * wa; b.x -= s * ox * (1 - wa);
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    const boxes = new Map();
+    ids.forEach((id, i) => boxes.set(id, { x: pos[i].x, y: pos[i].y, w: sizes[i].w, h: sizes[i].h }));
+    const routes = new Map();
+    for (const e of scene.edges) {
+      const a = boxes.get(e.from), b = boxes.get(e.to);
+      if (!a || !b || e.from === e.to) continue;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+      const c = { x: mx - ((b.y - a.y) / len) * len * 0.08, y: my + ((b.x - a.x) / len) * len * 0.08 };
+      const p0 = clipBox(a, c), p1 = clipBox(b, c);
+      routes.set(e.id, {
+        d: "M" + f(p0.x) + "," + f(p0.y) + " Q" + f(c.x) + "," + f(c.y) + " " + f(p1.x) + "," + f(p1.y),
+        mid: { x: (p0.x + 2 * c.x + p1.x) / 4, y: (p0.y + 2 * c.y + p1.y) / 4 },
+      });
+    }
+    return { kind: "web", shape: "pill", boxes, routes, labels: new Map(), guides: [], bounds: boundsOf(boxes, 80) };
+  }
+
+  function computeLayout(scene, kind) {
+    if (kind === "radial") return layoutRadial(scene);
+    if (kind === "web") return layoutWeb(scene);
+    return layoutBands(scene);
+  }
+
+
+  function bfs(start, step, edgeFilter) {
+    const seen = new Set([start]), edges = new Set(), q = [start];
+    while (q.length > 0) {
+      const cur = q.shift();
+      const list = (step === "out" ? idx.out.get(cur) : idx.in.get(cur)) || [];
+      for (const e of list) {
+        if (edgeFilter && !edgeFilter(e)) continue;
+        const next = step === "out" ? e.to : e.from;
+        edges.add(e.id);
+        if (!seen.has(next)) { seen.add(next); q.push(next); }
+      }
+    }
+    return { nodes: seen, edges };
+  }
+
+  function computeAsk() {
+    const focus = state.selected || state.root;
+    if (state.ask === "diff" && diff) {
+      const rows = [];
+      for (const [id, mark] of diffNodeMarks) rows.push({ id, title: nameOf(id), meta: mark + " · " + (idx.nodes.get(id)?.kind || "node"), badge: mark, targetNode: id });
+      for (const [id, mark] of diffEdgeMarks) {
+        const e = idx.edges.get(id);
+        rows.push({ id, title: e ? nameOf(e.from) + " " + e.type + " " + nameOf(e.to) : id, meta: mark + " edge", badge: mark, targetEdge: id });
+      }
+      const nSet = new Set(diffTouchedNodes), eSet = new Set(diffEdgeMarks.keys());
+      return {
+        summary: "Diff: +" + diff.summary.added + " added, -" + diff.summary.removed + " removed, ~" + diff.summary.changed + " changed.",
+        rows,
+        highlight: nSet.size > 0 || eSet.size > 0 ? { nodes: nSet, edges: eSet } : null,
+      };
+    }
+    if (state.ask === "relies") {
+      if (!focus || !idx.nodes.has(focus)) {
+        const hubs = [...graph.nodes]
+          .filter((n) => n.kind === "service")
+          .map((n) => ({ n, deg: (idx.in.get(n.id)?.length || 0) + (idx.out.get(n.id)?.length || 0) }))
+          .sort((a, b) => b.deg - a.deg);
+        return {
+          summary: "Select or re-root on a node to trace its upstream dependents and downstream dependencies. Top services by degree:",
+          rows: hubs.map(({ n, deg }) => ({ id: n.id, title: n.name, meta: deg + " seams · " + (idx.in.get(n.id)?.length || 0) + " in / " + (idx.out.get(n.id)?.length || 0) + " out", targetNode: n.id })),
+          highlight: null,
+        };
+      }
+      const down = bfs(focus, "out"), up = bfs(focus, "in");
+      const nodes = new Set([...down.nodes, ...up.nodes]), edges = new Set([...down.edges, ...up.edges]);
+      const rows = [...down.nodes].filter((id) => id !== focus).map((id) => ({ id, title: nameOf(id), meta: "depends on · " + (idx.nodes.get(id)?.kind || ""), targetNode: id }))
+        .concat([...up.nodes].filter((id) => id !== focus).map((id) => ({ id, title: nameOf(id), meta: "depended on by · " + (idx.nodes.get(id)?.kind || ""), targetNode: id })));
+      return {
+        summary: nameOf(focus) + ": " + (down.nodes.size - 1) + " downstream dependencies, " + (up.nodes.size - 1) + " upstream dependents.",
+        rows,
+        highlight: { nodes, edges },
+      };
+    }
+    if (state.ask === "cut") {
+      if (!focus || !idx.nodes.has(focus)) {
+        return { summary: "Select or re-root on a node to inspect its failure blast (nodes that depend on it).", rows: [], highlight: null };
+      }
+      const impact = bfs(focus, "in"), lost = new Set([...impact.nodes].filter((id) => id !== focus));
+      const cut = new Set((idx.in.get(focus) || []).map((e) => e.id));
+      return {
+        summary: "If " + nameOf(focus) + " fails, " + lost.size + " upstream node(s) sit in its blast radius across " + cut.size + " incoming seam(s).",
+        rows: [...lost].map((id) => ({ id, title: nameOf(id), meta: "impacted · " + (idx.nodes.get(id)?.kind || ""), targetNode: id })),
+        highlight: { nodes: impact.nodes, edges: impact.edges },
+        cut,
+        lost,
+      };
+    }
+    if (state.ask === "secrets") {
+      const secrets = graph.nodes.filter((n) => n.kind === "config_key" && n.key_type === "secret");
+      const nodes = new Set(), edges = new Set();
+      for (const s of secrets) {
+        nodes.add(s.id);
+        for (const e of [...(idx.in.get(s.id) || []), ...(idx.out.get(s.id) || [])]) { edges.add(e.id); nodes.add(e.from); nodes.add(e.to); }
+      }
+      return {
+        summary: secrets.length + " secret config key(s) touching " + [...nodes].filter((id) => idx.nodes.get(id)?.kind === "service").length + " service(s).",
+        rows: secrets.map((s) => ({ id: s.id, title: s.name, meta: (s.owner || "no owner") + " · " + ((idx.in.get(s.id)?.length || 0) + (idx.out.get(s.id)?.length || 0)) + " holder(s)", targetNode: s.id })),
+        highlight: nodes.size ? { nodes, edges } : null,
+      };
+    }
+    if (state.ask === "q-trace") {
+      const evs = graph.nodes.filter((n) => n.kind === "event");
+      const focused = focus && idx.nodes.get(focus)?.kind === "event" ? [idx.nodes.get(focus)] : evs;
+      const nodes = new Set(), edges = new Set();
+      for (const ev of focused) {
+        nodes.add(ev.id);
+        for (const e of [...(idx.in.get(ev.id) || []), ...(idx.out.get(ev.id) || [])]) { edges.add(e.id); nodes.add(e.from); nodes.add(e.to); }
+      }
+      return {
+        summary: "Q-Trace: " + evs.length + " event node(s). Click any event to isolate its emitters and consumers.",
+        rows: evs.map((ev) => {
+          const em = (idx.in.get(ev.id) || []).filter((e) => e.type === "emits").length;
+          const co = (idx.in.get(ev.id) || []).filter((e) => e.type === "consumes").length + (idx.out.get(ev.id) || []).filter((e) => e.type === "consumes").length;
+          return { id: ev.id, title: ev.name, meta: em + " emitter(s) · " + co + " consumer(s)", targetNode: ev.id };
+        }),
+        highlight: nodes.size ? { nodes, edges } : null,
+      };
+    }
+    if (state.ask === "q-pipe") {
+      const pipes = graph.edges.filter((e) => Array.isArray(e.events) && e.events.length > 0);
+      const nodes = new Set(), edges = new Set();
+      for (const e of pipes) { edges.add(e.id); nodes.add(e.from); nodes.add(e.to); }
+      return {
+        summary: "Q-Pipe: " + pipes.length + " transport edge(s) carrying typed events.",
+        rows: pipes.map((e) => ({ id: e.id, title: nameOf(e.from) + " → " + nameOf(e.to), meta: e.type + " · " + e.events.length + " event(s)", targetEdge: e.id })),
+        highlight: edges.size ? { nodes, edges } : null,
+      };
+    }
+    if (state.ask === "g-liveness") {
+      const evs = graph.nodes.filter((n) => n.kind === "event");
+      const findings = [], nodes = new Set();
+      for (const ev of evs) {
+        const incoming = idx.in.get(ev.id) || [];
+        const emitters = incoming.filter((e) => e.type === "emits");
+        const consumers = incoming.filter((e) => e.type === "consumes");
+        if (emitters.length === 0) {
+          nodes.add(ev.id);
+          findings.push({ id: ev.id, title: ev.name, meta: "event-unemitted · 0 emitters, " + consumers.length + " consumer(s)", badge: "removed", targetNode: ev.id });
+        } else if (consumers.length > 0 && consumers.every((e) => e.role === "archive")) {
+          nodes.add(ev.id);
+          findings.push({ id: ev.id, title: ev.name, meta: "event-archive-only · " + emitters.length + " emitter(s), archive consumers only", badge: "changed", targetNode: ev.id });
+        }
+      }
+      return { summary: "G-Liveness: " + findings.length + " liveness finding(s) across " + evs.length + " event(s).", rows: findings, highlight: nodes.size ? { nodes, edges: new Set() } : null };
+    }
+    if (state.ask === "q-surface") {
+      const doors = graph.nodes.filter((n) => n.kind === "entrypoint");
+      const nodes = new Set(), edges = new Set();
+      for (const d of doors) {
+        nodes.add(d.id);
+        for (const e of [...(idx.in.get(d.id) || []), ...(idx.out.get(d.id) || [])]) { edges.add(e.id); nodes.add(e.from); nodes.add(e.to); }
+      }
+      return {
+        summary: "Q-Surface: " + doors.length + " external door(s).",
+        rows: doors.map((d) => ({
+          id: d.id, title: d.name,
+          meta: [d.exposure || "exposure?", (d.auth || []).map((a) => a.kind).join("+") || "auth?", (d.principals || []).join(",") || "principals?", d.impact_floor].filter(Boolean).join(" · "),
+          targetNode: d.id,
+        })),
+        highlight: nodes.size ? { nodes, edges } : null,
+      };
+    }
+    if (state.ask === "q-reach") {
+      const doors = graph.nodes.filter((n) => n.kind === "entrypoint");
+      const nodes = new Set(), edges = new Set();
+      const targets = focus && idx.nodes.get(focus)?.kind === "entrypoint" ? [idx.nodes.get(focus)] : doors;
+      for (const d of targets) {
+        const r = bfs(d.id, "out");
+        for (const id of r.nodes) nodes.add(id);
+        for (const id of r.edges) edges.add(id);
+        for (const e of idx.in.get(d.id) || []) {
+          if (e.type === "provides") {
+            edges.add(e.id); nodes.add(e.from);
+            const r2 = bfs(e.from, "out");
+            for (const id of r2.nodes) nodes.add(id);
+            for (const id of r2.edges) edges.add(id);
+          }
+        }
+      }
+      const reachedServices = [...nodes].filter((id) => idx.nodes.get(id)?.kind === "service");
+      return {
+        summary: "Q-Reach: " + targets.length + " door(s) reach " + reachedServices.length + " service(s) and " + nodes.size + " total node(s).",
+        rows: reachedServices.map((id) => ({ id, title: nameOf(id), meta: "reachable service", targetNode: id })),
+        highlight: nodes.size ? { nodes, edges } : null,
+      };
+    }
+    return { summary: "", rows: [], highlight: null };
+  }
+
+
+  const stage = document.getElementById("gl-stage");
+  const svg = document.getElementById("gl-svg");
+  const viewportG = document.getElementById("gl-viewport");
+  const minimapSvg = document.getElementById("gl-minimap");
+  const statsEl = document.getElementById("gl-stats");
+  const zoomPctEl = document.getElementById("gl-zoom-pct");
+  const rootSel = document.getElementById("gl-root");
+  const dirSel = document.getElementById("gl-dir");
+  const depthSel = document.getElementById("gl-depth");
+  const searchIn = document.getElementById("gl-search");
+  const filterBar = document.getElementById("gl-filterbar");
+  const filterKindsEl = document.getElementById("gl-filter-kinds");
+  const filterTypesEl = document.getElementById("gl-filter-types");
+  const asideBody = document.getElementById("gl-aside-body");
+  const seamTip = document.getElementById("gl-seam-tip");
+  const legendBody = document.getElementById("gl-legend-body");
+  const legendBtn = document.getElementById("gl-legend-toggle");
+  const foldBtn = document.getElementById("gl-fold");
+  const diffOnlyBtn = document.getElementById("gl-diff-only");
+  const themeBtn = document.getElementById("gl-theme");
+
+  function populateRootSelect() {
+    rootSel.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = "Whole estate";
+    rootSel.append(allOpt);
+    const sorted = [...graph.nodes].sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || a.name.localeCompare(b.name));
+    for (const n of sorted) {
+      const opt = document.createElement("option");
+      opt.value = n.id;
+      opt.textContent = n.name + " (" + (KIND_WORD[n.kind] || n.kind) + ")";
+      if (state.root === n.id) opt.selected = true;
+      rootSel.append(opt);
+    }
+  }
+  populateRootSelect();
+
+  const vp = { x: 0, y: 0, k: 1 };
+  let curLayout = null, curScene = null, lastSceneKey = "", lastFitKey = "";
+
+  function applyTransform() {
+    viewportG.setAttribute("transform", "translate(" + f(vp.x) + "," + f(vp.y) + ") scale(" + vp.k.toFixed(4) + ")");
+    viewportG.style.setProperty("--gl-k", String(vp.k));
+    zoomPctEl.textContent = Math.round(vp.k * 100) + "%";
+    const showChips = vp.k >= 1.3;
+    viewportG.querySelectorAll(".graph-lab-chip").forEach((c) => { c.style.display = showChips ? "" : "none"; });
+    renderMinimap();
+  }
+
+  function fitTo(bounds) {
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const bw = Math.max(1, bounds.maxX - bounds.minX), bh = Math.max(1, bounds.maxY - bounds.minY);
+    const k = Math.max(0.08, Math.min(rect.width / bw, rect.height / bh, 1.3));
+    vp.k = k;
+    vp.x = rect.width / 2 - k * (bounds.minX + bw / 2);
+    vp.y = rect.height / 2 - k * (bounds.minY + bh / 2);
+    applyTransform();
+  }
+
+  function zoomBy(factor, cx, cy) {
+    const rect = stage.getBoundingClientRect();
+    const mx = cx !== undefined ? cx : rect.width / 2, my = cy !== undefined ? cy : rect.height / 2;
+    const k = Math.min(4, Math.max(0.08, vp.k * factor));
+    vp.x = mx - ((mx - vp.x) * k) / vp.k;
+    vp.y = my - ((my - vp.y) * k) / vp.k;
+    vp.k = k;
+    applyTransform();
+  }
+
+  function centreOn(wx, wy) {
+    const rect = stage.getBoundingClientRect();
+    vp.x = rect.width / 2 - wx * vp.k;
+    vp.y = rect.height / 2 - wy * vp.k;
+    applyTransform();
+  }
+
+  let drag = null, didDrag = false;
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = stage.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 0.6) {
+      vp.x -= e.deltaX; vp.y -= e.deltaY; applyTransform(); return;
+    }
+    zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), mx, my);
+  }, { passive: false });
+
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, moving: false };
+    didDrag = false;
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.moving) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+      drag.moving = true; didDrag = true;
+    }
+    vp.x += e.clientX - drag.x; vp.y += e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    applyTransform();
+  });
+  window.addEventListener("pointerup", () => { drag = null; });
+  svg.addEventListener("click", (e) => {
+    if (didDrag) return;
+    if (e.target === svg) { state.selected = null; state.selectedEdge = null; render(); }
+  });
+
+  function renderMinimap() {
+    if (!curLayout || !curScene) return;
+    const W = 168, H = 108, b = curLayout.bounds;
+    const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY);
+    const s = Math.min(W / bw, H / bh), ox = (W - bw * s) / 2, oy = (H - bh * s) / 2;
+    minimapSvg.innerHTML = "";
+    for (const n of curScene.nodes.values()) {
+      const box = curLayout.boxes.get(n.id);
+      if (!box) continue;
+      const mark = diffNodeMarks.get(n.id);
+      const fill = mark === "added" ? "var(--color-added)" : mark === "removed" ? "var(--color-removed)" : mark === "changed" ? "var(--color-changed)" : n.kind === "service" ? "var(--gl-service)" : "var(--color-ink-3)";
+      minimapSvg.append(elSvg("rect", { x: ox + (box.x - b.minX) * s - Math.max(1, (box.w * s) / 2), y: oy + (box.y - b.minY) * s - 1, width: Math.max(2, box.w * s), height: 2, fill, opacity: 0.85 }));
+    }
+    const rect = stage.getBoundingClientRect();
+    if (rect.width && rect.height) {
+      const vx = -vp.x / vp.k, vy = -vp.y / vp.k;
+      minimapSvg.append(elSvg("rect", {
+        x: ox + (vx - b.minX) * s, y: oy + (vy - b.minY) * s,
+        width: (rect.width / vp.k) * s, height: (rect.height / vp.k) * s,
+        fill: "var(--color-ink)", "fill-opacity": 0.06, stroke: "var(--color-gold)", "stroke-opacity": 0.8,
+      }));
+    }
+  }
+  const panMinimap = (e) => {
+    if (!curLayout) return;
+    const W = 168, H = 108, b = curLayout.bounds;
+    const bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxY - b.minY);
+    const s = Math.min(W / bw, H / bh), ox = (W - bw * s) / 2, oy = (H - bh * s) / 2;
+    const r = minimapSvg.getBoundingClientRect();
+    centreOn((e.clientX - r.left - ox) / s + b.minX, (e.clientY - r.top - oy) / s + b.minY);
+  };
+  minimapSvg.addEventListener("pointerdown", (e) => { e.stopPropagation(); panMinimap(e); minimapSvg.setPointerCapture?.(e.pointerId); });
+  minimapSvg.addEventListener("pointermove", (e) => { if (e.buttons === 1) { e.stopPropagation(); panMinimap(e); } });
+
+  rootSel.addEventListener("change", () => { state.root = rootSel.value || null; state.open.clear(); render(); });
+  dirSel.addEventListener("change", () => { state.dir = dirSel.value; render(); });
+  depthSel.addEventListener("change", () => { state.depth = Number(depthSel.value); render(); });
+  searchIn.addEventListener("input", () => { state.query = searchIn.value.trim().toLowerCase(); render(); });
+  document.querySelectorAll("[data-layout]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.layout = btn.getAttribute("data-layout");
+      document.querySelectorAll("[data-layout]").forEach((b) => b.classList.toggle("active", b === btn));
+      render();
+    });
+  });
+  document.getElementById("gl-filters-toggle").addEventListener("click", (e) => {
+    state.filtersOpen = !state.filtersOpen;
+    filterBar.classList.toggle("hidden", !state.filtersOpen);
+    e.currentTarget.classList.toggle("active", state.filtersOpen);
+  });
+  foldBtn.addEventListener("click", () => { state.folding = !state.folding; foldBtn.classList.toggle("active", state.folding); render(); });
+  if (diffOnlyBtn) {
+    diffOnlyBtn.addEventListener("click", () => {
+      state.diffOnly = !state.diffOnly;
+      diffOnlyBtn.classList.toggle("active", state.diffOnly);
+      diffOnlyBtn.textContent = state.diffOnly ? "Diff only" : "Full graph";
+      render();
+    });
+  }
+  themeBtn.addEventListener("click", () => {
+    state.dark = !state.dark;
+    document.documentElement.setAttribute("data-theme", state.dark ? "dark" : "light");
+    themeBtn.textContent = state.dark ? "Paper" : "Night";
+  });
+  document.getElementById("gl-copy-mmd").addEventListener("click", (e) => {
+    navigator.clipboard?.writeText(mermaid);
+    const b = e.currentTarget; b.textContent = "Copied"; setTimeout(() => { b.textContent = "Mermaid"; }, 1100);
+  });
+  document.getElementById("gl-copy-json").addEventListener("click", (e) => {
+    navigator.clipboard?.writeText(JSON.stringify(graph, null, 2));
+    const b = e.currentTarget; b.textContent = "Copied"; setTimeout(() => { b.textContent = "JSON"; }, 1100);
+  });
+  document.getElementById("gl-zoom-in").addEventListener("click", () => zoomBy(1.3));
+  document.getElementById("gl-zoom-out").addEventListener("click", () => zoomBy(1 / 1.3));
+  document.getElementById("gl-fit").addEventListener("click", () => { if (curLayout) fitTo(curLayout.bounds); });
+  legendBtn.addEventListener("click", () => {
+    state.legendOpen = !state.legendOpen;
+    legendBody.classList.toggle("hidden", !state.legendOpen);
+    legendBtn.querySelector("span").textContent = state.legendOpen ? "–" : "+";
+  });
+  document.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.tab = btn.getAttribute("data-tab");
+      document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      render();
+    });
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.key === "f" || e.key === "F") { if (curLayout) fitTo(curLayout.bounds); }
+    if (e.key === "Escape") { state.selected = null; state.selectedEdge = null; render(); }
+  });
+
+
+  function renderFilterChips() {
+    const kCounts = new Map();
+    for (const n of graph.nodes) kCounts.set(n.kind, (kCounts.get(n.kind) || 0) + 1);
+    filterKindsEl.innerHTML = '<span class="gl-filter-label">Nodes</span>';
+    for (const k of presentKinds) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "gl-chip" + (state.kinds.has(k) ? "" : " off");
+      chip.innerHTML = '<span class="gl-chip-dot" style="background:' + (kindColors[k] || "var(--color-ink-3)") + '"></span>' + esc(asLabel(KIND_PLURAL[k] || k)) + ' <span class="gl-chip-count">' + (kCounts.get(k) || 0) + "</span>";
+      chip.addEventListener("click", () => { if (state.kinds.has(k)) state.kinds.delete(k); else state.kinds.add(k); render(); });
+      filterKindsEl.append(chip);
+    }
+    const tCounts = new Map();
+    for (const e of graph.edges) tCounts.set(e.type, (tCounts.get(e.type) || 0) + 1);
+    filterTypesEl.innerHTML = '<span class="gl-filter-label">Seams</span>';
+    for (const t of presentTypes) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "gl-chip" + (state.types.has(t) ? "" : " off");
+      chip.innerHTML = '<span class="gl-chip-dot" style="background:' + (typeColors[t] || "var(--color-ink-3)") + '"></span>' + esc(asLabel(TYPE_WORD[t] || t)) + ' <span class="gl-chip-count">' + (tCounts.get(t) || 0) + "</span>";
+      chip.addEventListener("click", () => { if (state.types.has(t)) state.types.delete(t); else state.types.add(t); render(); });
+      filterTypesEl.append(chip);
+    }
+  }
+
+  function renderLegend(scene) {
+    const types = [...new Set(scene.edges.map((e) => e.type))];
+    const vias = [...new Set(scene.edges.flatMap((e) => (e.edge && e.edge.via ? [e.edge.via] : [])))].sort();
+    const derived = scene.edges.some((e) => e.edge && e.edge.provenance !== "authored" && e.type !== "inherits");
+    const lineSvg = (color, dash, w) => '<svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4" stroke="' + color + '" stroke-width="' + (w || 1.6) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + ' stroke-linecap="round"/></svg>';
+    let html = "";
+    for (const t of types) html += '<div class="gl-legend-row">' + lineSvg(typeColors[t] || "var(--color-ink-3)", t === "inherits" ? "5 3" : "", widthOf(t)) + "<span>" + esc(asLabel(TYPE_WORD[t] || t)) + "</span></div>";
+    for (const v of vias) html += '<div class="gl-legend-row">' + lineSvg("var(--color-ink-3)", dashOf("calls", v, "authored"), 1.5) + "<span>Via " + esc(v) + "</span></div>";
+    if (derived) html += '<div class="gl-legend-row">' + lineSvg("var(--color-ink-3)", "2 4", 1.5) + "<span>Derived, not authored</span></div>";
+    if (diff) {
+      html += '<div class="gl-legend-row">' + lineSvg("var(--color-added)", "", 2) + "<span>Added</span></div>";
+      html += '<div class="gl-legend-row">' + lineSvg("var(--color-removed)", "4 3", 2) + "<span>Removed</span></div>";
+      html += '<div class="gl-legend-row">' + lineSvg("var(--color-changed)", "", 2) + "<span>Changed</span></div>";
+    }
+    html += '<div class="gl-legend-hint">Click to inspect · double-click to walk from it · F to fit</div>';
+    legendBody.innerHTML = html;
+  }
+
+  function showSeamTip(e, cx, cy) {
+    const s = e.edge, mark = diffEdgeMarks.get(e.id);
+    const facts = s ? [
+      mark ? mark.toUpperCase() : null,
+      s.via ? "via " + s.via : null,
+      s.provenance && s.provenance !== "authored" ? s.provenance : null,
+      s.gated_by === undefined ? "states no gate" : s.gated_by.length === 0 ? "stated ungated" : "gated by " + s.gated_by.length,
+      s.contract ? "contract" : null,
+      s.events && s.events.length ? s.events.length + " event(s)" : null,
+      s.role ? "role " + s.role : null,
+    ].filter(Boolean) : [e.members.length + " seams, folded"];
+    const decl = s && s.declarations && s.declarations[0];
+    seamTip.innerHTML =
+      '<div class="gl-seam-tip-title">' + esc(nameOf(e.from)) + ' <span style="color:' + (typeColors[e.type] || "var(--color-ink)") + '">' + esc(e.type.replace(/_/g, " ")) + "</span> " + esc(nameOf(e.to)) + "</div>" +
+      '<div class="gl-seam-tip-meta">' + esc(facts.join(" · ")) + "</div>" +
+      (decl ? '<div class="gl-seam-tip-site">' + esc(decl.path + (decl.symbol ? "#" + decl.symbol : "")) + "</div>" : "");
+    seamTip.style.left = Math.min(stage.clientWidth - 260, cx + 14) + "px";
+    seamTip.style.top = Math.min(stage.clientHeight - 90, cy + 14) + "px";
+    seamTip.classList.remove("hidden");
+  }
+
+  function renderFieldDiffs(fields) {
+    if (!fields || !fields.length) return "";
+    return '<h2>Changed fields (' + fields.length + ')</h2><ul class="gl-list">' + fields.map((fc) =>
+      '<li class="static"><div class="gl-field-diff"><span class="gl-field-name">' + esc(fc.field) + "</span>" +
+      '<span class="gl-field-old">− ' + esc(Object.prototype.hasOwnProperty.call(fc, "left") ? JSON.stringify(fc.left) : "(absent)") + "</span>" +
+      '<span class="gl-field-new">+ ' + esc(Object.prototype.hasOwnProperty.call(fc, "right") ? JSON.stringify(fc.right) : "(absent)") + "</span></div></li>"
+    ).join("") + "</ul>";
+  }
+
+  function renderAside(scene, askResult) {
+    document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === state.tab));
+    if (state.tab === "ask") {
+      const lenses = [
+        ...(diff ? [{ id: "diff", label: "Diff" }] : []),
+        { id: "relies", label: "Relies on" }, { id: "cut", label: "Failure cut" }, { id: "secrets", label: "Secrets" },
+        ...(graph.nodes.some((n) => n.kind === "event") ? [{ id: "q-trace", label: "Q-Trace" }, { id: "g-liveness", label: "G-Liveness" }] : []),
+        ...(graph.edges.some((e) => e.events && e.events.length) ? [{ id: "q-pipe", label: "Q-Pipe" }] : []),
+        ...(graph.nodes.some((n) => n.kind === "entrypoint") ? [{ id: "q-surface", label: "Q-Surface" }, { id: "q-reach", label: "Q-Reach" }] : []),
+      ];
+      let html = '<div class="gl-ask-btns">' + lenses.map((l) => '<button type="button" class="gl-ask-btn' + (state.ask === l.id ? " active" : "") + '" data-ask="' + l.id + '">' + esc(l.label) + "</button>").join("") + "</div>";
+      html += '<p class="gl-ask-summary">' + esc(askResult.summary) + "</p>";
+      html += '<ul class="gl-list">' + (askResult.rows.length
+        ? askResult.rows.map((r) => '<li data-jump-node="' + esc(r.targetNode || "") + '" data-jump-edge="' + esc(r.targetEdge || "") + '"><div>' + (r.badge ? '<span class="gl-badge gl-badge-' + r.badge + '">' + esc(r.badge) + "</span> " : "") + "<strong>" + esc(r.title) + '</strong></div><span class="gl-list-meta">' + esc(r.meta) + "</span></li>").join("")
+        : '<li class="static"><span class="gl-list-meta">No matching rows</span></li>') + "</ul>";
+      asideBody.innerHTML = html;
+      asideBody.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => { state.ask = b.getAttribute("data-ask"); render(); }));
+      asideBody.querySelectorAll("[data-jump-node]").forEach((li) => li.addEventListener("click", () => {
+        const nid = li.getAttribute("data-jump-node"), eid = li.getAttribute("data-jump-edge");
+        if (nid) { state.selected = nid; state.selectedEdge = null; state.tab = "inspector"; render(); }
+        else if (eid) { state.selectedEdge = eid; state.selected = null; state.tab = "inspector"; render(); }
+      }));
+      return;
+    }
+    if (state.selectedEdge) {
+      const e = idx.edges.get(state.selectedEdge), se = scene.edges.find((x) => x.id === state.selectedEdge);
+      if (!e && se) {
+        asideBody.innerHTML = '<h2>Folded seams (' + se.members.length + ')</h2><ul class="gl-list">' + se.members.map((mid) => {
+          const me = idx.edges.get(mid);
+          return '<li class="static"><strong>' + esc(me ? nameOf(me.from) + " → " + nameOf(me.to) : mid) + '</strong><span class="gl-list-meta">' + esc(me ? me.type : "") + "</span></li>";
+        }).join("") + "</ul>";
+        return;
+      }
+      if (e) {
+        const mark = diffEdgeMarks.get(e.id);
+        const decls = (e.declarations || []).map((d) => '<li class="static gl-mono">' + esc(d.path + (d.symbol ? "#" + d.symbol : "")) + "</li>").join("");
+        asideBody.innerHTML =
+          '<h2>Seam ' + (mark ? '<span class="gl-badge gl-badge-' + mark + '">' + esc(mark) + "</span>" : "") + '</h2><div class="gl-kv">' +
+          '<span class="gl-k">Type</span><span>' + esc(e.type) + '</span><span class="gl-k">From</span><span class="gl-mono">' + esc(e.from) + '</span><span class="gl-k">To</span><span class="gl-mono">' + esc(e.to) + "</span>" +
+          (e.via ? '<span class="gl-k">Via</span><span>' + esc(e.via) + "</span>" : "") +
+          (e.contract ? '<span class="gl-k">Contract</span><span class="gl-mono">' + esc(e.contract) + "</span>" : "") +
+          '<span class="gl-k">Gate</span><span>' + esc(e.gated_by === undefined ? "unstated" : e.gated_by.length === 0 ? "open (stated [])" : e.gated_by.join(", ")) + "</span>" +
+          (e.events && e.events.length ? '<span class="gl-k">Events</span><span class="gl-mono">' + esc(e.events.join(", ")) + "</span>" : "") +
+          (e.subjects && e.subjects.length ? '<span class="gl-k">Subjects</span><span class="gl-mono">' + esc(e.subjects.join(", ")) + "</span>" : "") +
+          (e.role ? '<span class="gl-k">Role</span><span>' + esc(e.role) + "</span>" : "") +
+          (e.carries && e.carries.length ? '<span class="gl-k">Carries</span><span class="gl-mono">' + esc(e.carries.map((c) => c.object + "@" + c.form).join(", ")) + "</span>" : "") +
+          '</div><div class="gl-actions-row"><button type="button" class="gl-btn" data-jump="' + esc(e.from) + '">Inspect ' + esc(nameOf(e.from)) + '</button><button type="button" class="gl-btn" data-jump="' + esc(e.to) + '">Inspect ' + esc(nameOf(e.to)) + "</button></div>" +
+          renderFieldDiffs(diffEdgeFields.get(e.id)) +
+          "<h2>Declarations (" + (e.declarations || []).length + ')</h2><ul class="gl-list">' + (decls || '<li class="static gl-list-meta">none</li>') + "</ul>";
+        asideBody.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click", () => { state.selected = b.getAttribute("data-jump"); state.selectedEdge = null; render(); }));
+        return;
+      }
+    }
+    if (state.selected && scene.nodes.get(state.selected)?.fold) {
+      const fn = scene.nodes.get(state.selected);
+      asideBody.innerHTML =
+        "<h2>Folded " + esc(KIND_PLURAL[fn.kind] || fn.kind) + " (" + fn.members.length + ')</h2><div class="gl-actions-row"><button type="button" class="gl-btn active" id="gl-unfold-btn">Expand fan on canvas</button></div><ul class="gl-list">' +
+        fn.members.map((id) => '<li data-jump="' + esc(id) + '"><strong>' + esc(nameOf(id)) + '</strong><span class="gl-list-meta">' + esc(id) + "</span></li>").join("") + "</ul>";
+      document.getElementById("gl-unfold-btn").addEventListener("click", () => { state.open.add(fn.id); state.selected = null; render(); });
+      asideBody.querySelectorAll("[data-jump]").forEach((li) => li.addEventListener("click", () => { state.open.add(fn.id); state.selected = li.getAttribute("data-jump"); render(); }));
+      return;
+    }
+    const node = state.selected ? idx.nodes.get(state.selected) : null;
+    if (!node) {
+      asideBody.innerHTML = '<h2>Inspector</h2><p class="gl-ask-summary">Click any node or seam to inspect its SRN, metadata, declarations, and neighbours. Double-click a node to walk from it, or switch to <strong>Ask</strong> for graph lenses.</p>';
+      return;
+    }
+    const incoming = idx.in.get(node.id) || [], outgoing = idx.out.get(node.id) || [], mark = diffNodeMarks.get(node.id);
+    const edgeLi = (e, target) => '<li data-jump="' + esc(target) + '"><div><strong>' + esc(e.type) + "</strong>" + (e.via ? " (" + esc(e.via) + ")" : "") + " — " + esc(nameOf(target)) + '</div><span class="gl-list-meta">' + esc(target) + "</span></li>";
+    const decls = (node.declarations || []).map((d) => '<li class="static gl-mono">' + esc(d.path + (d.symbol ? "#" + d.symbol : "")) + "</li>").join("");
+    asideBody.innerHTML =
+      "<h2>" + esc(asLabel(KIND_WORD[node.kind] || node.kind)) + " " + (mark ? '<span class="gl-badge gl-badge-' + mark + '">' + esc(mark) + "</span>" : "") +
+      '</h2><div class="gl-actions-row"><button type="button" class="gl-btn" id="gl-reroot-btn">' + (state.root === node.id ? "Reset to whole estate" : "Walk from this node") + '</button></div><div class="gl-kv">' +
+      '<span class="gl-k">Name</span><span>' + esc(node.name) + '</span><span class="gl-k">SRN</span><span class="gl-mono">' + esc(node.id) + "</span>" +
+      (node.owner ? '<span class="gl-k">Owner</span><span>' + esc(node.owner) + "</span>" : "") +
+      (node.key_type ? '<span class="gl-k">Key type</span><span>' + esc(node.key_type) + "</span>" : "") +
+      (node.category ? '<span class="gl-k">Category</span><span>' + esc(node.category) + "</span>" : "") +
+      (node.trust_boundary ? '<span class="gl-k">Boundary</span><span>' + esc(node.trust_boundary) + "</span>" : "") +
+      (node.envelope ? '<span class="gl-k">Envelope</span><span class="gl-mono">' + esc(node.envelope) + "</span>" : "") +
+      (node.kind === "entrypoint" ? (
+        '<span class="gl-k">Exposure</span><span>' + esc(node.exposure || "unstated") + "</span>" +
+        '<span class="gl-k">Auth</span><span>' + esc((node.auth || []).map((a) => a.kind + (a.verified_by ? " → " + a.verified_by : "") + (a.because ? " (" + a.because + ")" : "")).join(", ") || "unstated") + "</span>" +
+        '<span class="gl-k">Principals</span><span>' + esc((node.principals || []).join(", ") || "unstated") + "</span>" +
+        (node.impact_floor ? '<span class="gl-k">Impact floor</span><span class="gl-mono">' + esc(node.impact_floor) + "</span>" : "")
+      ) : "") +
+      "</div>" + renderFieldDiffs(diffNodeFields.get(node.id)) +
+      "<h2>Outgoing (" + outgoing.length + ')</h2><ul class="gl-list">' + (outgoing.map((e) => edgeLi(e, e.to)).join("") || '<li class="static gl-list-meta">none</li>') + "</ul>" +
+      "<h2>Incoming (" + incoming.length + ')</h2><ul class="gl-list">' + (incoming.map((e) => edgeLi(e, e.from)).join("") || '<li class="static gl-list-meta">none</li>') + "</ul>" +
+      "<h2>Declarations (" + (node.declarations || []).length + ')</h2><ul class="gl-list">' + (decls || '<li class="static gl-list-meta">none</li>') + "</ul>";
+    document.getElementById("gl-reroot-btn").addEventListener("click", () => {
+      state.root = state.root === node.id ? null : node.id; rootSel.value = state.root || ""; state.open.clear(); render();
+    });
+    asideBody.querySelectorAll("[data-jump]").forEach((li) => li.addEventListener("click", () => { state.selected = li.getAttribute("data-jump"); state.selectedEdge = null; render(); }));
+  }
+
+
+  function render() {
+    dirSel.disabled = state.root === null;
+    depthSel.disabled = state.root === null;
+    renderFilterChips();
+
+    const sceneKey = [
+      state.root || "", state.dir, state.depth, state.layout, state.folding, state.diffOnly,
+      state.query, [...state.kinds].sort().join(","), [...state.types].sort().join(","), [...state.open].sort().join(","),
+    ].join("|");
+    if (sceneKey !== lastSceneKey || !curScene || !curLayout) {
+      const reach = walkScene();
+      if (!reach) return;
+      curScene = buildScene(reach);
+      curLayout = computeLayout(curScene, state.layout);
+      lastSceneKey = sceneKey;
+    }
+    const scene = curScene, layout = curLayout;
+    statsEl.textContent = scene.nodes.size + "/" + graph.nodes.length + " nodes · " + scene.edges.length + "/" + graph.edges.length + " seams";
+    renderLegend(scene);
+
+    const askResult = state.tab === "ask" ? computeAsk() : { summary: "", rows: [], highlight: null };
+    let hlNodes = null, hlEdges = null;
+    if (state.hoveredNode && scene.nodes.has(state.hoveredNode)) {
+      hlNodes = new Set([state.hoveredNode]); hlEdges = new Set();
+      for (const e of scene.edges) {
+        if (e.from === state.hoveredNode || e.to === state.hoveredNode) { hlEdges.add(e.id); hlNodes.add(e.from); hlNodes.add(e.to); }
+      }
+    } else if (askResult.highlight) {
+      hlNodes = new Set(); hlEdges = new Set();
+      for (const id of askResult.highlight.nodes) { const s = scene.memberOf.get(id); if (s) hlNodes.add(s); }
+      for (const id of askResult.highlight.edges) { const s = scene.memberOf.get(id); if (s) hlEdges.add(s); }
+    } else if (state.selected && scene.nodes.has(state.selected)) {
+      hlNodes = new Set([state.selected]); hlEdges = new Set();
+      for (const e of scene.edges) {
+        if (e.from === state.selected || e.to === state.selected) { hlEdges.add(e.id); hlNodes.add(e.from); hlNodes.add(e.to); }
+      }
+    }
+    const cutSet = askResult.cut ? new Set([...askResult.cut].map((id) => scene.memberOf.get(id)).filter(Boolean)) : null;
+    const lostSet = askResult.lost ? new Set([...askResult.lost].map((id) => scene.memberOf.get(id)).filter(Boolean)) : null;
+
+    viewportG.innerHTML = "";
+
+    const guidesG = elSvg("g", { "pointer-events": "none" });
+    for (const g of layout.guides) {
+      if (g.kind === "ring") {
+        guidesG.append(elSvg("circle", { r: g.r, fill: "none", stroke: "var(--color-rule)", "stroke-opacity": 0.65, "stroke-dasharray": "3 7", "vector-effect": "non-scaling-stroke" }));
+        const t = elSvg("text", { y: -g.r - 10, "text-anchor": "middle", fill: "var(--color-ink-3)", "font-family": "var(--font-mono)", "font-size": 10.5, "letter-spacing": "0.08em" });
+        t.textContent = g.text.toUpperCase();
+        guidesG.append(t);
+      } else {
+        const t = elSvg("text", { x: g.x, y: g.top, "text-anchor": "middle", fill: "var(--color-ink-3)", "font-family": "var(--font-mono)", "font-size": 10.5, "letter-spacing": "0.08em" });
+        t.textContent = g.text.toUpperCase();
+        guidesG.append(t);
+      }
+    }
+    viewportG.append(guidesG);
+
+    const rank = (e) => (e.role === "cross" ? 0 : e.role === "next" ? 1 : 2);
+    for (const e of [...scene.edges].sort((a, b) => rank(a) - rank(b))) {
+      const route = layout.routes.get(e.id);
+      if (!route) continue;
+      const lit = hlEdges === null ? null : hlEdges.has(e.id);
+      const isCut = cutSet ? cutSet.has(e.id) : false;
+      const mark = diffEdgeMarks.get(e.id);
+      const color = isCut ? "var(--color-danger)" : mark === "added" ? "var(--color-added)" : mark === "removed" ? "var(--color-removed)" : mark === "changed" ? "var(--color-changed)" : (typeColors[e.type] || "var(--color-ink-3)");
+      const marker = isCut ? "danger" : mark || e.type;
+      const opacity = lit === null ? (e.role === "cross" ? 0.65 : 0.9) : lit ? 1 : 0.08;
+      const w = widthOf(e.type) * (e.members.length > 1 ? 1.5 : 1) * (lit ? 1.35 : 1) * (state.selectedEdge === e.id ? 1.6 : 1) * (mark ? 1.25 : 1);
+      const dash = isCut ? "3 4" : mark === "removed" ? "4 3" : dashOf(e.type, e.edge?.via, e.edge?.provenance);
+      const g = elSvg("g", { opacity });
+      g.append(elSvg("path", { d: route.d, fill: "none", stroke: color, "stroke-width": w, "stroke-dasharray": dash, "stroke-linecap": "round", "marker-end": "url(#gl-arrow-" + marker + ")" }));
+      const hit = elSvg("path", { d: route.d, fill: "none", stroke: "transparent", "stroke-width": 14, "vector-effect": "non-scaling-stroke", style: "cursor:pointer" });
+      hit.addEventListener("pointerenter", (ev) => { const r = svg.getBoundingClientRect(); showSeamTip(e, ev.clientX - r.left, ev.clientY - r.top); });
+      hit.addEventListener("pointermove", (ev) => { const r = svg.getBoundingClientRect(); showSeamTip(e, ev.clientX - r.left, ev.clientY - r.top); });
+      hit.addEventListener("pointerleave", () => seamTip.classList.add("hidden"));
+      hit.addEventListener("click", (ev) => { ev.stopPropagation(); state.selectedEdge = e.id; state.selected = null; state.tab = "inspector"; render(); });
+      g.append(hit);
+      const chipText = [e.members.length > 1 ? "×" + e.members.length : null, e.edge?.via || null, mark ? (mark === "added" ? "+" : mark === "removed" ? "−" : "~") : null].filter(Boolean).join(" · ");
+      if (chipText && (lit ?? true)) {
+        const cg = elSvg("g", { class: "graph-lab-chip", "pointer-events": "none", style: "--chip-x:" + route.mid.x + "px;--chip-y:" + route.mid.y + "px;" + (vp.k >= 1.3 ? "" : "display:none;") });
+        const cw = chipText.length * 6.4 + 14;
+        cg.append(elSvg("rect", { x: -cw / 2, y: -8, width: cw, height: 16, rx: 8, fill: "var(--color-panel)", stroke: color, "stroke-opacity": 0.6 }));
+        const ct = elSvg("text", { "text-anchor": "middle", "dominant-baseline": "central", "font-size": 10, fill: "var(--color-ink-2)", "font-family": "var(--font-mono)" });
+        ct.textContent = chipText;
+        cg.append(ct);
+        g.append(cg);
+      }
+      viewportG.append(g);
+    }
+
+    const dot = layout.shape === "dot";
+    for (const n of scene.nodes.values()) {
+      const b = layout.boxes.get(n.id);
+      if (!b) continue;
+      const isLost = lostSet ? lostSet.has(n.id) : false, lit = hlNodes === null ? null : hlNodes.has(n.id);
+      const opacity = isLost ? 1 : lit === null ? 1 : lit ? 1 : 0.16;
+      const svc = n.kind === "service", secret = n.secrets > 0, isRoot = n.id === scene.root, isSel = n.id === state.selected;
+      const mark = diffNodeMarks.get(n.id);
+      const accent = n.kind === "config_key" && secret ? "var(--gl-secret)" : (kindColors[n.kind] || "var(--color-ink-3)");
+      const g = elSvg("g", { opacity, style: "cursor:pointer" });
+
+      const addRing = (pad, stroke, dash, fill) => {
+        if (dot) g.append(elSvg("circle", { cx: b.x, cy: b.y, r: b.w / 2 + pad, fill: fill || "none", stroke, "stroke-width": 1.6, "stroke-dasharray": dash }));
+        else g.append(elSvg("rect", { x: b.x - b.w / 2 - pad, y: b.y - b.h / 2 - pad, width: b.w + pad * 2, height: b.h + pad * 2, rx: svc ? 10 + pad : (b.h + pad * 2) / 2, fill: fill || "none", stroke, "stroke-width": 1.6, "stroke-dasharray": dash }));
+      };
+      if (isLost) addRing(5, "var(--color-danger)", undefined, "color-mix(in oklab, var(--color-danger) 14%, transparent)");
+      if (mark) addRing(3, mark === "added" ? "var(--color-added)" : mark === "removed" ? "var(--color-removed)" : "var(--color-changed)", mark === "removed" ? "4 3" : undefined);
+      if (isSel) addRing(5, "var(--color-ink)", "4 3");
+
+      if (dot) {
+        g.append(elSvg("circle", { cx: b.x, cy: b.y, r: b.w / 2, fill: svc ? accent : "var(--color-panel)", stroke: isRoot ? "var(--color-gold)" : accent, "stroke-width": isRoot ? 3 : 1.4, "stroke-dasharray": n.fold ? "3 2" : undefined }));
+        const lbl = layout.labels.get(n.id);
+        if (lbl) {
+          const t = elSvg("text", {
+            x: b.x, y: b.y, dx: lbl.anchor === "start" ? b.w / 2 + 6 : -(b.w / 2 + 6),
+            "text-anchor": lbl.anchor, "dominant-baseline": "central",
+            transform: "rotate(" + lbl.angle + " " + b.x + " " + b.y + ")",
+            "font-size": isRoot ? 16 : svc ? 13 : 11, "font-weight": svc ? 600 : 400,
+            fill: svc ? "var(--color-ink)" : "var(--color-ink-2)", "paint-order": "stroke", stroke: "var(--color-ground)", "stroke-width": 4,
+          });
+          t.textContent = trunc(n.name, 30) + (n.fold && secret ? " · " + n.secrets + " secret" : "");
+          g.append(t);
+        }
+      } else {
+        g.append(elSvg("rect", {
+          x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: svc ? 10 : b.h / 2,
+          fill: "var(--color-panel)",
+          stroke: isRoot ? "var(--color-gold)" : svc ? "color-mix(in oklab, var(--gl-service) 45%, transparent)" : "var(--color-hairline-strong)",
+          "stroke-width": isRoot ? 2 : 1, "stroke-dasharray": n.fold ? "4 3" : undefined,
+        }));
+        if (svc) g.append(elSvg("rect", { x: b.x - b.w / 2, y: b.y - b.h / 2 + 8, width: 3, height: b.h - 16, rx: 1.5, fill: accent }));
+        const iconKey = n.fold ? "fold" : n.kind === "config_key" && secret ? "secret" : (ICON_PATHS[n.kind] ? n.kind : "other");
+        const iconSize = svc ? 14 : 12;
+        const iconSvg = elSvg("svg", { x: b.x - b.w / 2 + (svc ? 12 : 10), y: b.y - iconSize / 2, width: iconSize, height: iconSize, viewBox: "0 0 24 24", fill: "none", stroke: accent, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" });
+        iconSvg.innerHTML = ICON_PATHS[iconKey];
+        g.append(iconSvg);
+        const t = elSvg("text", {
+          x: b.x - b.w / 2 + (svc ? 32 : 27), y: b.y, "dominant-baseline": "central",
+          "font-size": svc ? 13 : 11.5, "font-weight": svc ? 600 : 400, fill: svc ? "var(--color-ink)" : "var(--color-ink-2)",
+        });
+        t.textContent = trunc(n.name, Math.floor((b.w - (svc ? 44 : 38)) / (svc ? 7.4 : 6.4)));
+        g.append(t);
+        if (n.fold && secret) {
+          const st = elSvg("text", { x: b.x + b.w / 2 - 10, y: b.y, "text-anchor": "end", "dominant-baseline": "central", "font-size": 10, fill: "var(--gl-secret)" });
+          st.textContent = String(n.secrets);
+          g.append(st);
+        }
+      }
+      g.addEventListener("pointerenter", () => { state.hoveredNode = n.id; render(); });
+      g.addEventListener("pointerleave", () => { if (state.hoveredNode === n.id) { state.hoveredNode = null; render(); } });
+      g.addEventListener("click", (ev) => {
+        ev.stopPropagation(); if (didDrag) return;
+        state.selected = n.id; state.selectedEdge = null; state.tab = "inspector"; render();
+      });
+      g.addEventListener("dblclick", (ev) => {
+        ev.stopPropagation();
+        if (n.fold) { state.open.add(n.id); state.selected = null; render(); return; }
+        state.root = state.root === n.id ? null : n.id; rootSel.value = state.root || ""; state.open.clear(); render();
+      });
+      viewportG.append(g);
+    }
+
+    renderAside(scene, askResult);
+
+    if (sceneKey !== lastFitKey) { lastFitKey = sceneKey; fitTo(layout.bounds); }
+    else { applyTransform(); }
+  }
+
+  window.addEventListener("resize", () => { if (curLayout) applyTransform(); });
+  render();
+
+})();</script>
+</body>
+</html>

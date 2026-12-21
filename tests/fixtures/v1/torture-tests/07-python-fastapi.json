@@ -1,0 +1,131 @@
+{
+  "schema_version": "1.0.0-alpha1",
+  "source": "torture-07-python-fastapi",
+  "generated_at": "2026-06-01T00:00:00.000Z",
+  "nodes": [
+    { "id": "srn:svc:acme-auth", "kind": "svc", "name": "acme-auth", "owner": "acme-auth", "declarations": [], "provenance": "derived" },
+    { "id": "srn:svc:acme-billing", "kind": "svc", "name": "acme-billing", "owner": "acme-billing", "declarations": [], "provenance": "derived" },
+    { "id": "srn:svc:acme-caller", "kind": "svc", "name": "acme-caller", "owner": "acme-caller", "declarations": [], "provenance": "derived" },
+    {
+      "id": "srn:door:acme-billing/create-invoice",
+      "kind": "door",
+      "name": "acme-billing/create-invoice",
+      "owner": "acme-billing",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-auth/Session#verified@1"],
+      "returns": ["srn:obj:acme-billing/Invoice#issued@1"],
+      "envelope": "srn:env:acme-billing/ApiEnvelope@1",
+      "guards": ["srn:flag:acme-billing/INVOICING_ENABLED"],
+      "impact_floor": "U1",
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 60, "symbol": "create_invoice", "primitive": "@door" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:env:acme-billing/ApiEnvelope@1",
+      "kind": "env",
+      "name": "ApiEnvelope@1",
+      "owner": "acme-billing",
+      "version": "1",
+      "refusals": [
+        { "code": "unauthorized", "retryable": false },
+        { "code": "rate_limited", "retryable": true }
+      ],
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 29, "symbol": "ApiEnvelope", "primitive": "@pragma:env" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:flag:acme-billing/INVOICING_ENABLED",
+      "kind": "flag",
+      "name": "acme-billing/INVOICING_ENABLED",
+      "owner": "acme-billing",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:obj:acme-auth/Session",
+      "kind": "obj",
+      "name": "Session",
+      "owner": "acme-auth",
+      "states": {
+        "raw": { "kind": "entry" },
+        "verified": { "kind": "minted", "owner": "acme-auth" }
+      },
+      "order": [["raw", "verified"]],
+      "declarations": [
+        { "path": "07-python-fastapi.py", "line": 10, "symbol": "RawSessionToken", "primitive": "@pragma:obj" },
+        { "path": "07-python-fastapi.py", "line": 14, "symbol": "VerifiedSession", "primitive": "@pragma:obj" }
+      ],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-billing/Invoice",
+      "kind": "obj",
+      "name": "Invoice",
+      "owner": "acme-billing",
+      "states": { "issued": { "kind": "minted", "owner": "acme-billing", "terminal": true } },
+      "derived_from": ["srn:config:acme-billing/TAX_REGION"],
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 20, "symbol": "IssuedInvoice", "primitive": "@pragma:obj" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:secret:acme-auth/SESSION_HMAC_KEY",
+      "kind": "secret",
+      "name": "acme-auth/SESSION_HMAC_KEY",
+      "owner": "acme-auth",
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 37, "symbol": "SESSION_HMAC_KEY", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:config:acme-billing/TAX_REGION",
+      "kind": "config",
+      "name": "acme-billing/TAX_REGION",
+      "owner": "acme-billing",
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 40, "symbol": "TAX_REGION", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    }
+  ],
+  "edges": [
+    {
+      "id": "calls:srn:svc:acme-caller->srn:door:acme-billing/create-invoice",
+      "type": "calls",
+      "from": "srn:svc:acme-caller",
+      "to": "srn:door:acme-billing/create-invoice",
+      "via": "https",
+      "in": ["srn:obj:acme-auth/Session#verified@1"],
+      "out": ["srn:obj:acme-billing/Invoice#issued@1"],
+      "envelope": "srn:env:acme-billing/ApiEnvelope@1",
+      "trust_anchors": { "srn": "srn:secret:acme-auth/SESSION_HMAC_KEY" },
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 73, "symbol": "create_invoice", "primitive": "@client" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "reads:srn:svc:acme-auth->srn:secret:acme-auth/SESSION_HMAC_KEY",
+      "type": "reads",
+      "from": "srn:svc:acme-auth",
+      "to": "srn:secret:acme-auth/SESSION_HMAC_KEY",
+      "required": true,
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 37, "symbol": "SESSION_HMAC_KEY", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "reads:srn:svc:acme-billing->srn:config:acme-billing/TAX_REGION",
+      "type": "reads",
+      "from": "srn:svc:acme-billing",
+      "to": "srn:config:acme-billing/TAX_REGION",
+      "required": true,
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 40, "symbol": "TAX_REGION", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    }
+  ],
+  "transitions": [
+    {
+      "name": "verify-fastapi-session",
+      "owner": "acme-auth",
+      "from": ["srn:obj:acme-auth/Session#raw@1"],
+      "to": "srn:obj:acme-auth/Session#verified@1",
+      "anchor": { "srn": "srn:secret:acme-auth/SESSION_HMAC_KEY" },
+      "declarations": [{ "path": "07-python-fastapi.py", "line": 50, "symbol": "verify_session", "primitive": "@verifier" }]
+    }
+  ]
+}

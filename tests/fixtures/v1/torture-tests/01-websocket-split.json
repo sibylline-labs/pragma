@@ -1,0 +1,158 @@
+{
+  "schema_version": "1.0.0-alpha1",
+  "source": "torture-01-websocket-split",
+  "generated_at": "2026-06-01T00:00:00.000Z",
+  "nodes": [
+    {
+      "id": "srn:svc:acme-cli",
+      "kind": "svc",
+      "name": "acme-cli",
+      "owner": "acme-cli",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-bus",
+      "kind": "svc",
+      "name": "acme-bus",
+      "owner": "acme-bus",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:door:acme-bus/connect",
+      "kind": "door",
+      "name": "acme-bus/connect",
+      "owner": "acme-bus",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-bus/ConnectToken#raw@1"],
+      "returns": ["srn:obj:acme-bus/WsLease#verified@1"],
+      "mints": ["srn:obj:acme-bus/WsLease#verified@1"],
+      "impact_floor": "U1",
+      "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 12, "symbol": "connectDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:door:acme-bus/stream",
+      "kind": "door",
+      "name": "acme-bus/stream",
+      "owner": "acme-bus",
+      "exposure": "public",
+      "via": "ws",
+      "accepts": ["srn:obj:acme-bus/WsLease#verified@1", "srn:obj:acme-bus/ClientFrame#raw@1"],
+      "returns": ["srn:obj:acme-bus/ServerEvent#pushed@1"],
+      "envelope": "srn:env:acme-bus/WsFrameEnvelope@1",
+      "impact_floor": "U1",
+      "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 28, "symbol": "streamDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:env:acme-bus/WsFrameEnvelope@1",
+      "kind": "env",
+      "name": "WsFrameEnvelope@1",
+      "owner": "acme-bus",
+      "version": "1",
+      "refusals": [
+        { "code": "lease_expired", "retryable": true },
+        { "code": "invalid_frame", "retryable": false }
+      ],
+      "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 5, "symbol": "WsFrameEnvelope", "primitive": "@pragma:env" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-bus/ConnectToken",
+      "kind": "obj",
+      "name": "ConnectToken",
+      "owner": "acme-bus",
+      "states": { "raw": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-bus/WsLease",
+      "kind": "obj",
+      "name": "WsLease",
+      "owner": "acme-bus",
+      "states": {
+        "verified": { "kind": "minted", "owner": "acme-bus" }
+      },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-bus/ClientFrame",
+      "kind": "obj",
+      "name": "ClientFrame",
+      "owner": "acme-bus",
+      "states": { "raw": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-bus/ServerEvent",
+      "kind": "obj",
+      "name": "ServerEvent",
+      "owner": "acme-bus",
+      "states": {
+        "pushed": { "kind": "minted", "owner": "acme-bus", "terminal": true }
+      },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:secret:acme-bus/BUS_LEASE_HMAC_KEY",
+      "kind": "secret",
+      "name": "acme-bus/BUS_LEASE_HMAC_KEY",
+      "owner": "acme-bus",
+      "declarations": [],
+      "provenance": "authored"
+    }
+  ],
+  "edges": [
+    {
+      "id": "calls:srn:svc:acme-cli->srn:door:acme-bus/connect",
+      "type": "calls",
+      "from": "srn:svc:acme-cli",
+      "to": "srn:door:acme-bus/connect",
+      "via": "https",
+      "in": ["srn:obj:acme-bus/ConnectToken#raw@1"],
+      "out": ["srn:obj:acme-bus/WsLease#verified@1"],
+      "trust_anchors": { "srn": "srn:secret:acme-bus/BUS_LEASE_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-cli/src/bus.ts", "line": 10, "symbol": "busHandshakeClient", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "calls:srn:svc:acme-cli->srn:door:acme-bus/stream",
+      "type": "calls",
+      "from": "srn:svc:acme-cli",
+      "to": "srn:door:acme-bus/stream",
+      "via": "ws",
+      "in": ["srn:obj:acme-bus/WsLease#verified@1", "srn:obj:acme-bus/ClientFrame#raw@1"],
+      "out": ["srn:obj:acme-bus/ServerEvent#pushed@1"],
+      "envelope": "srn:env:acme-bus/WsFrameEnvelope@1",
+      "trust_anchors": { "srn": "srn:secret:acme-bus/BUS_LEASE_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-cli/src/bus.ts", "line": 22, "symbol": "busStreamClient", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "reads:srn:svc:acme-bus->srn:secret:acme-bus/BUS_LEASE_HMAC_KEY",
+      "type": "reads",
+      "from": "srn:svc:acme-bus",
+      "to": "srn:secret:acme-bus/BUS_LEASE_HMAC_KEY",
+      "required": true,
+      "declarations": [],
+      "provenance": "authored"
+    }
+  ],
+  "transitions": [
+    {
+      "name": "verify-ws-handshake",
+      "owner": "acme-bus",
+      "from": ["srn:obj:acme-bus/ConnectToken#raw@1"],
+      "to": "srn:obj:acme-bus/WsLease#verified@1",
+      "anchor": { "srn": "srn:secret:acme-bus/BUS_LEASE_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-bus/src/ws.ts", "line": 16, "symbol": "verifyHandshake", "primitive": "verifier" }]
+    }
+  ]
+}

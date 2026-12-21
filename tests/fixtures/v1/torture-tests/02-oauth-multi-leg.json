@@ -1,0 +1,216 @@
+{
+  "schema_version": "1.0.0-alpha1",
+  "source": "torture-02-oauth-multi-leg",
+  "generated_at": "2026-06-01T00:00:00.000Z",
+  "nodes": [
+    { "id": "srn:svc:acme-auth", "kind": "svc", "name": "acme-auth", "owner": "acme-auth", "declarations": [], "provenance": "derived" },
+    { "id": "srn:svc:acme-api", "kind": "svc", "name": "acme-api", "owner": "acme-api", "declarations": [], "provenance": "derived" },
+    {
+      "id": "srn:door:acme-auth/oauth-start",
+      "kind": "door",
+      "name": "acme-auth/oauth-start",
+      "owner": "acme-auth",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-auth/OAuthStartRequest#raw@1"],
+      "returns": ["srn:obj:acme-auth/OAuthStateCookie#sealed@1"],
+      "mints": ["srn:obj:acme-auth/OAuthStateCookie#sealed@1"],
+      "guards": [],
+      "open": { "because": "initiates interactive OAuth authorize redirect and sets __Host- state cookie" },
+      "impact_floor": "U1",
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 10, "symbol": "oauthStartDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:door:acme-auth/oauth-callback",
+      "kind": "door",
+      "name": "acme-auth/oauth-callback",
+      "owner": "acme-auth",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-auth/OAuthCallback#raw@1", "srn:obj:acme-auth/OAuthStateCookie#sealed@1"],
+      "returns": ["srn:obj:acme-auth/UserSession#verified@1"],
+      "mints": ["srn:obj:acme-auth/OAuthGrant#verified@1", "srn:obj:acme-auth/UserSession#verified@1"],
+      "impact_floor": "U1",
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 28, "symbol": "oauthCallbackDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:door:acme-api/profile",
+      "kind": "door",
+      "name": "acme-api/profile",
+      "owner": "acme-api",
+      "exposure": "binding",
+      "via": "binding",
+      "accepts": ["srn:obj:acme-auth/UserSession#verified@1"],
+      "returns": ["srn:obj:acme-api/Profile#loaded@1"],
+      "declarations": [{ "path": "apps/acme-api/src/profile.ts", "line": 6, "symbol": "profileDoor", "primitive": "defineDoor" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:res:oauth-idp/endpoint/authorize",
+      "kind": "res",
+      "name": "oauth-idp/endpoint/authorize",
+      "owner": "oauth-idp",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:res:oauth-idp/endpoint/token",
+      "kind": "res",
+      "name": "oauth-idp/endpoint/token",
+      "owner": "oauth-idp",
+      "probe": "https:oidc-discovery-and-jwks",
+      "observed": true,
+      "env": "prod",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:obj:acme-auth/OAuthStartRequest",
+      "kind": "obj",
+      "name": "OAuthStartRequest",
+      "owner": "acme-auth",
+      "states": { "raw": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-auth/OAuthStateCookie",
+      "kind": "obj",
+      "name": "OAuthStateCookie",
+      "owner": "acme-auth",
+      "states": { "sealed": { "kind": "minted", "owner": "acme-auth" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-auth/OAuthCallback",
+      "kind": "obj",
+      "name": "OAuthCallback",
+      "owner": "acme-auth",
+      "states": { "raw": { "kind": "entry" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-auth/OAuthGrant",
+      "kind": "obj",
+      "name": "OAuthGrant",
+      "owner": "acme-auth",
+      "states": { "verified": { "kind": "minted", "owner": "acme-auth" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-auth/UserSession",
+      "kind": "obj",
+      "name": "UserSession",
+      "owner": "acme-auth",
+      "states": { "verified": { "kind": "minted", "owner": "acme-auth" } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:obj:acme-api/Profile",
+      "kind": "obj",
+      "name": "Profile",
+      "owner": "acme-api",
+      "states": { "loaded": { "kind": "minted", "owner": "acme-api", "terminal": true } },
+      "declarations": [],
+      "provenance": "authored"
+    },
+    { "id": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY", "kind": "secret", "name": "acme-auth/OAUTH_STATE_HMAC_KEY", "owner": "acme-auth", "declarations": [], "provenance": "authored" },
+    { "id": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET", "kind": "secret", "name": "acme-auth/OAUTH_CLIENT_SECRET", "owner": "acme-auth", "declarations": [], "provenance": "authored" },
+    { "id": "srn:secret:acme-auth/SESSION_SIGNING_KEY", "kind": "secret", "name": "acme-auth/SESSION_SIGNING_KEY", "owner": "acme-auth", "declarations": [], "provenance": "authored" }
+  ],
+  "edges": [
+    {
+      "id": "calls:srn:door:acme-auth/oauth-start->srn:res:oauth-idp/endpoint/authorize",
+      "type": "calls",
+      "from": "srn:door:acme-auth/oauth-start",
+      "to": "srn:res:oauth-idp/endpoint/authorize",
+      "via": "https",
+      "in": ["srn:obj:acme-auth/OAuthStateCookie#sealed@1"],
+      "out": [],
+      "guards": [],
+      "open": { "because": "302 browser redirect to third-party OAuth authorize endpoint" },
+      "trust_anchors": { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 18, "symbol": "oauthAuthorizeRedirect", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "calls:srn:svc:acme-auth->srn:res:oauth-idp/endpoint/token",
+      "type": "calls",
+      "from": "srn:svc:acme-auth",
+      "to": "srn:res:oauth-idp/endpoint/token",
+      "via": "https",
+      "in": ["srn:obj:acme-auth/OAuthCallback#raw@1", "srn:obj:acme-auth/OAuthStateCookie#sealed@1"],
+      "out": ["srn:obj:acme-auth/OAuthGrant#verified@1"],
+      "trust_anchors": {
+        "allOf": [
+          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https:oidc-discovery-and-jwks", "observed": true, "env": "prod" },
+          { "srn": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET" },
+          { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" }
+        ]
+      },
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 42, "symbol": "oauthTokenExchange", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "calls:srn:svc:acme-auth->srn:door:acme-api/profile",
+      "type": "calls",
+      "from": "srn:svc:acme-auth",
+      "to": "srn:door:acme-api/profile",
+      "via": "binding",
+      "in": ["srn:obj:acme-auth/UserSession#verified@1"],
+      "out": ["srn:obj:acme-api/Profile#loaded@1"],
+      "trust_anchors": {
+        "allOf": [
+          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https:oidc-discovery-and-jwks", "observed": true, "env": "prod" },
+          { "srn": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET" },
+          { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" },
+          { "srn": "srn:secret:acme-auth/SESSION_SIGNING_KEY" }
+        ]
+      },
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 60, "symbol": "profileClient", "primitive": "defineClient" }],
+      "provenance": "derived"
+    },
+    { "id": "reads:srn:svc:acme-auth->srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY", "type": "reads", "from": "srn:svc:acme-auth", "to": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY", "required": true, "declarations": [], "provenance": "authored" },
+    { "id": "reads:srn:svc:acme-auth->srn:secret:acme-auth/OAUTH_CLIENT_SECRET", "type": "reads", "from": "srn:svc:acme-auth", "to": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET", "required": true, "declarations": [], "provenance": "authored" },
+    { "id": "reads:srn:svc:acme-auth->srn:secret:acme-auth/SESSION_SIGNING_KEY", "type": "reads", "from": "srn:svc:acme-auth", "to": "srn:secret:acme-auth/SESSION_SIGNING_KEY", "required": true, "declarations": [], "provenance": "authored" }
+  ],
+  "transitions": [
+    {
+      "name": "seal-oauth-state-cookie",
+      "owner": "acme-auth",
+      "from": ["srn:obj:acme-auth/OAuthStartRequest#raw@1"],
+      "to": "srn:obj:acme-auth/OAuthStateCookie#sealed@1",
+      "anchor": { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 14, "symbol": "sealStateCookie", "primitive": "verifier" }]
+    },
+    {
+      "name": "verify-oauth-callback",
+      "owner": "acme-auth",
+      "from": ["srn:obj:acme-auth/OAuthCallback#raw@1", "srn:obj:acme-auth/OAuthStateCookie#sealed@1"],
+      "to": "srn:obj:acme-auth/OAuthGrant#verified@1",
+      "env": "prod",
+      "anchor": {
+        "allOf": [
+          { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" },
+          { "srn": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET" },
+          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https:oidc-discovery-and-jwks", "observed": true, "env": "prod" }
+        ]
+      },
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 36, "symbol": "verifyCallback", "primitive": "verifier" }]
+    },
+    {
+      "name": "mint-user-session",
+      "owner": "acme-auth",
+      "from": ["srn:obj:acme-auth/OAuthGrant#verified@1"],
+      "to": "srn:obj:acme-auth/UserSession#verified@1",
+      "anchor": { "srn": "srn:secret:acme-auth/SESSION_SIGNING_KEY" },
+      "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 52, "symbol": "mintSession", "primitive": "verifier" }]
+    }
+  ]
+}

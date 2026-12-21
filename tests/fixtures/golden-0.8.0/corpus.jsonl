@@ -1,0 +1,8 @@
+{"id":"graph-json","args":["graph","--cwd","tests/fixtures/monorepo","--format","json"],"normalize":"graph-json","snapshot":"tests/fixtures/golden-0.8.0/graph-monorepo.json","exitCode":0}
+{"id":"graph-mermaid","args":["graph","--cwd","tests/fixtures/monorepo","--format","mermaid"],"normalize":"none","snapshot":"tests/fixtures/golden-0.8.0/graph-monorepo.mmd","exitCode":0}
+{"id":"graph-html","args":["graph","--graph","tests/fixtures/golden-0.8.0/graph-monorepo.json","--format","html"],"normalize":"html","snapshot":"tests/fixtures/golden-0.8.0/graph-monorepo.html","exitCode":0}
+{"id":"diff-text","args":["diff","tests/fixtures/parity/target.delta.json","--format","text"],"normalize":"none","snapshot":"tests/fixtures/golden-0.8.0/diff-parity.txt","exitCode":0}
+{"id":"diff-json","args":["diff","tests/fixtures/parity/target.delta.json","--format","json"],"normalize":"none","snapshot":"tests/fixtures/golden-0.8.0/diff-parity.json","exitCode":0}
+{"id":"diff-mermaid","args":["diff","tests/fixtures/parity/target.delta.json","--format","mermaid"],"normalize":"none","snapshot":"tests/fixtures/golden-0.8.0/diff-parity.mmd","exitCode":0}
+{"id":"diff-html","args":["diff","tests/fixtures/parity/target.delta.json","--format","html"],"normalize":"html","snapshot":"tests/fixtures/golden-0.8.0/diff-parity.html","exitCode":0}
+{"id":"lint-json","args":["lint","--cwd","tests/fixtures/monorepo","--format","json"],"normalize":"none","snapshot":"tests/fixtures/golden-0.8.0/lint-monorepo.json","exitCode":0}
