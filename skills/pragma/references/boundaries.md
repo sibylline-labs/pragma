@@ -2,7 +2,7 @@
 
 ## Pragma 1.0.0-alpha1 CLI, Six Gates & Pin Verification
 
-`pragma-v1` (or `pragma v1`) runs pure TypeScript AST extraction and enforces all six gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`) without `tsc` or `ast-grep`.
+`pragma-v1` (or `pragma v1`) runs pure TypeScript and Python AST extraction and enforces all six gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`) without `tsc`, `mypy`, or `ast-grep`.
 
 ```bash
 # Run all single-snapshot gates (G-Boundary, G-Mint, G-Trust, G-Contract, G-Coherence)

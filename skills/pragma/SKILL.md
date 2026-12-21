@@ -12,7 +12,7 @@ description: >-
 
 # Pragma (`1.0.0-alpha1`)
 
-`@sibylline-labs/pragma` derives a typed state-machine architecture graph directly from source code using bounded pure-AST scanning (zero `tsc` execution, zero user-code evaluation, zero accounts or network calls).
+`@sibylline-labs/pragma` derives a typed state-machine architecture graph directly from TypeScript and Python source code using bounded pure-AST scanning (zero `tsc`, zero `mypy`, zero user-code evaluation, zero accounts or network calls).
 
 ## Flat 8-Scheme SRN Grammar
 
@@ -35,10 +35,10 @@ Two forward edge types only: `calls` (`{ via, in[], out[], envelope?, guards[], 
 
 | Primitive | What it declares | Key rules |
 |---|---|---|
-| `defineObject` / `@pragma:obj` + `defineEnvelope` / `@pragma:wire` | Anchors object states (`entry` vs `minted`, `owner`, `independent`, `terminal`, `order`, `alias`, `derived_from`) and wire envelopes (`refusals[]`) once at type definitions | Use `srn:wire:` (`@pragma:wire`) for envelopes; never nest generics inside SRNs |
-| `@pragma:key` | Env custody `reads` edges on `*Env` interfaces/types | `reads` edges determine estate-held vs external custody automatically |
-| `defineDoor` (`doorRouter`, `queueDoor`) | Every inbound boundary (`public`, `webhook`, `binding`, `queue`, `cron`; `via`: `https`, `binding`, `queue:pull`, `ws`, `cron`) | Omit `exposure` when `cloudflare.config.ts` / `wrangler.*` derives it; callee asserts `accepts`, `returns`, and `envelope` |
-| `defineClient` (`bffClient`, `rpcBoundary`, `queueClient`) | Every outbound `calls` boundary (sync RPC/HTTP and async queue sends) | Omit `via` when infra config derives `binding`/`queue:push`; uniform method return types derive `envelope`; modular clients sharing `(from, to)` merge onto one edge |
+| `defineObject` / `define_object` / `@pragma:obj` + `defineEnvelope` / `define_envelope` / `@pragma:wire` | Anchors object states (`entry` vs `minted`, `owner`, `independent`, `terminal`, `order`, `alias`, `derived_from`) and wire envelopes (`refusals[]`) once at type definitions (`NewType`, `BaseModel`, `Generic[T]` in Python) | Use `srn:wire:` (`@pragma:wire`) for envelopes; never nest generics inside SRNs |
+| `@pragma:key` | Env custody `reads` edges on TS `*Env` types and Python `BaseSettings` `Field(alias=...)` fields | `reads` edges determine estate-held vs external custody automatically |
+| `defineDoor` / `@door` (`doorRouter`, `queueDoor`, `define_door`, `queue_door`) | Every inbound boundary (`public`, `webhook`, `binding`, `queue`, `cron`; `via`: `https`, `binding`, `queue:pull`, `ws`, `cron`) | Omit `exposure` when `cloudflare.config.ts` / `wrangler.*` derives it; Python unwraps FastAPI `Annotated[T, Depends(...)]` and enforces explicit `->` returns |
+| `defineClient` / `@client` (`bffClient`, `rpcBoundary`, `queueClient`, `define_client`, `queue_client`) | Every outbound `calls` boundary (sync RPC/HTTP and async queue sends) | Omit `via` when infra config derives `binding`/`queue:push`; uniform return types derive `envelope`; modular clients sharing `(from, to)` merge onto one edge |
 
 Use `verifier` / `defineTransition` (or `defineDoor.mints`) with boolean `allOf` / `anyOf` trust anchor formulas to mint `minted` states. Every external `srn:res:...` anchor must declare a non-empty `probe` string.
 

@@ -215,23 +215,24 @@ export function detectPyForeignMinted(
 
       const dotted = readDottedIdent(toks, i);
       if (!dotted) continue;
-      const hit = lookup(dotted.name);
-      if (!hit) continue;
-
       const after = toks[dotted.next];
-      // 7. Direct constructor `VerifiedSession(...)`
-      if (after?.kind === "punct" && after.value === "(") {
-        if (!isAllowedDeser(checkPos, hit.srn, clientAllowRanges)) {
-          emit(t.line, dotted.name, hit, "constructs");
+      if (after?.kind !== "punct" || after.value !== "(") continue;
+
+      const parts = dotted.name.split(".");
+      const tail = parts[parts.length - 1]!;
+      // 7. Classmethod constructor `VerifiedSession.model_validate(...)` / `models.VS.model_construct(...)` / `VS.__new__(...)`
+      if (parts.length >= 2 && PYDANTIC_CTORS.has(tail)) {
+        const clsName = parts.slice(0, -1).join(".");
+        const hit = lookup(clsName);
+        if (hit && !isAllowedDeser(checkPos, hit.srn, clientAllowRanges)) {
+          emit(t.line, `${clsName}.${tail}`, hit, "constructs");
         }
         continue;
       }
-      // 8. Classmethod constructor `VerifiedSession.model_validate(...)` / `.model_construct(...)` / `.__new__(...)`
-      if (after?.value === "." && toks[dotted.next + 1]?.kind === "ident" && PYDANTIC_CTORS.has(toks[dotted.next + 1]!.value) && toks[dotted.next + 2]?.value === "(") {
-        const meth = toks[dotted.next + 1]!.value;
-        if (!isAllowedDeser(checkPos, hit.srn, clientAllowRanges)) {
-          emit(t.line, `${dotted.name}.${meth}`, hit, "constructs");
-        }
+      // 8. Direct constructor `VerifiedSession(...)` / `models.VerifiedSession(...)`
+      const hit = lookup(dotted.name);
+      if (hit && !isAllowedDeser(checkPos, hit.srn, clientAllowRanges)) {
+        emit(t.line, dotted.name, hit, "constructs");
       }
     }
   };

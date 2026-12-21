@@ -98,6 +98,52 @@ export const accountsClient = defineClient({
 - Multiple modular clients sharing `(from, to)` merge onto one graph edge with all declaration sites and unioned guards preserved.
 - Cross-repo calls attach `pin: "<ref-or-sha>"` and verify against an object-scoped pin cache (`unchanged-at-pin` locally, fail-closed under `--strict`).
 
+## Pragma 1.0.0-alpha1 Primitives (Python — FastAPI / Pydantic, Zero `mypy`)
+
+Python repositories use the exact same `srn:obj:` / `srn:wire:` grammar and six gates via bounded pure-AST scanning (zero `mypy` execution, zero runtime imports):
+
+```python
+# @pragma:obj srn:obj:acme-auth/Session#raw@1 (entry)
+RawSessionToken = NewType("RawSessionToken", str)
+
+# @pragma:obj srn:obj:acme-auth/Session#verified@1 (minted: acme-auth)
+class VerifiedSession(BaseModel):
+    user_id: str
+
+# @pragma:wire srn:wire:acme-billing/ApiEnvelope@1
+class ApiEnvelope(BaseModel, Generic[T]):
+    ok: bool
+    data: T | None = None
+
+class AuthSettings(BaseSettings):
+    # @pragma:key srn:secret:acme-auth/SESSION_HMAC_KEY
+    session_hmac_key: str = Field(alias="SESSION_HMAC_KEY")
+
+@verifier(
+    name="verify-session-hmac",
+    from_="srn:obj:acme-auth/Session#raw@1",
+    to="srn:obj:acme-auth/Session#verified@1",
+    anchor={"srn": "srn:secret:acme-auth/SESSION_HMAC_KEY"},
+)
+def verify_session(token: RawSessionToken) -> VerifiedSession:
+    return VerifiedSession(user_id="user_one")
+
+@router.post("/invoices")
+@door(door="srn:door:acme-billing/create-invoice", exposure="public", via="https")
+async def create_invoice(
+    session: Annotated[VerifiedSession, Depends(require_session)],
+) -> ApiEnvelope[IssuedInvoice]:
+    ...
+
+class BillingClient(Protocol):
+    @client(to="srn:door:acme-billing/create-invoice", via="https")
+    async def create_invoice(self, session: VerifiedSession) -> ApiEnvelope[IssuedInvoice]: ...
+```
+
+- Use keyword arguments `from_=` and `in_=` (or a dict literal) because `from` and `in` are Python keywords; `define_object`, `define_envelope`, `define_transition`, `define_door`, `queue_door`, `define_client`, and `queue_client` work as both call expressions and decorators.
+- Raw `httpx`, `requests`, `aiohttp`, `urllib.request`, `urllib3`, `http.client`, and queue/broker calls outside `@client`/`define_client`/`@queue_client` fail `G-Boundary` (`boundary-raw-transport`).
+- Direct foreign `minted` construction (`Cls(...)`, `.model_validate*`, `.model_construct`, `TypeAdapter`, `cast`, `.model_copy`, `__new__`, subclassing) outside the owning service fails `G-Mint` (`mint-owner-violation`).
+
 ---
 
 ## Legacy 0.8.0 Inline Pragmas & Placement Rules

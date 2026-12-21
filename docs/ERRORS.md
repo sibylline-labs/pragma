@@ -406,24 +406,24 @@ Invalid CLI command, unknown flag, or missing positional argument.
 ## Pragma 1.0.0-alpha1 Gates (G-Boundary through G-Coherence)
 
 ### boundary-raw-transport
-A raw service-binding `.fetch(...)` or queue `.send(...)` / `.sendBatch(...)` call was detected outside a governed `defineClient`, `bffClient`, `rpcBoundary`, or `queueClient` boundary.
-Fix: wrap the call inside `defineClient(...)`, `bffClient(...)`, `rpcBoundary(...)`, or `queueClient(...)`.
+A raw transport call was detected outside a governed client boundary — in TypeScript, service-binding `.fetch(...)` or queue `.send(...)` / `.sendBatch(...)` outside `defineClient`, `bffClient`, `rpcBoundary`, or `queueClient`; in Python, `httpx`, `requests`, `aiohttp`, `urllib.request`, `urllib3`, `http.client`, or queue/broker publisher calls outside `@client`, `@define_client`, `define_client`, `@queue_client`, or `queue_client`.
+Fix: wrap the call inside `defineClient(...)` / `queueClient(...)` (TypeScript) or `@client(...)` / `define_client(...)` / `@queue_client(...)` (Python).
 
 ### boundary-type-missing
-A boundary method parameter or return type on `defineClient` or `defineDoor` omits an explicit type annotation or uses an untyped boundary type (`any`, `unknown`, `Response`, `Request`, `Record<...>`, scalar primitive, or inline object literal).
-Fix: annotate the parameter or return type with a registered `@pragma:obj` type (and optional `@pragma:wire` envelope).
+A boundary method parameter or return type on `defineClient`/`defineDoor` (TypeScript) or `@door`/`@client`/`define_door`/`define_client` (Python) omits an explicit type annotation (including FastAPI routes relying only on `response_model=` without `->`), uses variadic `*args`/`**kwargs`, uses an unparameterized generic `@pragma:wire` envelope, or uses an untyped boundary type (`any`, `unknown`, `Any`, `Response`, `JSONResponse`, `Request`, `Record<...>`, `dict`, `Mapping`, scalar primitive, or inline object literal).
+Fix: annotate the parameter or return type with a registered `@pragma:obj` type (and parameterized `@pragma:wire` envelope, or `-> None` for void/queue doors).
 
 ### obj-type-unresolvable
 Static bounded AST resolution could not resolve a boundary type to a `@pragma:obj` or `@pragma:wire` declaration (missing import/export or cyclic barrel re-export exceeding depth cap).
-Fix: annotate the type with `/** @pragma:obj srn:obj:<owner>/<Name> */` or `/** @pragma:wire srn:wire:<owner>/<Name>@<ver> */` and export it along a non-cyclic module path.
+Fix: annotate the type with `/** @pragma:obj srn:obj:<owner>/<Name> */` / `/** @pragma:wire srn:wire:<owner>/<Name>@<ver> */` (TypeScript) or `# @pragma:obj ...` / `# @pragma:wire ...` (Python) and export it along a non-cyclic module path.
 
 ### via-config-mismatch
 A door's `exposure` / queue consumer binding or a client's `via` / queue producer binding contradicts (error) or redundantly restates (warn) `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}`.
 Fix: align `cloudflare.config.ts` / `wrangler.*` with the declared transport, or omit redundant `exposure`/`via` fields so infrastructure config remains the single source of truth.
 
 ### mint-owner-violation
-A transition or verifier in one service attempted to mint a `minted` object state owned by a different service.
-Fix: move the minting transition into the state's owning service or call that service through `defineClient`.
+A transition, verifier, or direct Python construction (`Cls(...)`, `.model_validate*`, `.model_construct`, `.parse_*`, `.from_orm`, `TypeAdapter`, `cast`, `.model_copy`, `__new__`, or foreign subclassing) in one service attempted to construct or mint a `minted` object state owned by a different service. Note: indirect nested Pydantic `BaseModel` field deserialization is outside single-pass pure-AST scope; keep minted states at explicit boundary signatures.
+Fix: move the minting transition or construction into the state's owning service or obtain the state through `defineClient` / `@client`.
 
 ### mint-unanchored
 A transition or verifier minted a state with a `null` or missing trust anchor.
