@@ -18,7 +18,7 @@ src/
     linear-extension/     Pure linear:extension v1 riskScore encoder and check/diff risk mappers
     lint/                 Estate-level lint checks over lifted pragmas, manifests, and wrangler bindings
     policy/               Declarative boundary engine, entrypoint posture (G-Posture), relative forbidden-import checker, formatters
-    v1/                   Pure `1.0.0-alpha1` TS AST parser (`parse/`), two-edge graph assembler (`graph/`), six gates (`verify/`), and JSON/Mermaid/HTML/diff renderers (`render/`) (`/v1` export, zero I/O)
+    v1/                   Pure `1.0.0-alpha1` TS & Python AST parsers (`parse/`), two-edge graph assembler (`graph/`), six gates (`verify/`), and JSON/Mermaid/HTML/diff renderers (`render/`) (`/v1` export, zero I/O)
   io/                     Bounded adapters (ast-grep runner, manifests, wrangler and cloudflare.config.ts files, --wrangler-json, event/door descriptor scan, base-ref graph, static TS/YAML policy loader, git, HTTP push); `v1/` holds v1 workspace, infra, git base-graph, observation, and pin-cache adapters (`/v1/io` export)
   cli/                    Argument parser, structured output, and verb handlers (lint, graph, check, diff, push); `v1/` holds `pragma-v1` / `pragma v1` CLI commands
 patterns/                 Shipped ast-grep rule packs for TypeScript, TSX, and Python

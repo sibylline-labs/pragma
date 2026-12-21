@@ -200,11 +200,11 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 
 | Slug | Gate | Tier | Cause & Fix |
 |---|---|---|---|
-| `boundary-raw-transport` | G-Boundary | error | Raw `.fetch(...)` / `.send(...)` / `.sendBatch(...)` outside a governed client. Wrap inside `defineClient` / `bffClient` / `rpcBoundary` / `queueClient`. |
-| `boundary-type-missing` | G-Boundary | error | Missing or untyped (`any`, `unknown`, `Response`, scalar, inline literal) boundary annotation. Annotate with a registered `@pragma:obj` / `@pragma:wire` type. |
+| `boundary-raw-transport` | G-Boundary | error | Raw TS `.fetch`/`.send`/`.sendBatch` or Python `httpx`/`requests`/`aiohttp`/`urllib`/`urllib3`/`http.client`/queue call outside a governed client. Wrap inside `defineClient`/`queueClient` or `@client`/`define_client`/`@queue_client`. |
+| `boundary-type-missing` | G-Boundary | error | Missing or untyped (`any`, `unknown`, `Any`, `Response`, `JSONResponse`, `dict`, scalar, `*args`/`**kwargs`, unparameterized generic wire, inline literal) boundary annotation. Annotate with a registered `@pragma:obj` / `@pragma:wire` type. |
 | `obj-type-unresolvable` | G-Boundary | error | Type cannot resolve to `@pragma:obj` / `@pragma:wire` within bounded AST depth. Add `@pragma:obj` / `@pragma:wire` and break cyclic barrels. |
 | `via-config-mismatch` | G-Boundary | error / warn | Exposure or transport `via` contradicts (error) or redundantly restates (warn) `cloudflare.config.ts` / `wrangler.*`. Align or omit redundant field. |
-| `mint-owner-violation` | G-Mint | error | Service mints a `minted` state owned by another service. Move the transition to the owning service. |
+| `mint-owner-violation` | G-Mint | error | Service mints or directly constructs/deserializes/casts/subclasses a `minted` state owned by another service. Move to the owning service or obtain via a governed client. |
 | `mint-unanchored` | G-Mint | error | Transition mints a state with `anchor: null`. Declare a cryptographic secret or probed external resource anchor. |
 | `anchor-unprobed` | G-Mint | error | External `srn:res:...` trust anchor lacks a `probe` contract string. Add a non-empty `probe` string. |
 | `trust-unanchored-path` | G-Trust | error | External door reaches a non-open internal target or `srn:res:public-web/...` with empty `trust_anchors`. Require an anchored minted state or declare `open: { because }`. |

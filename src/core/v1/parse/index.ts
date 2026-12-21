@@ -15,6 +15,7 @@ import type {
   ParsedWorkspaceV1,
 } from "./ir";
 import { extractTsPrimitives, type TsFileExtractResult } from "./primitives";
+import { extractPyPrimitives } from "./python";
 import { WorkspaceTypeIndex, type SourceFileInput, type TypeIndexOptions } from "./type-index";
 
 export { buildServiceInfraFacts, deriveClientVia, type ServiceInfraFacts } from "./infra";
@@ -29,6 +30,7 @@ export type {
   ParsedWorkspaceV1,
 } from "./ir";
 export { extractTsPrimitives, parseAnchorExpr, type TsFileExtractResult } from "./primitives";
+export { extractPyPrimitives } from "./python";
 export {
   WorkspaceTypeIndex,
   type BoundaryTypeResolution,
@@ -70,11 +72,13 @@ export function parseV1Sources(
 
   for (const svc of infraByService.keys()) serviceSet.add(svc);
 
+  const pyExtract = opts.pyExtractor ?? extractPyPrimitives;
+
   for (const file of files) {
     serviceSet.add(file.service);
     const extracted =
       file.lang === "py"
-        ? opts.pyExtractor?.(file, typeIndex, infraByService.get(file.service))
+        ? pyExtract(file, typeIndex, infraByService.get(file.service))
         : extractTsPrimitives(file, typeIndex, infraByService.get(file.service));
     if (!extracted) continue;
     if (extracted.objects) objects.push(...extracted.objects);

@@ -137,6 +137,19 @@ function readTsPathAliases(rootDir: string, dirAbs: string, out: { prefix: strin
   }
 }
 
+function readPyProjectService(dirAbs: string): string | null {
+  const pyFile = join(dirAbs, "pyproject.toml");
+  if (!existsSync(pyFile)) return null;
+  try {
+    const raw = readFileSync(pyFile, "utf8");
+    const section = /\[project\]([\s\S]*?)(?:\n\[|$)/.exec(raw)?.[1];
+    const nameMatch = section ? /^\s*name\s*=\s*["']([^"']+)["']/m.exec(section) : null;
+    return nameMatch?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 export interface LoadV1WorkspaceOptions {
   readonly includeTests?: boolean;
   readonly sourceName?: string;
@@ -144,13 +157,14 @@ export interface LoadV1WorkspaceOptions {
   readonly pyExtractor?: LanguageFileExtractor;
 }
 
-/** Walk a repository directory on disk and parse all TS/TSX/MTS (and optional Python) sources + infra configs. */
+/** Walk a repository directory on disk and parse all TS/TSX/MTS (and Python) sources + infra configs. */
 export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = {}): ParsedWorkspaceV1 {
   const absRoot = resolve(rootDir);
   const services: DiscoveredService[] = [];
   const infraByService = new Map<string, ServiceInfraFacts>();
   const pkgEntrypoints = new Map<string, string>();
   const tsPathAliases: { prefix: string; targetDir: string }[] = [];
+  const pySourceRootSet = new Set<string>();
   const rawFiles: { rel: string; abs: string; lang: "ts" | "py" }[] = [];
   const onlyPrefixes = opts.onlyDirs?.map((d) => toPosix(d).replace(/^\/+|\/+$/g, "")).filter(Boolean);
   const dirAllowed = (relDir: string): boolean => {
@@ -167,7 +181,13 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
     if (!dirAllowed(relDir)) return;
     const entries = readdirSync(dir, { withFileTypes: true });
     const pkgShort = readPackageEntry(absRoot, dir, pkgEntrypoints);
+    const pySvc = readPyProjectService(dir);
     readTsPathAliases(absRoot, dir, tsPathAliases);
+
+    if (pySvc) {
+      pySourceRootSet.add(relDir);
+      if (existsSync(join(dir, "src"))) pySourceRootSet.add(relDir ? `${relDir}/src` : "src");
+    }
 
     let manifestSvc: string | undefined;
     let isRootManifest = false;
@@ -186,10 +206,12 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
       const infra = loadV1ServiceInfraFromDir(absRoot, relDir, manifestSvc);
       if (infra) infraByService.set(manifestSvc, infra);
     } else if (hasInfra && relDir !== "") {
-      const inferred = pkgShort ?? basename(dir);
+      const inferred = pkgShort ?? pySvc ?? basename(dir);
       services.push({ dirRel: relDir, service: inferred });
       const infra = loadV1ServiceInfraFromDir(absRoot, relDir, inferred);
       if (infra) infraByService.set(inferred, infra);
+    } else if (pySvc && (relDir === "" || /^(?:apps|services|packages)\/[^/]+$/.test(relDir))) {
+      services.push({ dirRel: relDir, service: pySvc });
     } else if (pkgShort && /^(?:apps|services|packages)\/[^/]+$/.test(relDir)) {
       services.push({ dirRel: relDir, service: pkgShort });
     }
@@ -230,7 +252,11 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
   return parseV1Sources(sources, {
     source: opts.sourceName ?? basename(absRoot),
     infraByService,
-    typeIndexOptions: { packageEntrypoints: pkgEntrypoints, tsPathAliases },
+    typeIndexOptions: {
+      packageEntrypoints: pkgEntrypoints,
+      tsPathAliases,
+      pySourceRoots: [...pySourceRootSet].sort(),
+    },
     pyExtractor: opts.pyExtractor,
   });
 }

@@ -5,6 +5,7 @@
  */
 
 import {
+  parseBracketGeneric,
   parseGenericType,
   PRIMITIVE_SCALAR_TYPES,
   splitTopLevel,
@@ -23,14 +24,22 @@ export type SymbolLookup = (
   fromFile: string,
   name: string,
 ) =>
-  | { readonly ok: true; readonly entry: { readonly kind: "obj" | "wire"; readonly srn: string } }
+  | { readonly ok: true; readonly entry: { readonly kind: "obj" | "wire"; readonly srn: string; readonly generic?: boolean } }
   | { readonly ok: false; readonly reason: "cycle" | "unresolvable"; readonly detail: string };
 
 const WRAPPER_GENERICS = new Set([
   "Promise", "PromiseLike", "Effect", "Effect.Effect", "Array", "ReadonlyArray",
-  "Set", "ReadonlySet", "Iterable", "AsyncIterable", "Readonly", "Partial", "Required", "Awaited",
-  "list", "List", "Sequence", "Optional", "Awaitable", "Coroutine",
+  "Set", "ReadonlySet", "Iterable", "AsyncIterable", "Iterator", "AsyncIterator",
+  "Generator", "AsyncGenerator", "Readonly", "Partial", "Required", "Awaited",
+  "list", "List", "Sequence", "MutableSequence", "Collection", "set", "frozenset", "FrozenSet",
+  "Optional", "Awaitable", "Annotated",
 ]);
+
+const UNTYPED_MAP_GENERICS = new Set(["Record", "dict", "Dict", "Mapping", "MutableMapping", "defaultdict", "OrderedDict"]);
+const MULTI_ARM_GENERICS = new Set(["Union", "tuple", "Tuple"]);
+
+const stripTypingPrefix = (name: string): string =>
+  name.replace(/^(?:typing|typing_extensions|collections\.abc)\./, "");
 
 export function resolveBoundaryTypeExpr(
   lookup: SymbolLookup,
@@ -45,9 +54,12 @@ export function resolveBoundaryTypeExpr(
   const visit = (expr: string, depth: number): void => {
     if (depth > 12) return;
     let s = expr.trim().replace(/^readonly\s+/, "");
+    while ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+      s = s.slice(1, -1).trim();
+    }
     while (s.startsWith("(") && s.endsWith(")")) s = s.slice(1, -1).trim();
     while (s.endsWith("[]")) s = s.slice(0, -2).trim();
-    if (!s || VOID_LIKE_TYPES.has(s)) return;
+    if (!s || s === "..." || VOID_LIKE_TYPES.has(s) || VOID_LIKE_TYPES.has(stripTypingPrefix(s))) return;
 
     const arms = splitTopLevel(s, "|");
     if (arms.length > 1) {
@@ -59,11 +71,20 @@ export function resolveBoundaryTypeExpr(
       return;
     }
 
-    const pyGen = /^([A-Za-z_][A-Za-z0-9_.]*)\[(.+)\]$/.exec(s);
-    const gen = pyGen ? { base: pyGen[1]!, args: splitTopLevel(pyGen[2]!, ",") } : parseGenericType(s);
+    const gen = parseBracketGeneric(s) ?? parseGenericType(s);
     if (gen) {
-      if (gen.base === "Record" || gen.base === "dict" || gen.base === "Dict") {
+      const normBase = stripTypingPrefix(gen.base);
+      if (UNTYPED_MAP_GENERICS.has(normBase)) {
         untyped.add(s);
+        return;
+      }
+      if (MULTI_ARM_GENERICS.has(normBase)) {
+        for (const arg of gen.args) visit(arg, depth + 1);
+        return;
+      }
+      if (normBase === "Coroutine") {
+        const retArg = gen.args.length >= 3 ? gen.args[2] : gen.args[0];
+        if (retArg) visit(retArg, depth + 1);
         return;
       }
       const resolvedBase = lookup(fromFile, gen.base);
@@ -76,7 +97,7 @@ export function resolveBoundaryTypeExpr(
         objects.add(resolvedBase.entry.srn);
         return;
       }
-      if (WRAPPER_GENERICS.has(gen.base)) {
+      if (WRAPPER_GENERICS.has(normBase)) {
         if (gen.args[0]) visit(gen.args[0], depth + 1);
         return;
       }
@@ -84,14 +105,20 @@ export function resolveBoundaryTypeExpr(
       return;
     }
 
-    if (UNTYPED_BOUNDARY_NAMES.has(s) || PRIMITIVE_SCALAR_TYPES.has(s)) {
+    const normBare = stripTypingPrefix(s);
+    if (UNTYPED_BOUNDARY_NAMES.has(s) || UNTYPED_BOUNDARY_NAMES.has(normBare) || PRIMITIVE_SCALAR_TYPES.has(s)) {
       untyped.add(s);
       return;
     }
     const res = lookup(fromFile, s);
     if (res.ok) {
-      if (res.entry.kind === "obj") objects.add(res.entry.srn);
-      else envelopes.add(res.entry.srn);
+      if (res.entry.kind === "obj") {
+        objects.add(res.entry.srn);
+      } else if (res.entry.generic) {
+        untyped.add(s);
+      } else {
+        envelopes.add(res.entry.srn);
+      }
     } else {
       unresolved.push({ name: s, reason: res.reason, detail: res.detail });
     }
