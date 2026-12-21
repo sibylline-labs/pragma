@@ -1,0 +1,216 @@
+/**
+ * Pure static extractor for pragma 1.0.0-alpha1 TypeScript primitives
+ * (`defineObject`, `defineEnvelope`, `defineTransition`, `verifier`,
+ * `defineDoor`, `doorRouter`, `queueDoor`, `defineClient`, `bffClient`,
+ * `rpcBoundary`, `queueClient`). Zero I/O.
+ */
+
+import {
+  doorSrn,
+  isSrnKind,
+  parseSrn,
+  svcSrn,
+  type V1DoorExposure,
+  type V1Finding,
+  type V1ImpactFloor,
+} from "../../../contracts/v1/index";
+import { lexTs } from "../../events/lex";
+import { findPrimitiveCalls, objMember } from "./expr-eval";
+import type { ServiceInfraFacts } from "./infra";
+import type {
+  ParsedClientDecl,
+  ParsedDoorDecl,
+  ParsedDoorMint,
+  ParsedEnvelopeDecl,
+  ParsedObjectDecl,
+  ParsedReadDecl,
+  ParsedTransitionDecl,
+} from "./ir";
+import {
+  extractBoundaryMethods,
+  normalizeCronTarget,
+  normalizeQueueTarget,
+  parseAnchorExpr,
+  parseKnownVia,
+  parseOrder,
+  parseRefusals,
+  parseStates,
+  readSrnList,
+  resolveObjOrStr,
+  resolveWireOrStr,
+  strVal,
+} from "./primitive-helpers";
+import { detectRawTransports, extractTsKeyReads } from "./ts-aux";
+import type { SourceFileInput, WorkspaceTypeIndex } from "./type-index";
+
+export { parseAnchorExpr } from "./primitive-helpers";
+
+const PRIMITIVES = new Set([
+  "defineObject", "defineEnvelope", "defineTransition", "verifier",
+  "defineDoor", "doorRouter", "queueDoor",
+  "defineClient", "bffClient", "rpcBoundary", "queueClient",
+]);
+const CLIENT_CALLEES = new Set(["defineClient", "bffClient", "rpcBoundary", "queueClient"]);
+const EXPOSURES = new Set<V1DoorExposure>(["public", "webhook", "binding", "queue", "cron"]);
+const IMPACT_FLOORS = new Set<V1ImpactFloor>(["U0", "U1", "U2", "U3"]);
+
+export interface TsFileExtractResult {
+  readonly objects: ParsedObjectDecl[];
+  readonly envelopes: ParsedEnvelopeDecl[];
+  readonly transitions: ParsedTransitionDecl[];
+  readonly doors: ParsedDoorDecl[];
+  readonly clients: ParsedClientDecl[];
+  readonly reads: ParsedReadDecl[];
+  readonly findings: V1Finding[];
+}
+
+export function extractTsPrimitives(
+  file: SourceFileInput,
+  idx: WorkspaceTypeIndex,
+  infra: ServiceInfraFacts | undefined,
+): TsFileExtractResult {
+  const objects: ParsedObjectDecl[] = [];
+  const envelopes: ParsedEnvelopeDecl[] = [];
+  const transitions: ParsedTransitionDecl[] = [];
+  const doors: ParsedDoorDecl[] = [];
+  const clients: ParsedClientDecl[] = [];
+  const reads = extractTsKeyReads(file);
+  const findings: V1Finding[] = [];
+
+  const toks = lexTs(file.source);
+  if (!toks) return { objects, envelopes, transitions, doors, clients, reads, findings };
+
+  const calls = findPrimitiveCalls(toks, PRIMITIVES);
+  const governedRanges: [number, number][] = [];
+
+  for (const c of calls) {
+    if (CLIENT_CALLEES.has(c.callee)) governedRanges.push([c.startPos, c.endPos]);
+    const cfg = c.args[0];
+
+    if (c.callee === "defineObject") {
+      const id = strVal(objMember(cfg, "id"));
+      const parsed = id ? parseSrn(id) : null;
+      if (!id || !parsed || parsed.kind !== "obj") continue;
+      const derivedExpr = objMember(cfg, "derived_from");
+      const derivedFrom = derivedExpr?.t === "str"
+        ? [derivedExpr.v]
+        : derivedExpr?.t === "arr"
+          ? derivedExpr.items.flatMap((x) => (x.t === "str" ? [x.v] : []))
+          : undefined;
+      const order = parseOrder(objMember(cfg, "order"));
+      const alias = strVal(objMember(cfg, "alias"));
+      const version = strVal(objMember(cfg, "version"));
+      objects.push({
+        id, service: file.service, file: file.path, line: c.line, symbol: c.symbol || parsed.name,
+        states: parseStates(objMember(cfg, "states"), parsed.owner),
+        ...(order ? { order } : {}), ...(alias ? { alias } : {}),
+        ...(derivedFrom && derivedFrom.length > 0 ? { derived_from: derivedFrom } : {}),
+        ...(version ? { version } : {}),
+      });
+    } else if (c.callee === "defineEnvelope") {
+      const id = strVal(objMember(cfg, "id"));
+      if (id && isSrnKind(id, "wire")) {
+        const refusals = parseRefusals(objMember(cfg, "refusals"));
+        envelopes.push({
+          id, service: file.service, file: file.path, line: c.line, symbol: c.symbol || id,
+          ...(refusals ? { refusals } : {}),
+        });
+      }
+    } else if (c.callee === "defineTransition" || c.callee === "verifier") {
+      const to = resolveObjOrStr(objMember(cfg, "to"), file.path, idx);
+      if (!to) continue;
+      const from = readSrnList(objMember(cfg, "from"), file.path, idx) ?? [];
+      const name = strVal(objMember(cfg, "name")) ?? (c.symbol || `transition:${to}`);
+      const env = strVal(objMember(cfg, "env"));
+      transitions.push({
+        name, service: file.service, file: file.path, line: c.line, symbol: c.symbol || name,
+        from, to, anchor: parseAnchorExpr(objMember(cfg, "anchor")),
+        ...(env ? { env } : {}), primitive: c.callee,
+      });
+    } else if (c.callee === "defineDoor" || c.callee === "doorRouter" || c.callee === "queueDoor") {
+      const rawDoor = strVal(objMember(cfg, "door"));
+      const door = rawDoor
+        ? (isSrnKind(rawDoor, "door") ? rawDoor : /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(rawDoor) ? doorSrn(file.service, rawDoor) : null)
+        : null;
+      if (!door || !isSrnKind(door, "door")) continue;
+      const expRaw = strVal(objMember(cfg, "exposure"));
+      const authoredExposure = expRaw && EXPOSURES.has(expRaw as V1DoorExposure)
+        ? (expRaw as V1DoorExposure)
+        : c.callee === "queueDoor" ? "queue" : undefined;
+      const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (c.callee === "queueDoor" ? "queue:pull" : undefined);
+      const fromRaw = strVal(objMember(cfg, "from")) ?? strVal(objMember(cfg, "queue")) ?? strVal(objMember(cfg, "cron"));
+      const from = fromRaw
+        ? (c.callee === "queueDoor" || authoredVia === "queue:pull"
+          ? normalizeQueueTarget(fromRaw)
+          : authoredExposure === "cron" || authoredVia === "cron"
+            ? normalizeCronTarget(fromRaw)
+            : fromRaw)
+        : undefined;
+      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
+      const handlersExpr = objMember(cfg, "handlers") ?? objMember(cfg, "calls");
+      const extracted = extractBoundaryMethods(c, handlersExpr, file.path, idx, authoredEnv, findings);
+      const explicitAccepts = readSrnList(objMember(cfg, "accepts"), file.path, idx) ?? [];
+      const explicitReturns = readSrnList(objMember(cfg, "returns"), file.path, idx);
+      const accepts = [...new Set([...explicitAccepts, ...extracted.inObjs])];
+      const returns = explicitReturns !== undefined || extracted.outObjs.length > 0
+        ? [...new Set([...(explicitReturns ?? []), ...extracted.outObjs])]
+        : undefined;
+      const envSrn = authoredEnv ?? extracted.derivedEnv;
+      const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
+      const openBecause = strVal(objMember(objMember(cfg, "open"), "because"));
+      const floorRaw = strVal(objMember(cfg, "impact_floor"));
+      const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
+      const mintsExpr = objMember(cfg, "mints");
+      let mints: ParsedDoorMint[] | undefined;
+      const mintItems = mintsExpr?.t === "arr" ? mintsExpr.items : mintsExpr?.t === "obj" ? [mintsExpr] : [];
+      if (mintItems.length > 0) {
+        mints = [];
+        for (const item of mintItems) {
+          if (item.t === "str") mints.push({ to: item.v });
+          else if (item.t === "obj") {
+            const to = resolveObjOrStr(objMember(item, "to"), file.path, idx);
+            if (!to) continue;
+            const mFrom = readSrnList(objMember(item, "from"), file.path, idx);
+            const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;
+            const env = strVal(objMember(item, "env"));
+            mints.push({ to, ...(mFrom ? { from: mFrom } : {}), ...(anchor !== undefined ? { anchor } : {}), ...(env ? { env } : {}) });
+          }
+        }
+      }
+      doors.push({
+        door, service: file.service, file: file.path, line: c.line, symbol: c.symbol || door, primitive: c.callee,
+        ...(authoredExposure ? { authoredExposure } : {}), ...(authoredVia ? { authoredVia } : {}),
+        ...(from ? { from } : {}), accepts, ...(returns !== undefined ? { returns } : {}),
+        ...(envSrn ? { envelope: envSrn } : {}), ...(guards !== undefined ? { guards } : {}),
+        ...(openBecause ? { open: { because: openBecause } } : {}),
+        ...(impactFloor ? { impact_floor: impactFloor } : {}), ...(mints && mints.length > 0 ? { mints } : {}),
+      });
+    } else if (CLIENT_CALLEES.has(c.callee)) {
+      const toRaw = strVal(objMember(cfg, "to")) ?? strVal(objMember(cfg, "queue"));
+      if (!toRaw) continue;
+      const to = c.callee === "queueClient" ? normalizeQueueTarget(toRaw) : toRaw;
+      const from = strVal(objMember(cfg, "from")) ?? svcSrn(file.service);
+      const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (c.callee === "queueClient" ? "queue:push" : undefined);
+      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
+      const extracted = extractBoundaryMethods(c, objMember(cfg, "calls"), file.path, idx, authoredEnv, findings);
+      const explicitIn = readSrnList(objMember(cfg, "in"), file.path, idx) ?? [];
+      const explicitOut = readSrnList(objMember(cfg, "out"), file.path, idx) ?? [];
+      const inList = [...new Set([...explicitIn, ...extracted.inObjs])];
+      const outList = c.callee === "queueClient" ? [] : [...new Set([...explicitOut, ...extracted.outObjs])];
+      const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
+      const openBecause = strVal(objMember(objMember(cfg, "open"), "because"));
+      const pin = strVal(objMember(cfg, "pin"));
+      const binding = strVal(objMember(cfg, "binding"));
+      const envelope = authoredEnv ?? extracted.derivedEnv;
+      clients.push({
+        from, to, service: file.service, file: file.path, line: c.line, symbol: c.symbol || c.callee,
+        primitive: c.callee, ...(authoredVia ? { authoredVia } : {}), ...(binding ? { binding } : {}),
+        in: inList, out: outList, ...(envelope ? { envelope } : {}), ...(guards !== undefined ? { guards } : {}),
+        ...(openBecause ? { open: { because: openBecause } } : {}), ...(pin ? { pin } : {}),
+      });
+    }
+  }
+
+  findings.push(...detectRawTransports(file, toks, governedRanges, infra));
+  return { objects, envelopes, transitions, doors, clients, reads, findings };
+}
