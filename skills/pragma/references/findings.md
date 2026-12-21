@@ -193,3 +193,34 @@ Every diagnostic slug emitted by `@sibylline-labs/pragma` (`pragma lint`, `pragm
 | `push-failed` | cli | `pragma push` received a non-2xx HTTP status or network error from the registry URL. |
 | `verbose-fetch-set` | cli | `BUN_CONFIG_VERBOSE_FETCH` is set, which can leak Authorization headers. Unset it before running `pragma`. |
 | `cli-usage` | cli | Unknown command, invalid flag, or wrong positional arguments. Run `pragma --help`. |
+
+---
+
+## Pragma 1.0.0-alpha1 Gates (`pragma-v1` / `pragma v1`)
+
+| Slug | Gate | Tier | Cause & Fix |
+|---|---|---|---|
+| `boundary-raw-transport` | G-Boundary | error | Raw `.fetch(...)` / `.send(...)` / `.sendBatch(...)` outside a governed client. Wrap inside `defineClient` / `bffClient` / `rpcBoundary` / `queueClient`. |
+| `boundary-type-missing` | G-Boundary | error | Missing or untyped (`any`, `unknown`, `Response`, scalar, inline literal) boundary annotation. Annotate with a registered `@pragma:obj` / `@pragma:wire` type. |
+| `obj-type-unresolvable` | G-Boundary | error | Type cannot resolve to `@pragma:obj` / `@pragma:wire` within bounded AST depth. Add `@pragma:obj` / `@pragma:wire` and break cyclic barrels. |
+| `via-config-mismatch` | G-Boundary | error / warn | Exposure or transport `via` contradicts (error) or redundantly restates (warn) `cloudflare.config.ts` / `wrangler.*`. Align or omit redundant field. |
+| `mint-owner-violation` | G-Mint | error | Service mints a `minted` state owned by another service. Move the transition to the owning service. |
+| `mint-unanchored` | G-Mint | error | Transition mints a state with `anchor: null`. Declare a cryptographic secret or probed external resource anchor. |
+| `anchor-unprobed` | G-Mint | error | External `srn:res:...` trust anchor lacks a `probe` contract string. Add a non-empty `probe` string. |
+| `trust-unanchored-path` | G-Trust | error | External door reaches a non-open internal target or `srn:res:public-web/...` with empty `trust_anchors`. Require an anchored minted state or declare `open: { because }`. |
+| `trust-anchor-unobserved` | G-Trust | error | External `srn:res:...` anchor has `observed: false`. Run and verify its probe before trusting the transition. |
+| `trust-self-forgeable` | G-Trust | error | `independent: true` state has an anchor formula satisfiable solely by estate-held secrets (e.g. mixed `anyOf`). Require an external anchor via `allOf`. |
+| `contract-target-missing` | G-Contract | error | `defineClient` targets an undeclared `srn:door:...` with no cross-repo `pin`. Declare the door via `defineDoor` or fix the SRN. |
+| `contract-in-mismatch` | G-Contract | error | Caller/producer sends an input object state not accepted by the target door. Align `in` with door `accepts`. |
+| `contract-out-mismatch` | G-Contract | error | Caller expects a return object state absent from door `returns`. Align client return types with door `returns`. |
+| `contract-version-mismatch` | G-Contract | error | Caller and door share a base `srn:obj:` or `srn:wire:` SRN with mismatched `@<ver>`. Align `@<major>` on both sides. |
+| `contract-envelope-mismatch` | G-Contract | error | Caller and door (or modular clients sharing an edge) disagree on `srn:wire:...` envelope. Standardize one `@pragma:wire` envelope. |
+| `contract-pin-unmeasured` | G-Contract | warn / error (`--strict`) | Degraded cross-repo `@<sha>` pin lacks an object-scoped `unchanged-at-pin` cache proof. Refresh pin cache or rerun without `--strict` locally. |
+| `posture-trust-lost` | G-Posture | error | Base -> head edge or transition lost a mandatory trust anchor or became self-forgeable. Restore mandatory trust anchors. |
+| `posture-state-widened` | G-Posture | error | Base -> head door or edge widened accepted state (`minted -> entry` or weaker state in `order`). Restore stricter required state. |
+| `posture-guard-removed` | G-Posture | error | Base -> head door or edge removed a declared guard. Restore the removed guard. |
+| `posture-new-unanchored-path` | G-Posture | error | Base -> head introduced a new unanchored path from an external door to a non-open internal target. Require an anchored minted state. |
+| `posture-exposure-widened` | G-Posture | warn | Advisory: door widened exposure, changed to `open`, or added a new external door. Confirm exposure is intentional. |
+| `obj-state-orphaned` | G-Coherence | error | Non-terminal `minted` state has zero downstream consumers. Consume at a boundary or mark `terminal: true`. |
+| `derived-param-missing` | G-Coherence | error | Service participating in a `derived_from` object lacks a `reads` edge for a governed parameter SRN. Declare `@pragma:key` on its `Env`. |
+| `env-anchor-mismatch` | G-Coherence | error | Transition or edge mixes anchor environments or carries a non-matching env anchor (e.g. `dev` into `prod`). Bind matching env anchors only. |

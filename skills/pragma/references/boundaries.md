@@ -1,4 +1,47 @@
-# Declarative Boundary Policies & Graphs Reference
+# Declarative Boundary Policies, 1.0.0-alpha1 Gates & Graphs Reference
+
+## Pragma 1.0.0-alpha1 CLI, Six Gates & Pin Verification
+
+`pragma-v1` (or `pragma v1`) runs pure TypeScript AST extraction and enforces all six gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`) without `tsc` or `ast-grep`.
+
+```bash
+# Run all single-snapshot gates (G-Boundary, G-Mint, G-Trust, G-Contract, G-Coherence)
+pragma-v1 lint . --format text
+pragma-v1 lint . --json                          # or --format json ({ ok, errors, warnings, findings })
+pragma-v1 lint . --pin-cache pragma.pins.json --strict
+
+# Render deterministic GraphV1 JSON, Mermaid flowchart, or self-contained zero-CDN HTML
+pragma-v1 graph . --format json --out graph.json
+pragma-v1 graph . --format mermaid --direction LR --include-reads
+pragma-v1 graph . --format html --out architecture.html
+pragma-v1 graph --graph graph.json --format mermaid
+
+# G-Posture base..HEAD check and diff (accepts a git ref OR a saved GraphV1 JSON file)
+pragma-v1 check --base origin/main --cwd . --json
+pragma-v1 check base.json .
+pragma-v1 diff --base origin/main --cwd . --format md   # md | text | json | mermaid | html
+```
+
+### Object-Scoped Cross-Repo Pin Degradation (`--strict`)
+
+When a `defineClient` carries `pin: "<ref-or-sha>"` targeting an external service outside the local workspace:
+- **Reachable cached contract (`reachable: true`):** verified directly against the pinned door contract (`status: "pinned"`).
+- **Degraded remote, cached object digests match:** reported as `unchanged-at-pin` locally (exit `0`), and failed closed with `contract-pin-unmeasured` under `--strict` / CI (exit `1`).
+- **Degraded remote, no matching object cache:** warns with `contract-pin-unmeasured` locally (`status: "unmeasured"`, exit `0`), and fails closed under `--strict` / CI (exit `1`).
+
+### GitHub Action (`1.0.0-alpha1` Mode)
+
+```yaml
+- uses: sibylline-labs/pragma@v1
+  with:
+    schema-version: 1.0.0-alpha1
+    base-ref: ${{ github.event.pull_request.base.sha }}
+    strict: "true"
+```
+
+---
+
+## Legacy 0.8.0 Boundary Policies (`pragma check`)
 
 `pragma check` enforces bounded-context rules declared in `pragma.boundaries.yaml`, `pragma.boundaries.yml`, `pragma.boundaries.json`, or statically parsed `pragma.boundaries.ts` (discovered in that order at the repository root, or passed with `--policy <file>`).
 

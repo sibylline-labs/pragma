@@ -18,6 +18,22 @@ inputs:
     description: Optional JSON file of evaluated Worker configs by service, read instead of their cloudflare.config.ts or wrangler files.
     required: false
     default: ""
+  schema-version:
+    description: Pragma grammar version to run (`0.8.0` default, or `1.0.0-alpha1` / `v1`).
+    required: false
+    default: "0.8.0"
+  observations:
+    description: Optional JSON file of external trust-anchor observations for `1.0.0-alpha1` runs.
+    required: false
+    default: ""
+  pin-cache:
+    description: Optional JSON file of cross-repo object-scoped pin cache entries for `1.0.0-alpha1` runs.
+    required: false
+    default: ""
+  strict:
+    description: Fail closed on degraded cross-repo pins in `1.0.0-alpha1` runs (`true` or `false`).
+    required: false
+    default: "true"
   run-lint:
     description: Run pragma lint (`true` or `false`).
     required: false
@@ -61,8 +77,12 @@ runs:
       shell: bash
       env:
         ASTGREP_VERSION: ${{ inputs.ast-grep-version }}
+        PRAGMA_SCHEMA_VERSION: ${{ inputs.schema-version }}
       run: |
         set -euo pipefail
+        if [ "$PRAGMA_SCHEMA_VERSION" = "v1" ] || [ "$PRAGMA_SCHEMA_VERSION" = "1.0.0-alpha1" ]; then
+          exit 0
+        fi
         if command -v ast-grep >/dev/null 2>&1; then
           ast-grep --version
           exit 0
@@ -99,6 +119,10 @@ runs:
         PRAGMA_WORKDIR: ${{ inputs.working-directory }}
         PRAGMA_POLICY: ${{ inputs.policy }}
         PRAGMA_WRANGLER_JSON: ${{ inputs.wrangler-json }}
+        PRAGMA_SCHEMA_VERSION: ${{ inputs.schema-version }}
+        PRAGMA_OBSERVATIONS: ${{ inputs.observations }}
+        PRAGMA_PIN_CACHE: ${{ inputs.pin-cache }}
+        PRAGMA_STRICT: ${{ inputs.strict }}
         PRAGMA_BASE_REF: ${{ inputs.base-ref }}
         PRAGMA_RUN_LINT: ${{ inputs.run-lint }}
         PRAGMA_RUN_CHECK: ${{ inputs.run-check }}

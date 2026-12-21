@@ -56,7 +56,7 @@ class IssuedInvoice(BaseModel):
 T = TypeVar("T")
 
 
-# @pragma:env srn:env:acme-billing/ApiEnvelope@1
+# @pragma:wire srn:wire:acme-billing/ApiEnvelope@1
 class ApiEnvelope(BaseModel, Generic[T]):
     ok: bool
     data: T | None = None

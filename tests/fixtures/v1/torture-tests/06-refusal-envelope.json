@@ -14,13 +14,13 @@
       "via": "binding",
       "accepts": ["srn:obj:acme-gateway/Session#verified@1"],
       "returns": ["srn:obj:acme-orders/OrderReceipt#issued@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "declarations": [{ "path": "apps/acme-orders/src/submit.ts", "line": 8, "symbol": "submitDoor", "primitive": "defineDoor" }],
       "provenance": "authored"
     },
     {
-      "id": "srn:env:acme-gateway/ApiResult@1",
-      "kind": "env",
+      "id": "srn:wire:acme-gateway/ApiResult@1",
+      "kind": "wire",
       "name": "ApiResult@1",
       "owner": "acme-gateway",
       "version": "1",
@@ -31,7 +31,7 @@
         { "code": "rate_limited", "retryable": true },
         { "code": "upstream_unavailable", "retryable": true }
       ],
-      "declarations": [{ "path": "packages/contracts/src/envelope.ts", "line": 4, "symbol": "ApiResult", "primitive": "@pragma:env" }],
+      "declarations": [{ "path": "packages/contracts/src/envelope.ts", "line": 4, "symbol": "ApiResult", "primitive": "@pragma:wire" }],
       "provenance": "authored"
     },
     {
@@ -73,7 +73,7 @@
       "via": "binding",
       "in": ["srn:obj:acme-gateway/Session#verified@1"],
       "out": ["srn:obj:acme-orders/OrderReceipt#issued@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "trust_anchors": { "srn": "srn:secret:acme-gateway/SESSION_SIGNING_KEY" },
       "declarations": [{ "path": "apps/acme-gateway/src/orders.ts", "line": 12, "symbol": "ordersClient", "primitive": "defineClient" }],
       "provenance": "derived"

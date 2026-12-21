@@ -55,8 +55,8 @@ describe("v1 golden estate and 7 edge-case torture fixtures", () => {
     expect(forwardEdge?.type === "calls" && forwardEdge.in).toEqual([OPAQUE_HTTP_RAW_SRN]);
 
     const refusal = loadGraphFixture(join(TORTURE_DIR, "06-refusal-envelope.json"));
-    const envNode = refusal.nodes.find((n) => n.id === "srn:env:acme-gateway/ApiResult@1");
-    expect(envNode?.refusals?.some((r) => r.code === "rate_limited" && r.retryable === true)).toBe(true);
+    const wireNode = refusal.nodes.find((n) => n.id === "srn:wire:acme-gateway/ApiResult@1");
+    expect(wireNode?.refusals?.some((r) => r.code === "rate_limited" && r.retryable === true)).toBe(true);
     const submitEdge = refusal.edges.find((e) => e.type === "calls");
     expect(submitEdge?.type === "calls" && submitEdge.out).toEqual(["srn:obj:acme-orders/OrderReceipt#issued@1"]);
 

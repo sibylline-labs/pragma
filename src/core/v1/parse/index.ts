@@ -1,0 +1,102 @@
+/**
+ * Pure in-memory workspace parser entrypoint for pragma 1.0.0-alpha1 (zero I/O).
+ * On-disk workspace discovery lives in `src/io/v1/workspace.ts`.
+ */
+
+import type { V1Finding } from "../../../contracts/v1/index";
+import type { ServiceInfraFacts } from "./infra";
+import type {
+  ParsedClientDecl,
+  ParsedDoorDecl,
+  ParsedEnvelopeDecl,
+  ParsedObjectDecl,
+  ParsedReadDecl,
+  ParsedTransitionDecl,
+  ParsedWorkspaceV1,
+} from "./ir";
+import { extractTsPrimitives, type TsFileExtractResult } from "./primitives";
+import { WorkspaceTypeIndex, type SourceFileInput, type TypeIndexOptions } from "./type-index";
+
+export { buildServiceInfraFacts, deriveClientVia, type ServiceInfraFacts } from "./infra";
+export type {
+  ParsedClientDecl,
+  ParsedDoorDecl,
+  ParsedDoorMint,
+  ParsedEnvelopeDecl,
+  ParsedObjectDecl,
+  ParsedReadDecl,
+  ParsedTransitionDecl,
+  ParsedWorkspaceV1,
+} from "./ir";
+export { extractTsPrimitives, parseAnchorExpr, type TsFileExtractResult } from "./primitives";
+export {
+  WorkspaceTypeIndex,
+  type BoundaryTypeResolution,
+  type SourceFileInput,
+  type TypeIndexEntry,
+  type TypeIndexOptions,
+  type TypeResolveResult,
+} from "./type-index";
+
+export type LanguageFileExtractor = (
+  file: SourceFileInput,
+  typeIndex: WorkspaceTypeIndex,
+  infra: ServiceInfraFacts | undefined,
+) => Partial<TsFileExtractResult>;
+
+export interface ParseV1SourcesOptions {
+  readonly source?: string;
+  readonly infraByService?: ReadonlyMap<string, ServiceInfraFacts>;
+  readonly typeIndexOptions?: TypeIndexOptions;
+  /** Optional pluggable extractor for non-TS languages (such as Python). */
+  readonly pyExtractor?: LanguageFileExtractor;
+}
+
+/** Pure in-memory workspace parser (zero filesystem I/O). */
+export function parseV1Sources(
+  files: readonly SourceFileInput[],
+  opts: ParseV1SourcesOptions = {},
+): ParsedWorkspaceV1 {
+  const infraByService = opts.infraByService ?? new Map<string, ServiceInfraFacts>();
+  const typeIndex = new WorkspaceTypeIndex(files, opts.typeIndexOptions);
+  const serviceSet = new Set<string>();
+  const objects: ParsedObjectDecl[] = [];
+  const envelopes: ParsedEnvelopeDecl[] = [];
+  const transitions: ParsedTransitionDecl[] = [];
+  const doors: ParsedDoorDecl[] = [];
+  const clients: ParsedClientDecl[] = [];
+  const reads: ParsedReadDecl[] = [];
+  const parseFindings: V1Finding[] = [];
+
+  for (const svc of infraByService.keys()) serviceSet.add(svc);
+
+  for (const file of files) {
+    serviceSet.add(file.service);
+    const extracted =
+      file.lang === "py"
+        ? opts.pyExtractor?.(file, typeIndex, infraByService.get(file.service))
+        : extractTsPrimitives(file, typeIndex, infraByService.get(file.service));
+    if (!extracted) continue;
+    if (extracted.objects) objects.push(...extracted.objects);
+    if (extracted.envelopes) envelopes.push(...extracted.envelopes);
+    if (extracted.transitions) transitions.push(...extracted.transitions);
+    if (extracted.doors) doors.push(...extracted.doors);
+    if (extracted.clients) clients.push(...extracted.clients);
+    if (extracted.reads) reads.push(...extracted.reads);
+    if (extracted.findings) parseFindings.push(...extracted.findings);
+  }
+
+  return {
+    source: opts.source ?? "local",
+    services: [...serviceSet].sort(),
+    objects,
+    envelopes,
+    transitions,
+    doors,
+    clients,
+    reads,
+    infraByService,
+    typeIndex,
+    parseFindings,
+  };
+}

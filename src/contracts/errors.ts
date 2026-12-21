@@ -3,6 +3,8 @@
  * Every slug listed here maps 1:1 to a `### <slug>` heading in `docs/ERRORS.md`.
  */
 
+import { V1_FINDING_SLUGS, type V1FindingSlug } from "./v1/vocab";
+
 export const SEAM_SLUGS = [
   "seam-marker-unlifted",
   "seam-line-comment",
@@ -187,7 +189,8 @@ export type ErrorSlug =
   | GraphTargetSlug
   | BoundaryRule
   | PolicySlug
-  | RuntimeSlug;
+  | RuntimeSlug
+  | V1FindingSlug;
 
 export const ALL_ERROR_SLUGS: readonly ErrorSlug[] = [
   ...SEAM_SLUGS,
@@ -203,6 +206,7 @@ export const ALL_ERROR_SLUGS: readonly ErrorSlug[] = [
   ...BOUNDARY_RULES,
   ...POLICY_SLUGS,
   ...RUNTIME_SLUGS,
+  ...V1_FINDING_SLUGS,
 ];
 
 export interface PragmaFailure<TSlug extends ErrorSlug = ErrorSlug> {

@@ -2,7 +2,7 @@
  * Structural Zod schemas for pragma `graph-schema 1.0.0-alpha1`.
  * Hard clean break: 8 flat node kinds, 2 edge types (calls, reads),
  * recursive boolean TrustAnchorExpr with zero custody metadata flags,
- * and typed refusal unions attached to `srn:env:` nodes.
+ * and typed refusal unions attached to `srn:wire:` nodes.
  */
 
 import { z } from "zod";
@@ -13,7 +13,6 @@ import {
   V1AnchorSrnSchema,
   V1DoorExposureSchema,
   V1EnvSlugSchema,
-  V1EnvSrnSchema,
   V1FindingSlugSchema,
   V1GateNameSchema,
   V1ImpactFloorSchema,
@@ -24,6 +23,7 @@ import {
   V1ReadTargetSrnSchema,
   V1SrnSchema,
   V1ViaSchema,
+  V1WireSrnSchema,
 } from "./vocab";
 
 export * from "./vocab";
@@ -98,7 +98,7 @@ export const V1NodeSchema = z
     via: V1ViaSchema.optional(),
     accepts: z.array(V1ObjSrnSchema).optional(),
     returns: z.array(V1ObjSrnSchema).optional(),
-    envelope: V1EnvSrnSchema.optional(),
+    envelope: V1WireSrnSchema.optional(),
     guards: z.array(V1SrnSchema).optional(),
     open: V1OpenReasonSchema.optional(),
     impact_floor: V1ImpactFloorSchema.optional(),
@@ -117,8 +117,8 @@ export const V1NodeSchema = z
     message: "node kind must match SRN scheme",
     path: ["kind"],
   })
-  .refine((n) => n.refusals === undefined || n.kind === "env", {
-    message: "refusals may only appear on srn:env nodes",
+  .refine((n) => n.refusals === undefined || n.kind === "wire", {
+    message: "refusals may only appear on srn:wire nodes",
     path: ["refusals"],
   });
 export type V1Node = z.infer<typeof V1NodeSchema>;
@@ -132,7 +132,7 @@ export const V1CallEdgeSchema = z
     via: V1ViaSchema,
     in: z.array(V1ObjSrnSchema),
     out: z.array(V1ObjSrnSchema),
-    envelope: V1EnvSrnSchema.optional(),
+    envelope: V1WireSrnSchema.optional(),
     guards: z.array(V1SrnSchema).optional(),
     open: V1OpenReasonSchema.optional(),
     pin: z.string().min(1).max(V1_FIELD_BOUNDS.pin).optional(),

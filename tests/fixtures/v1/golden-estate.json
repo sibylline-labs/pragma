@@ -14,7 +14,7 @@
       "via": "binding",
       "accepts": ["srn:obj:acme-accounts/Session#raw@1"],
       "returns": ["srn:obj:acme-accounts/Session#verified@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1"
+      "envelope": "srn:wire:acme-gateway/ApiResult@1"
     },
     {
       "id": "srn:door:acme-events/ingest",
@@ -26,7 +26,7 @@
       "exposure": "queue",
       "via": "queue:pull",
       "accepts": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
-      "envelope": "srn:env:acme-events/QueueEnvelope@1"
+      "envelope": "srn:wire:acme-events/QueueEnvelope@1"
     },
     {
       "id": "srn:door:acme-gateway/bff",
@@ -39,7 +39,7 @@
       "via": "https",
       "accepts": ["srn:obj:acme-accounts/Session#raw@1"],
       "returns": ["srn:obj:acme-accounts/Session#verified@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "guards": ["srn:flag:acme-gateway/BFF_ENABLED"],
       "impact_floor": "U1"
     },
@@ -81,7 +81,7 @@
       "via": "binding",
       "accepts": ["srn:obj:acme-accounts/Session#verified@1"],
       "returns": ["srn:obj:acme-product/OrderReceipt#issued@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "guards": ["srn:flag:acme-product/ORDERS_ENABLED"]
     },
     {
@@ -93,20 +93,20 @@
       "provenance": "derived"
     },
     {
-      "id": "srn:env:acme-events/QueueEnvelope@1",
-      "kind": "env",
+      "id": "srn:wire:acme-events/QueueEnvelope@1",
+      "kind": "wire",
       "name": "QueueEnvelope@1",
       "owner": "acme-events",
-      "declarations": [{ "path": "packages/contracts/src/events.ts", "line": 4, "symbol": "QueueEnvelope", "primitive": "@pragma:env" }],
+      "declarations": [{ "path": "packages/contracts/src/events.ts", "line": 4, "symbol": "QueueEnvelope", "primitive": "@pragma:wire" }],
       "provenance": "authored",
       "version": "1"
     },
     {
-      "id": "srn:env:acme-gateway/ApiResult@1",
-      "kind": "env",
+      "id": "srn:wire:acme-gateway/ApiResult@1",
+      "kind": "wire",
       "name": "ApiResult@1",
       "owner": "acme-gateway",
-      "declarations": [{ "path": "packages/contracts/src/session.ts", "line": 22, "symbol": "ApiResult", "primitive": "@pragma:env" }],
+      "declarations": [{ "path": "packages/contracts/src/session.ts", "line": 22, "symbol": "ApiResult", "primitive": "@pragma:wire" }],
       "provenance": "authored",
       "version": "1",
       "refusals": [
@@ -270,7 +270,7 @@
       "via": "https",
       "in": ["srn:obj:acme-accounts/Session#raw@1"],
       "out": ["srn:obj:acme-accounts/Session#verified@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "trust_anchors": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
       "declarations": [{ "path": "apps/acme-web/src/client.ts", "line": 5, "symbol": "bff", "primitive": "defineClient" }],
       "provenance": "authored"
@@ -283,7 +283,7 @@
       "via": "queue:pull",
       "in": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
       "out": [],
-      "envelope": "srn:env:acme-events/QueueEnvelope@1",
+      "envelope": "srn:wire:acme-events/QueueEnvelope@1",
       "trust_anchors": { "srn": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET" },
       "declarations": [{ "path": "apps/acme-events/src/consumer.ts", "line": 4, "symbol": "eventsConsumer", "primitive": "defineDoor" }],
       "provenance": "derived"
@@ -296,7 +296,7 @@
       "via": "binding",
       "in": ["srn:obj:acme-accounts/Session#raw@1"],
       "out": ["srn:obj:acme-accounts/Session#verified@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "trust_anchors": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
       "declarations": [{ "path": "apps/acme-gateway/src/doors.ts", "line": 24, "symbol": "accountsRpc", "primitive": "defineClient" }],
       "provenance": "derived"
@@ -309,7 +309,7 @@
       "via": "binding",
       "in": ["srn:obj:acme-accounts/Session#verified@1"],
       "out": ["srn:obj:acme-product/OrderReceipt#issued@1"],
-      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "envelope": "srn:wire:acme-gateway/ApiResult@1",
       "guards": ["srn:flag:acme-gateway/ORDERS_READ", "srn:flag:acme-gateway/ORDERS_WRITE"],
       "trust_anchors": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
       "declarations": [
@@ -326,7 +326,7 @@
       "via": "queue:push",
       "in": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
       "out": [],
-      "envelope": "srn:env:acme-events/QueueEnvelope@1",
+      "envelope": "srn:wire:acme-events/QueueEnvelope@1",
       "trust_anchors": { "srn": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET" },
       "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 28, "symbol": "eventsQueue", "primitive": "defineClient" }],
       "provenance": "derived"
