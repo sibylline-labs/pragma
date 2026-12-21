@@ -1,0 +1,385 @@
+{
+  "schema_version": "1.0.0-alpha1",
+  "source": "acme-estate",
+  "generated_at": "2026-06-01T00:00:00.000Z",
+  "nodes": [
+    {
+      "id": "srn:door:acme-accounts/verify",
+      "kind": "door",
+      "name": "acme-accounts/verify",
+      "owner": "acme-accounts",
+      "declarations": [{ "path": "apps/acme-accounts/src/verify.ts", "line": 18, "symbol": "verifyDoor", "primitive": "defineDoor" }],
+      "provenance": "authored",
+      "exposure": "binding",
+      "via": "binding",
+      "accepts": ["srn:obj:acme-accounts/Session#raw@1"],
+      "returns": ["srn:obj:acme-accounts/Session#verified@1"],
+      "envelope": "srn:env:acme-gateway/ApiResult@1"
+    },
+    {
+      "id": "srn:door:acme-events/ingest",
+      "kind": "door",
+      "name": "acme-events/ingest",
+      "owner": "acme-events",
+      "declarations": [{ "path": "apps/acme-events/src/consumer.ts", "line": 4, "symbol": "eventsConsumer", "primitive": "defineDoor" }],
+      "provenance": "authored",
+      "exposure": "queue",
+      "via": "queue:pull",
+      "accepts": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
+      "envelope": "srn:env:acme-events/QueueEnvelope@1"
+    },
+    {
+      "id": "srn:door:acme-gateway/bff",
+      "kind": "door",
+      "name": "acme-gateway/bff",
+      "owner": "acme-gateway",
+      "declarations": [{ "path": "apps/acme-gateway/src/doors.ts", "line": 6, "symbol": "bffDoor", "primitive": "defineDoor" }],
+      "provenance": "authored",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-accounts/Session#raw@1"],
+      "returns": ["srn:obj:acme-accounts/Session#verified@1"],
+      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "guards": ["srn:flag:acme-gateway/BFF_ENABLED"],
+      "impact_floor": "U1"
+    },
+    {
+      "id": "srn:door:acme-gateway/bff-public",
+      "kind": "door",
+      "name": "acme-gateway/bff-public",
+      "owner": "acme-gateway",
+      "declarations": [{ "path": "apps/acme-gateway/src/doors.ts", "line": 16, "symbol": "bffPublicDoor", "primitive": "defineDoor" }],
+      "provenance": "authored",
+      "exposure": "public",
+      "via": "https",
+      "accepts": ["srn:obj:acme-site/BeaconEvent#raw@1"],
+      "guards": [],
+      "open": { "because": "anonymous landing page telemetry" },
+      "impact_floor": "U0"
+    },
+    {
+      "id": "srn:door:acme-ingest/webhook",
+      "kind": "door",
+      "name": "acme-ingest/webhook",
+      "owner": "acme-ingest",
+      "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 14, "symbol": "webhookDoor", "primitive": "defineDoor" }],
+      "provenance": "authored",
+      "exposure": "webhook",
+      "via": "https",
+      "accepts": ["srn:obj:acme-ingest/WebhookEvent#raw@1"],
+      "mints": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
+      "impact_floor": "U1"
+    },
+    {
+      "id": "srn:door:acme-product/orders",
+      "kind": "door",
+      "name": "acme-product/orders",
+      "owner": "acme-product",
+      "declarations": [{ "path": "apps/acme-product/src/orders.ts", "line": 4, "symbol": "ordersDoor", "primitive": "defineDoor" }],
+      "provenance": "authored",
+      "exposure": "binding",
+      "via": "binding",
+      "accepts": ["srn:obj:acme-accounts/Session#verified@1"],
+      "returns": ["srn:obj:acme-product/OrderReceipt#issued@1"],
+      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "guards": ["srn:flag:acme-product/ORDERS_ENABLED"]
+    },
+    {
+      "id": "srn:door:acme-web/app",
+      "kind": "door",
+      "name": "acme-web/app",
+      "owner": "acme-web",
+      "declarations": [{ "path": "apps/acme-web/src/client.ts", "line": 5, "symbol": "bff", "primitive": "defineClient" }],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:env:acme-events/QueueEnvelope@1",
+      "kind": "env",
+      "name": "QueueEnvelope@1",
+      "owner": "acme-events",
+      "declarations": [{ "path": "packages/contracts/src/events.ts", "line": 4, "symbol": "QueueEnvelope", "primitive": "@pragma:env" }],
+      "provenance": "authored",
+      "version": "1"
+    },
+    {
+      "id": "srn:env:acme-gateway/ApiResult@1",
+      "kind": "env",
+      "name": "ApiResult@1",
+      "owner": "acme-gateway",
+      "declarations": [{ "path": "packages/contracts/src/session.ts", "line": 22, "symbol": "ApiResult", "primitive": "@pragma:env" }],
+      "provenance": "authored",
+      "version": "1",
+      "refusals": [
+        { "code": "unauthorized", "retryable": false },
+        { "code": "upstream_unavailable", "retryable": true }
+      ]
+    },
+    {
+      "id": "srn:flag:acme-gateway/BFF_ENABLED",
+      "kind": "flag",
+      "name": "acme-gateway/BFF_ENABLED",
+      "owner": "acme-gateway",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:flag:acme-product/ORDERS_ENABLED",
+      "kind": "flag",
+      "name": "acme-product/ORDERS_ENABLED",
+      "owner": "acme-product",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:obj:acme-accounts/Session",
+      "kind": "obj",
+      "name": "Session",
+      "owner": "acme-accounts",
+      "declarations": [{ "path": "packages/contracts/src/session.ts", "line": 2, "symbol": "SessionObj", "primitive": "defineObject" }],
+      "provenance": "authored",
+      "states": {
+        "raw": { "kind": "entry" },
+        "verified": { "kind": "minted", "owner": "acme-accounts" },
+        "revoked": { "kind": "minted", "owner": "acme-accounts", "terminal": true }
+      },
+      "order": [["raw", "verified"], ["verified", "revoked"]],
+      "alias": "User Session"
+    },
+    {
+      "id": "srn:obj:acme-ingest/WebhookEvent",
+      "kind": "obj",
+      "name": "WebhookEvent",
+      "owner": "acme-ingest",
+      "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 6, "symbol": "WebhookObj", "primitive": "defineObject" }],
+      "provenance": "authored",
+      "states": {
+        "raw": { "kind": "entry" },
+        "verified": { "kind": "minted", "owner": "acme-ingest" }
+      },
+      "order": [["raw", "verified"]]
+    },
+    {
+      "id": "srn:obj:acme-product/OrderReceipt",
+      "kind": "obj",
+      "name": "OrderReceipt",
+      "owner": "acme-product",
+      "declarations": [{ "path": "packages/contracts/src/session.ts", "line": 18, "symbol": "OrderReceipt", "primitive": "@pragma:obj" }],
+      "provenance": "authored",
+      "states": {
+        "issued": { "kind": "minted", "owner": "acme-product", "terminal": true }
+      }
+    },
+    {
+      "id": "srn:obj:acme-site/BeaconEvent",
+      "kind": "obj",
+      "name": "BeaconEvent",
+      "owner": "acme-site",
+      "declarations": [{ "path": "apps/acme-site/src/beacon.ts", "line": 3, "symbol": "BeaconEvent", "primitive": "@pragma:obj" }],
+      "provenance": "authored",
+      "states": {
+        "raw": { "kind": "entry" }
+      }
+    },
+    {
+      "id": "srn:res:cloudflare/queue/events",
+      "kind": "res",
+      "name": "cloudflare/queue/events",
+      "owner": "cloudflare",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:secret:acme-accounts/SESSION_HMAC_KEY",
+      "kind": "secret",
+      "name": "acme-accounts/SESSION_HMAC_KEY",
+      "owner": "acme-accounts",
+      "declarations": [{ "path": "apps/acme-accounts/src/verify.ts", "line": 3, "symbol": "SESSION_HMAC_KEY", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET",
+      "kind": "secret",
+      "name": "acme-ingest/WEBHOOK_HMAC_SECRET",
+      "owner": "acme-ingest",
+      "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 3, "symbol": "WEBHOOK_HMAC_SECRET", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "srn:svc:acme-accounts",
+      "kind": "svc",
+      "name": "acme-accounts",
+      "owner": "acme-accounts",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-events",
+      "kind": "svc",
+      "name": "acme-events",
+      "owner": "acme-events",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-gateway",
+      "kind": "svc",
+      "name": "acme-gateway",
+      "owner": "acme-gateway",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-ingest",
+      "kind": "svc",
+      "name": "acme-ingest",
+      "owner": "acme-ingest",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-product",
+      "kind": "svc",
+      "name": "acme-product",
+      "owner": "acme-product",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-site",
+      "kind": "svc",
+      "name": "acme-site",
+      "owner": "acme-site",
+      "declarations": [],
+      "provenance": "derived"
+    },
+    {
+      "id": "srn:svc:acme-web",
+      "kind": "svc",
+      "name": "acme-web",
+      "owner": "acme-web",
+      "declarations": [],
+      "provenance": "derived"
+    }
+  ],
+  "edges": [
+    {
+      "id": "calls:srn:door:acme-web/app->srn:door:acme-gateway/bff",
+      "type": "calls",
+      "from": "srn:door:acme-web/app",
+      "to": "srn:door:acme-gateway/bff",
+      "via": "https",
+      "in": ["srn:obj:acme-accounts/Session#raw@1"],
+      "out": ["srn:obj:acme-accounts/Session#verified@1"],
+      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "trust_anchors": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-web/src/client.ts", "line": 5, "symbol": "bff", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "calls:srn:res:cloudflare/queue/events->srn:door:acme-events/ingest",
+      "type": "calls",
+      "from": "srn:res:cloudflare/queue/events",
+      "to": "srn:door:acme-events/ingest",
+      "via": "queue:pull",
+      "in": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
+      "out": [],
+      "envelope": "srn:env:acme-events/QueueEnvelope@1",
+      "trust_anchors": { "srn": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET" },
+      "declarations": [{ "path": "apps/acme-events/src/consumer.ts", "line": 4, "symbol": "eventsConsumer", "primitive": "defineDoor" }],
+      "provenance": "derived"
+    },
+    {
+      "id": "calls:srn:svc:acme-gateway->srn:door:acme-accounts/verify",
+      "type": "calls",
+      "from": "srn:svc:acme-gateway",
+      "to": "srn:door:acme-accounts/verify",
+      "via": "binding",
+      "in": ["srn:obj:acme-accounts/Session#raw@1"],
+      "out": ["srn:obj:acme-accounts/Session#verified@1"],
+      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "trust_anchors": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-gateway/src/doors.ts", "line": 24, "symbol": "accountsRpc", "primitive": "defineClient" }],
+      "provenance": "derived"
+    },
+    {
+      "id": "calls:srn:svc:acme-gateway->srn:door:acme-product/orders",
+      "type": "calls",
+      "from": "srn:svc:acme-gateway",
+      "to": "srn:door:acme-product/orders",
+      "via": "binding",
+      "in": ["srn:obj:acme-accounts/Session#verified@1"],
+      "out": ["srn:obj:acme-product/OrderReceipt#issued@1"],
+      "envelope": "srn:env:acme-gateway/ApiResult@1",
+      "guards": ["srn:flag:acme-gateway/ORDERS_READ", "srn:flag:acme-gateway/ORDERS_WRITE"],
+      "trust_anchors": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
+      "declarations": [
+        { "path": "apps/acme-gateway/src/doors.ts", "line": 36, "symbol": "productReadClient", "primitive": "defineClient" },
+        { "path": "apps/acme-gateway/src/doors.ts", "line": 43, "symbol": "productWriteClient", "primitive": "defineClient" }
+      ],
+      "provenance": "derived"
+    },
+    {
+      "id": "calls:srn:svc:acme-ingest->srn:res:cloudflare/queue/events",
+      "type": "calls",
+      "from": "srn:svc:acme-ingest",
+      "to": "srn:res:cloudflare/queue/events",
+      "via": "queue:push",
+      "in": ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
+      "out": [],
+      "envelope": "srn:env:acme-events/QueueEnvelope@1",
+      "trust_anchors": { "srn": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET" },
+      "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 28, "symbol": "eventsQueue", "primitive": "defineClient" }],
+      "provenance": "derived"
+    },
+    {
+      "id": "calls:srn:svc:acme-site->srn:door:acme-gateway/bff-public",
+      "type": "calls",
+      "from": "srn:svc:acme-site",
+      "to": "srn:door:acme-gateway/bff-public",
+      "via": "https",
+      "in": ["srn:obj:acme-site/BeaconEvent#raw@1"],
+      "out": [],
+      "guards": [],
+      "open": { "because": "anonymous landing page telemetry" },
+      "trust_anchors": null,
+      "declarations": [{ "path": "apps/acme-site/src/beacon.ts", "line": 7, "symbol": "beaconClient", "primitive": "defineClient" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "reads:srn:svc:acme-accounts->srn:secret:acme-accounts/SESSION_HMAC_KEY",
+      "type": "reads",
+      "from": "srn:svc:acme-accounts",
+      "to": "srn:secret:acme-accounts/SESSION_HMAC_KEY",
+      "required": true,
+      "declarations": [{ "path": "apps/acme-accounts/src/verify.ts", "line": 3, "symbol": "SESSION_HMAC_KEY", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    },
+    {
+      "id": "reads:srn:svc:acme-ingest->srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET",
+      "type": "reads",
+      "from": "srn:svc:acme-ingest",
+      "to": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET",
+      "required": true,
+      "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 3, "symbol": "WEBHOOK_HMAC_SECRET", "primitive": "@pragma:key" }],
+      "provenance": "authored"
+    }
+  ],
+  "transitions": [
+    {
+      "name": "verify-session-hmac",
+      "owner": "acme-accounts",
+      "from": ["srn:obj:acme-accounts/Session#raw@1"],
+      "to": "srn:obj:acme-accounts/Session#verified@1",
+      "anchor": { "srn": "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
+      "declarations": [{ "path": "apps/acme-accounts/src/verify.ts", "line": 8, "symbol": "verifySession", "primitive": "verifier" }]
+    },
+    {
+      "name": "verify-webhook-hmac",
+      "owner": "acme-ingest",
+      "from": ["srn:obj:acme-ingest/WebhookEvent#raw@1"],
+      "to": "srn:obj:acme-ingest/WebhookEvent#verified@1",
+      "anchor": { "srn": "srn:secret:acme-ingest/WEBHOOK_HMAC_SECRET" },
+      "declarations": [{ "path": "apps/acme-ingest/src/webhook.ts", "line": 20, "symbol": "verifyWebhook", "primitive": "verifier" }]
+    }
+  ]
+}

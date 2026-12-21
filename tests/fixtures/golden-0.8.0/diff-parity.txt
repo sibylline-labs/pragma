@@ -1,0 +1,4 @@
+status  differs
+nodes   +0 -0 ~0
+edges   +1 -0 ~0
+  + calls:srn:service:acme-runner-egress->srn:service:acme-runner-ctrl [binding]
