@@ -1,257 +1,197 @@
-# Pragma Syntax Reference
+# Authoring Reference
 
-Pragma lifts structured architecture declarations from TypeScript (`.ts`, `.tsx`) JSDoc comments (`/** ... */`) and Python (`.py`) function docstrings / `#` comment runs. Every authored marker is reconciled against lifted facts so misplaced pragmas fail loudly instead of silently disappearing.
+Pragma reads four kinds of declarations from TypeScript (`.ts`, `.tsx`, `.mts`) and Python (`.py`) source by bounded pure-AST scanning. Nothing is imported, type-checked or executed: every argument a primitive reads must be a static literal (strings, arrays, object/dict literals) or a reference to a declared `srn:` constant.
 
-Both canonical `@pragma:*` / `pragma:*` and backwards-compatible `eris:*` / `@eris:*` markers are supported.
-
-## `@pragma:calls` (aliases: `@pragma:seam`, `eris:seam`)
-
-Declares a runtime call from the enclosing function/method to another service or resource.
-
-```ts
-/**
- * @pragma:calls
- *   calls: srn:service:billing
- *   via: https
- *   gated_by: srn:flag:gateway/checkout_v2
- *   contract: srn:contract:billing/charge
- */
-export function routeCheckout() {}
-```
-
-Fields: `calls` (required SRN), `via`, `gated_by` (SRN or list; absent != `[]`), `contract` (SRN), `carries` (`<object>@<form>` list), `events` (message kinds this hop relays; the `calls` edge carries them as event SRNs).
-
-## `@pragma:key` (alias: `eris:key`)
-
-Declares an environment variable or secret directly on a TypeScript `*Env` property signature or Python `BaseSettings` `Field(alias=...)` / `Field(validation_alias=...)` field.
-
-```python
-class BillingSettings(BaseSettings):
-    # @pragma:key
-    #   type: secret
-    #   owner: finance
-    #   srn: srn:resource:stripe/service/stripe
-    stripe_secret: str = Field(alias="STRIPE_SECRET_KEY")
-```
-
-Fields: `type` (`secret | plain | tf`, required), `owner` (required), `required` (boolean), `srn` (target resource SRN), `category`, `trust_boundary`, `consumed_by` (SRN or list), `created_at` (`YYYY-MM-DD`).
-
-## `@pragma:uses` (alias: `eris:uses`)
-
-Declares consumption of a governed surface (flag, dynamic config, contract, resource).
-
-```ts
-/**
- * @pragma:uses
- *   uses:
- *     - srn:flag:gateway/checkout_v2
- */
-export function evaluateCheckout() {}
-```
-
-## `@pragma:emits` (alias: `eris:emits`)
-
-Declares either CDC domain events (`{domain}.{entity}.{action}` or event contract SRNs) or queue sends (`queue:` + versioned message kinds `{a}.{b}[.{c}][@<major>]`).
-
-```ts
-/**
- * @pragma:emits
- *   queue: billing-jobs
- *   emits:
- *     - billing.charge_requested@1
- */
-export function enqueueCharge() {}
-```
-
-## `@pragma:queue`
-
-Declares a queue consumer or producer handler and optional dead-letter queue for wrangler cross-checking.
-
-```python
-def process_charge():
-    """
-    @pragma:queue
-      queue: billing-jobs
-      role: consumer
-      dead_letter_queue: billing-dlq
-      messages: [charge.requested@1]
-    """
-```
-
-`messages:` names the kinds the handler moves. A consumer with `messages:` draws exactly the
-event edges `@pragma:consumes` draws; a producer with `messages:` draws the `emits` edges a
-queue `@pragma:emits` draws. On a queue an event catalogue governs, `messages:` is required
-(`queue-messages-missing`).
-
-## `@pragma:consumes` (alias: `eris:consumes`)
-
-Declares a handler that consumes typed events, from a queue (`queue:`) or from a service such as
-a bus (`from:`).
-
-```ts
-/**
- * @pragma:consumes
- *   from: srn:service:bus
- *   consumes: [gh.pull_request, ask]
- *   subjects: ["gh:pr"]
- *   role: handle
- */
-export function onBusEvent() {}
-```
-
-Fields: exactly one of `queue` (queue name or SRN) or `from` (service name or SRN); `consumes`
-(message kinds, required); `subjects`; `dead_letter_queue`; `role` (`handle`, `archive` or
-`relay`). It draws `service -consumes-> queue|bus` carrying the events, and
-`service -consumes-> event` per kind.
-
-## Event catalogues (`discover.kinds`)
-
-A catalogue states which message kinds a transport carries. The kinds stay in code; the manifest
-names where:
-
-```yaml
-discover:
-  paths: [apps, packages]
-  kinds:
-    - queue: events
-      catalogue: packages/contracts/src/events.ts#EVENT_CATALOGUE
-      envelope: estate-envelope@1
-    - bus: bus
-      catalogue: packages/contracts/src/bus.ts#BUS_TYPES
-      subjects: packages/contracts/src/bus.ts#BUS_SUBJECTS
-```
-
-A scalar `kinds: path.ts#Symbol` governs every queue. The symbol is a module-level `const`
-array (string literals, or calls whose first argument is one), a `const` object (quoted or bare
-keys; a string-literal array value becomes the kind's `actions`), or a string-literal union
-`type`. A kind is one to three lowercase segments with an optional `@<major>`. Each entry mints
-`srn:event:<service>/<kind>` nodes, owned by the declaring manifest's service. The reader never
-executes the file; a shape it cannot read is `kind-catalogue-unreadable` and suppresses that
-transport's catalogue gate instead of calling every kind unknown.
-
-## Declarative descriptors (no pragma)
-
-A framework or codebase can state flows in code that `pragma` reads statically (doors use
-`defineEntrypoint`, under `@pragma:entry` below):
-
-```ts
-import { defineEventConsumer, defineEventProducer } from "@sibylline-labs/pragma";
-
-export const jobs = defineEventProducer({ queue: "jobs", emits: ["job.queued@1"] });
-export const worker = defineEventConsumer({ queue: "jobs", consumes: ["job.queued@1"], role: "handle", dead_letter_queue: "jobs-dlq" });
-export const onAsk = defineEventConsumer({ from: "bus", consumes: ["ask"] });
-```
-
-Any function with these names is read the same way (qualified calls and type arguments
-included), so a framework can export its own. The single argument must be an object literal of
-string literals and string-literal arrays; anything computed is `descriptor-unreadable`. A
-descriptor draws the same edges as the pragma it replaces, with `provenance: derived`, and a
-pragma restating it is `emits-derived-redundant` / `consumes-derived-redundant`.
-
-## Event gates
-
-`pragma lint` checks every emitted and consumed kind against its transport's catalogue
-(`event-uncatalogued`), requires typed handlers on catalogued queues, rejects redundant pragmas,
-and warns on catalogued events nothing emits (`event-unemitted`) or that are only archived
-(`event-archive-only`).
-
-## `@pragma:entry` (alias: `eris:entry`)
-
-Declares an external door: one way into a service from outside it (an API, a webhook, an OAuth
-callback, a web app). It mints `srn:entrypoint:<host-service>/<door>`, where the host is the
-service whose `discover.paths` owns the file, with `host -provides-> door` and
-`door -calls-> target` edges. Use it for hosts no descriptor or wrangler config describes; a
-door a `defineEntrypoint` descriptor already declares is `entry-derived-redundant`.
-
-```ts
-/**
- * Authenticated dashboard shell covering every signed-in route.
- *
- * @pragma:entry
- *   door: app
- *   exposure: public
- *   auth:
- *     - kind: session-cookie
- *       gate: srn:contract:accounts/object/session
- *   principals: [user, admin]
- *   impact_floor: U1
- */
-export const Route = createFileRoute("/_app")({ component: AppShell });
-```
-
-| Key | Required | Values |
+| Primitive | Declares | Graph output |
 |---|---|---|
-| `door` | yes | `/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/`; split doors only when exposure, auth, principals or target differ |
-| `exposure` | when not derived | `public`, `webhook`, `binding`. A Worker's exposure is derived from its wrangler config; restating the derived value is `entry-derived-redundant` |
-| `auth` | yes | list of `{ kind, gate?, verified_by?, because? }`; `kind` is `bearer`, `session-cookie`, `webhook-hmac`, `oauth-callback`, `delegated` or `none` |
-| `principals` | yes | `anonymous`, `user`, `admin`, `service`, `vendor`, `operator` |
-| `impact_floor` | no | `U0`–`U3` |
-| `calls` | no | services (bare names or SRNs) the door hands requests to |
+| `defineObject` / `@pragma:obj`, `defineEnvelope` / `@pragma:wire` | Typed payload states and wire envelopes | `obj` and `wire` nodes |
+| `@pragma:key` | A config key or secret a service reads | `reads` edge to `secret` / `config` / `flag` |
+| `defineDoor`, `doorRouter`, `queueDoor` | Every inbound boundary | `door` node and its incoming `calls` edges |
+| `defineClient`, `bffClient`, `rpcBoundary`, `queueClient` | Every outbound call or queue send | `calls` edge |
+| `verifier`, `defineTransition` | A transition that mints a state, with its trust anchor | `transitions[]` entry |
 
-Absent `auth` is never `none`. `kind: none` needs a non-empty `because:` and `principals`
-including `anonymous`. `kind: delegated` names `verified_by:`, a service that itself declares a
-door with concrete auth (the edge sheds load and strips credentials; the verifier checks the
-caller), and draws `door -calls-> verifier`.
+The primitives are read by name, so a framework may export its own functions with these names.
 
-### Exposure derivation (Worker config)
+## SRN Grammar
 
-A Worker is `public` when any scope of its `wrangler.{json,jsonc,toml}` has a `route` or
-`routes` entry (custom domains included), `workers_dev: true`, `preview_urls: true`, or neither
-`workers_dev` nor a route (wrangler then deploys it to its account subdomain). An `env.<name>`
-scope inherits the top-level keys it does not set. Otherwise it is `binding`: reachable only
-through other Workers' service bindings. A door with no stated exposure takes its host's.
+Every identifier is one of eight flat schemes. No nested generics, no environment segments.
 
-A `cloudflare.config.ts` is read the same way, with `domains` and fetch triggers as routes and
-`workersDev` / `previewUrls` as the booleans. Each mode (`case "prod":`, `mode === "prod"`) is a
-scope that inherits nothing, since `cf` deploys each mode's config whole.
+| Scheme | Format | Role |
+|---|---|---|
+| `svc` | `srn:svc:<service>` | Deployable process or Worker |
+| `door` | `srn:door:<service>/<door>` | Inbound boundary |
+| `res` | `srn:res:<provider>/<type>[/<id>]` | Infra or external resource (queue, cron, alarm, IdP endpoint, `public-web`) |
+| `obj` | `srn:obj:<owner>/<name>[#<state>][@<ver>]` | Typed payload in a lifecycle state |
+| `wire` | `srn:wire:<owner>/<name>[@<ver>]` | Wire envelope |
+| `secret` | `srn:secret:<owner>/<name>` | Credential or cryptographic root of trust |
+| `flag` | `srn:flag:<owner>/<name>` | Runtime feature gate |
+| `config` | `srn:config:<owner>/<name>` | Plain runtime configuration |
 
-A Worker's bindings and exposure come from its `cloudflare.config.ts` when it has one, else its `wrangler.{json,jsonc,toml}`. The config is read as text and never run: constants, functions, `switch (ctx.mode)` and `if`, ternaries, template strings and spreads are evaluated, and each mode is a scope of its own. A value pragma cannot know without running code (an import, `process.env`, a method call) is fine where the facts do not need it, such as a text binding. Where they do (a service binding's `worker`, a queue's `name`, `domains`, `triggers`, `workersDev`), the read fails with `wrangler-invalid` naming the field and mode. Then pass the evaluated configs with `--wrangler-json <file>` (`{ "<service>": { <wrangler config> } }`, on `lint`, `graph` and `check`, or the Action's `wrangler-json` input), which replaces those services' files.
-
-### Door descriptors (`defineEntrypoint`)
+## Objects and Envelopes
 
 ```ts
-import { defineEntrypoint } from "@sibylline-labs/pragma/static";
-
-export const webhookGithub = defineEntrypoint({
-  door: "webhook-github",
-  exposure: "webhook",
-  auth: [{ kind: "delegated", verified_by: "ingest-github" }],
-  principals: ["vendor"],
+export const SessionObj = defineObject({
+  id: "srn:obj:acme-accounts/Session",
+  states: {
+    raw: "entry",
+    verified: { kind: "minted", owner: "acme-accounts" },
+    revoked: { kind: "minted", owner: "acme-accounts", terminal: true },
+  },
+  order: ["raw", "verified", "revoked"],
+  alias: "User Session",
 });
 
-export const api = router(routes, {
-  door: defineEntrypoint({ door: "api", auth: [{ kind: "bearer" }], principals: ["user"], calls: ["billing"] }),
+/** @pragma:obj srn:obj:acme-accounts/Session#raw@1 (entry) */
+export type RawSession = string;
+
+/** @pragma:obj srn:obj:acme-accounts/Session#verified@1 (minted: acme-accounts) */
+export interface VerifiedSession { readonly userId: string }
+
+/** @pragma:wire srn:wire:acme-gateway/ApiResult@1 */
+export type ApiResult<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly code: string };
+
+export const ApiResultEnvelope = defineEnvelope({
+  id: "srn:wire:acme-gateway/ApiResult@1",
+  refusals: [
+    { code: "unauthorized", retryable: false },
+    { code: "rate_limited", retryable: true },
+  ],
 });
 ```
 
-Any function named `defineEntrypoint` is read the same way (qualified calls such as
-`sdk.defineEntrypoint(…)` and type arguments included), wherever an expression may sit, so a
-framework can export its own and attach it to its router. Its single argument must be an object
-literal of string literals, arrays and nested object literals; a spread, a shorthand member or a
-computed value is `descriptor-unreadable`. When routes are built inside a per-request closure,
-put the descriptor on a module-level `const`. The descriptor's doors are drawn with
-`provenance: derived`.
+- A state is `entry` (anyone may produce it, untrusted) or `minted` (only its `owner` service may produce it, through an anchored transition).
+- `terminal: true` marks a sink state so `G-Coherence` does not report it as `obj-state-orphaned`.
+- `independent: true` marks a state that only an external authority can vouch for; `G-Trust` then rejects anchor formulas that estate-held secrets alone satisfy (`trust-self-forgeable`).
+- `derived_from: ["srn:config:<owner>/<KEY>"]` requires every participating service to read each parameter via `@pragma:key` (`derived-param-missing`).
+- Other `defineObject` fields: `order` (state partial order used by `G-Posture`), `alias`, `version`.
+- `@pragma:obj` / `@pragma:wire` sit in a `/** */` block directly above the type, interface or class they name. Boundary types must resolve to one of these within bounded depth (`boundary-type-missing`, `obj-type-unresolvable`).
+- Envelopes carry `refusals: [{ code, retryable? }]` once; `out[]` lists only success objects.
 
-### Door gates (G-Auth) and posture (G-Posture)
-
-`pragma lint` fails a Worker reachable from the internet that declares no door
-(`entry-undeclared`), a door without auth or principals (`entry-auth-missing`), an unjustified
-`none` (`entry-auth-none-unjustified`), and delegation that does not end at a concrete check
-(`entry-delegated-unverified`). `pragma check` compares the base ref's graph (and each target
-delta's baseline) with head and fails `auth-weakened`, `principal-widened` and
-`delegated-dangling`; `pragma diff` and the PR comment also report `exposure-widened`.
-`docs/ERRORS.md` lists every slug.
-
-## `@pragma:acts` (alias: `eris:acts`)
-
-Declares governed-object exceptions (`fail: open` with `because:`, `implements:`, `form:`).
+## Custody Reads (`@pragma:key`)
 
 ```ts
-/**
- * @pragma:acts
- *   object: Order
- *   fail: open
- *   because: legacy fallback during rollout
- */
-export function approveOrder() {}
+export interface AccountsEnv {
+  /** @pragma:key srn:secret:acme-accounts/SESSION_HMAC_KEY */
+  SESSION_HMAC_KEY: string;
+}
 ```
+
+Place it on a property of a TypeScript `*Env` type or interface, or on a Python `BaseSettings` `Field(alias=...)` field. The target is a `srn:secret:`, `srn:config:` or `srn:flag:` SRN; the edge decides whether a trust anchor is estate-held or external.
+
+## Inbound Doors
+
+```ts
+export const bffDoor = defineDoor({
+  door: "srn:door:acme-gateway/bff",
+  accepts: ["srn:obj:acme-accounts/Session#raw@1"],
+  returns: ["srn:obj:acme-accounts/Session#verified@1"],
+  envelope: "srn:wire:acme-gateway/ApiResult@1",
+  guards: ["srn:flag:acme-gateway/BFF_ENABLED"],
+});
+
+export const eventsConsumer = queueDoor({
+  door: "srn:door:acme-events/ingest",
+  from: "srn:res:cloudflare/queue/events",
+  accepts: ["srn:obj:acme-ingest/WebhookEvent#verified@1"],
+  envelope: "srn:wire:acme-events/QueueEnvelope@1",
+});
+```
+
+Fields: `door` (an `srn:door:` SRN, or a bare door name prefixed with the file's service), `exposure` (`public`, `webhook`, `binding`, `queue`, `cron`), `via` (`https`, `binding`, `queue:pull`, `ws`, `cron`), `from` / `queue` / `cron` (trigger source), `accepts`, `returns`, `envelope`, `guards`, `open`, `impact_floor` (`U0`–`U3`), `mints`, `anchor`, `env`.
+
+- Omit `exposure` and `via` when `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` derives them; a contradiction is an error and a redundant restatement a warning (`via-config-mismatch`).
+- A door that is intentionally reachable without a minted state declares `open: { because: "<reason>" }` with a non-empty static string (`posture-open-unjustified` otherwise).
+- WebSockets split the upgrade handshake (`via: "https"`, minting a verified lease) from frame traffic (`via: "ws"`).
+- Cron triggers and Durable Object alarms use `exposure: "cron"`, `via: "cron"`, and `from: "srn:res:cloudflare/cron/<name>"` (or `/alarm/<name>`).
+- Body-opaque proxies accept the reserved entry object `srn:obj:http/raw@1` and must reach a downstream anchored verifier door.
+
+## Outbound Clients
+
+```ts
+export const accountsClient = defineClient({
+  to: "srn:door:acme-accounts/verify",
+  calls: {
+    verify: (raw: RawSession): Promise<ApiResult<VerifiedSession>> => callBackend(raw),
+  },
+});
+```
+
+Fields: `to` (or `queue` for `queueClient`), `from` (defaults to the file's service), `via`, `calls` (typed methods; their parameter and return types derive `in`, `out` and `envelope`), `in`, `out`, `envelope`, `guards`, `open`, `pin`, `binding`.
+
+- Omit `via` when infra config derives `binding` or `queue:push`.
+- Clients sharing `(from, to)` merge onto one edge with all declaration sites kept and guards unioned.
+- A raw `.fetch` / `.send` / `.sendBatch` outside a client is `boundary-raw-transport`.
+- Cross-repo calls carry `pin: "<ref-or-sha>"` and are checked against a pin cache (see [BOUNDARIES.md](BOUNDARIES.md)).
+
+## Minting Transitions
+
+```ts
+export const verifySession = verifier({
+  name: "verify-session",
+  from: ["srn:obj:acme-accounts/Session#raw@1"],
+  to: "srn:obj:acme-accounts/Session#verified@1",
+  anchor: { allOf: [{ srn: "srn:secret:acme-accounts/SESSION_HMAC_KEY" }, { srn: "srn:res:idp/jwks", probe: "http:jwks-fetch" }] },
+});
+```
+
+`anchor` is a leaf `{ srn, probe?, observed?, env? }` or a boolean formula of `allOf` / `anyOf`. Leaves are `srn:secret:` or `srn:res:` SRNs, and every external `srn:res:` leaf needs a non-empty `probe` (`anchor-unprobed`). A transition with `anchor: null` is `mint-unanchored`. A door may also mint directly with `mints` and `anchor`.
+
+## Python (FastAPI / Pydantic)
+
+Python uses the same SRNs and gates. Annotations are `#` comments; primitives work as decorators or calls.
+
+```python
+# @pragma:obj srn:obj:acme-auth/Session#raw@1 (entry)
+RawSessionToken = NewType("RawSessionToken", str)
+
+# @pragma:obj srn:obj:acme-auth/Session#verified@1 (minted: acme-auth)
+class VerifiedSession(BaseModel):
+    user_id: str
+
+# @pragma:wire srn:wire:acme-billing/ApiEnvelope@1
+class ApiEnvelope(BaseModel, Generic[T]):
+    ok: bool
+    data: T | None = None
+
+class AuthSettings(BaseSettings):
+    # @pragma:key srn:secret:acme-auth/SESSION_HMAC_KEY
+    session_hmac_key: str = Field(alias="SESSION_HMAC_KEY")
+
+@verifier(
+    name="verify-session-hmac",
+    from_="srn:obj:acme-auth/Session#raw@1",
+    to="srn:obj:acme-auth/Session#verified@1",
+    anchor={"srn": "srn:secret:acme-auth/SESSION_HMAC_KEY"},
+)
+def verify_session(token: RawSessionToken) -> VerifiedSession:
+    return VerifiedSession(user_id="user_one")
+
+@router.post("/invoices")
+@door(door="srn:door:acme-billing/create-invoice", exposure="public", via="https")
+async def create_invoice(
+    session: Annotated[VerifiedSession, Depends(require_session)],
+) -> ApiEnvelope[IssuedInvoice]:
+    ...
+
+class BillingClient(Protocol):
+    @client(to="srn:door:acme-billing/create-invoice", via="https")
+    async def create_invoice(self, session: VerifiedSession) -> ApiEnvelope[IssuedInvoice]: ...
+```
+
+- Names: `define_object`, `define_envelope`, `verifier` / `define_transition`, `door` / `define_door` / `door_router` / `queue_door`, `client` / `define_client` / `bff_client` / `rpc_boundary` / `queue_client`.
+- Use `from_=` and `in_=` (or a dict literal), since `from` and `in` are Python keywords.
+- `Annotated[T, Depends(...)]` is unwrapped to `T`; doors need an explicit `->` return annotation.
+- Raw `httpx`, `requests`, `aiohttp`, `urllib.request`, `urllib3`, `http.client` and queue/broker calls outside a client fail `boundary-raw-transport`.
+- Constructing a foreign `minted` type (`Cls(...)`, `.model_validate*`, `.model_construct`, `TypeAdapter`, `cast`, `.model_copy`, `__new__`, subclassing) outside its owning service fails `mint-owner-violation`.
+
+## Services and Infra Config
+
+The workspace walker assigns each source file to a service:
+
+- A directory with a `pragma.yaml` or `eris.yaml` naming `service:` is that service (a manifest with `kind: root` names no service).
+- Otherwise a directory holding `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` is a service named after its `package.json` name, `pyproject.toml` `[project] name`, or directory.
+- Otherwise `apps/<x>`, `services/<x>` and `packages/<x>` with a `package.json` or `pyproject.toml` are services.
+
+Test files (`test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`) are skipped unless `--include-tests` is passed; `--only <dir,dir>` limits the scan.
+
+A Worker's bindings, queues and exposure come from its `cloudflare.config.ts` when present, else its `wrangler.{json,jsonc,toml}`. `cloudflare.config.ts` is read as text and never run; a value the facts need that cannot be read statically fails with `wrangler-invalid` naming the field and mode.

@@ -4,17 +4,18 @@ Guidance for coding agents working in `sibylline-labs/pragma`.
 
 ## Overview
 
-`@sibylline-labs/pragma` is a standalone MIT-licensed CLI and composite GitHub Action for code-derived architecture graphs, AST pragma linting (`@pragma:*` and backwards-compatible `eris:*`), and declarative boundary policy checks across TypeScript and Python monorepos.
+`@sibylline-labs/pragma` is a standalone MIT-licensed CLI and composite GitHub Action that derives a typed state-machine architecture graph (`graph-schema 1.0.0-alpha1`) from TypeScript and Python source by bounded pure-AST scanning, and enforces six static gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`) over it.
 
 ## Architecture & Layout
 
 See `docs/dev/LAYOUT.md` for the full module map. Keep planes strictly separated:
 
-- `src/contracts/` — pure Zod schemas, SRN grammar, and error slugs. Zero I/O.
-- `src/core/` — pure pragma lifters, graph assembler, target delta engine, renderers, and boundary policy engine. Zero I/O (enforced by `rules/no-core-io-imports.yml`).
-- `src/io/` — bounded subprocess, filesystem, git, policy loader, and optional HTTP push adapters.
-- `src/cli/` + `bin/pragma.ts` — thin CLI command router and output formatters.
-- `patterns/` — shipped `ast-grep` rule packs for TypeScript, TSX, and Python (rule-level `ignores:` on every file).
+- `src/contracts/` — pure Zod schemas (`GraphV1`), flat SRN grammar, closed vocabularies, trust-anchor algebra, pin cache schema, and error slugs. Zero I/O.
+- `src/core/` — pure TS/Python AST parsers (`parse/`), graph assembler (`graph/`), six gate verifiers (`verify/`), and JSON/Mermaid/HTML/diff renderers (`render/`). Zero I/O (enforced by `rules/no-core-io-imports.yml`).
+- `src/io/` — workspace walker, infra config readers, git base-graph worktree, graph/observation/pin-cache file readers, and `readEnv`.
+- `src/cli/` + `bin/pragma.ts` — thin command router (`lint`, `graph`, `check`, `diff`) and output formatters. `scripts/action-run.ts` runs the GitHub Action.
+
+Package exports: `.` (pure kernel), `./contracts`, `./io`; `./v1`, `./v1/contracts`, `./v1/io` are aliases. Bin `pragma` (alias `pragma-v1`).
 
 ## Non-Negotiable Invariants
 
@@ -28,7 +29,7 @@ See `docs/dev/LAYOUT.md` for the full module map. Keep planes strictly separated
 
 ```bash
 bun run typecheck   # bunx tsc --noEmit
-bun run lint:rules  # ast-grep scan && ast-grep test --skip-snapshot-tests
+bun run lint:rules  # ast-grep scan && ast-grep test --skip-snapshot-tests (repository self-lint rules under rules/)
 bun run test        # bun test ./tests
 bun run scrub       # bun scripts/scrub-check.ts
 bun run ci          # runs all checks above

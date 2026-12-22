@@ -90,7 +90,7 @@ Fix: provide a non-empty static string literal `open: { because: "<justification
 
 ### posture-exposure-widened
 Advisory warning: between base and head, a door widened exposure (for example `binding` to `public`), changed from guarded to `open`, or added a new `public`/`webhook` door.
-Fix: verify the widened external exposure is intentional; does not block `pragma-v1 check`.
+Fix: verify the widened external exposure is intentional; does not block `pragma check`.
 
 ### obj-state-orphaned
 A non-terminal `minted` object state has zero downstream consumers across all doors, `calls` edges, and subsequent transitions.

@@ -64,7 +64,7 @@ export function runV1LintCommand(rest: readonly string[]): number {
   });
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma lint [dir] [--cwd <dir>] [--json|--format text|json] [--strict] [--observations <file>] [--pin-cache <file>] [--only <dirs>] [--include-tests]\n",
+      "Usage: pragma lint [dir] [--cwd <dir>] [--json|--format text|json] [--strict] [--observations <file>] [--pin-cache <file>] [--only <dirs>] [--include-tests] [--github-annotations]\n",
     );
     return 0;
   }
@@ -126,7 +126,7 @@ export function runV1GraphCommand(rest: readonly string[]): number {
   });
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma graph [dir] [--cwd <dir>] [--graph <file>] [--format json|mermaid|html] [--direction LR|TB] [--out <file>] [--with-findings] [--include-reads]\n",
+      "Usage: pragma graph [dir] [--cwd <dir>] [--graph <file>] [--format json|mermaid|html] [--direction LR|TB] [--out <file>] [--with-findings] [--include-reads] [--only <dirs>] [--include-tests]\n",
     );
     return 0;
   }
@@ -187,8 +187,8 @@ export function runV1CheckOrDiffCommand(cmd: "check" | "diff", rest: readonly st
   if (values.help) {
     process.stdout.write(
       cmd === "check"
-        ? "Usage: pragma check [<base-graph.json> <head-dir> | --base <ref|file> [--cwd <dir>]] [--json|--format text|json]\n"
-        : "Usage: pragma diff [<base-graph.json> <head-dir> | --base <ref|file> [--cwd <dir>]] [--format md|text|json|mermaid|html] [--out <file>]\n",
+        ? "Usage: pragma check [<base-graph.json> <head-dir> | --base <ref|file> [--cwd <dir>]] [--json|--format text|json] [--observations <file>] [--only <dirs>] [--include-tests]\n"
+        : "Usage: pragma diff [<base-graph.json> <head-dir> | --base <ref|file> [--cwd <dir>]] [--format md|text|json|mermaid|html] [--out <file>] [--observations <file>] [--only <dirs>] [--include-tests]\n",
     );
     return 0;
   }

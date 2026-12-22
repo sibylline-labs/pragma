@@ -7,7 +7,7 @@ Contributions are welcome under the MIT License (`LICENSE`).
 Requirements:
 
 - [Bun](https://bun.sh/) matching `.bun-version`
-- [ast-grep](https://ast-grep.github.io/) on `PATH`
+- [ast-grep](https://ast-grep.github.io/) on `PATH` (only for this repository's own self-lint rules under `rules/`; the `pragma` CLI and Action do not need it)
 
 ```bash
 bun install
@@ -19,5 +19,5 @@ bun run ci
 - Follow the plane layout documented in `docs/dev/LAYOUT.md`.
 - Keep every module under `src/` focused and at or below 300 lines.
 - Keep `src/contracts/` and `src/core/` free of filesystem, network, and subprocess imports.
-- Update `docs/ERRORS.md` whenever adding or changing an error slug in `src/contracts/errors.ts`.
+- Update `docs/ERRORS.md` whenever adding or changing an error slug in `src/contracts/errors.ts` or `src/contracts/vocab.ts`.
 - Run `bun run ci` before opening a pull request.
