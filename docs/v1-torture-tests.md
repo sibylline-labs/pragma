@@ -1,6 +1,6 @@
 # Graph Schema 1.0.0-alpha1 Edge-Case Resolutions
 
-This document records the seven architectural edge-case patterns validated before freezing `graph-schema 1.0.0-alpha1` under `@sibylline-labs/pragma/v1`, together with their committed fixtures under `tests/fixtures/v1/torture-tests/`.
+This document records the seven architectural edge-case patterns validated before freezing `graph-schema 1.0.0-alpha1` in `@sibylline-labs/pragma`, together with their committed fixtures under `tests/fixtures/torture-tests/` (exercised by `tests/torture-tests.test.ts`).
 
 ## Summary Table
 

@@ -1,78 +1,79 @@
-# Declarative Boundary Policies
+# Gates, Posture & Pins
 
-`pragma check` enforces service boundaries declared in `pragma.boundaries.yaml`, `pragma.boundaries.yml`, `pragma.boundaries.json`, or statically parsed `pragma.boundaries.ts` (zero user code execution).
+Pragma enforces six static gates over the graph it derives from code. Five run on a single snapshot (`pragma lint`); `G-Posture` compares a base graph with head (`pragma check`, `pragma diff`). No policy file is needed: the declarations in code are the policy.
 
-## Example (`pragma.boundaries.yaml`)
+## The Six Gates
 
-```yaml
-rootService: acme
-ignoreResourcePrefixes:
-  - cloudflare/
-services:
-  gateway:
-    context: "public edge router"
-    vendors: []
-  billing:
-    context: "payment worker"
-    vendors: [stripe/service/stripe]
-    events:
-      emits: [invoice.paid@1]
-      consumes: [order.placed]
-  data-plane:
-    context: "sandbox execution plane"
-    vendors: [github/service/github]
-    isolatedFrom: [control-plane]
-  control-plane:
-    context: "sandbox lease control plane"
-    vendors: []
-  future-worker:
-    context: "planned analytics worker"
-    vendors: []
-    planned: "roadmap-analytics"
-edgeKeys:
-  gateway:
-    PUBLIC_ORIGIN: "CORS origin"
-forbiddenImports:
-  - name: web-boundary
-    sourceDir: apps/web/src
-    forbiddenTargets:
-      - "^services/"
-    message: "web app must call backend services only through gateway APIs"
+| Gate | Enforces | Blocking slugs |
+|---|---|---|
+| `G-Boundary` | No raw `.fetch` / `.send` bypasses; boundary types resolve to `@pragma:obj` / `@pragma:wire`; authored `via` / `exposure` agree with infra config | `boundary-raw-transport`, `boundary-type-missing`, `obj-type-unresolvable`, `via-config-mismatch` |
+| `G-Mint` | Only the owning service mints a `minted` state; every transition has an anchor; external `srn:res:` anchors declare a `probe` | `mint-owner-violation`, `mint-unanchored`, `anchor-unprobed` |
+| `G-Trust` | No unanchored path from an external door to a non-open internal target or `srn:res:public-web/...`; no `observed: false` anchor; no self-forgeable formula on an `independent` state | `trust-unanchored-path`, `trust-anchor-unobserved`, `trust-self-forgeable` |
+| `G-Contract` | Caller `in` / `out` / `@ver` / `envelope` match the target door (sync and queue); cross-repo pins verified | `contract-target-missing`, `contract-in-mismatch`, `contract-out-mismatch`, `contract-version-mismatch`, `contract-envelope-mismatch`, `contract-pin-unmeasured` (`--strict`) |
+| `G-Posture` | Base to head: no lost anchors, no `minted` to `entry` or partial-order widening (same or cross object), no removed guards, no new unanchored paths, no unjustified `open` | `posture-trust-lost`, `posture-state-widened`, `posture-guard-removed`, `posture-new-unanchored-path`, `posture-open-unjustified` (`posture-exposure-widened` is an advisory warning) |
+| `G-Coherence` | No orphaned non-terminal minted states; every `derived_from` parameter is read via `@pragma:key`; anchor environments match | `obj-state-orphaned`, `derived-param-missing`, `env-anchor-mismatch` |
+
+Every slug and its fix is in [ERRORS.md](ERRORS.md).
+
+## CLI
+
+```bash
+pragma lint .                                  # text findings; exit 1 on any error-tier finding
+pragma lint . --json                           # { ok, errors, warnings, findings, pin_statuses? }
+pragma lint . --pin-cache pragma.pins.json --strict
+pragma lint . --observations pragma.observations.json
+
+pragma graph . --format json --out graph.json
+pragma graph . --format mermaid --direction LR --include-reads
+pragma graph . --format html --out architecture.html --with-findings
+pragma graph --graph graph.json --format mermaid
+
+pragma check --base origin/main                # base ref (or saved graph JSON) vs the current directory
+pragma check base.json .                       # positional form: <base-graph.json> <head-dir>
+pragma check --base origin/main --json         # { status, ok, findings, blocking }
+pragma diff --base origin/main --format md     # md | text | json | mermaid | html; --out <file>
 ```
 
-## Rules Enforced
+Shared options: `--cwd <dir>` (or a positional directory), `--only <dir,dir>` to limit the scan, `--include-tests` to scan test files. `lint` also takes `--github-annotations` (on by default when `GITHUB_ACTIONS=true`). `pragma-v1` is an alias for `pragma`.
 
-| Rule | Mode | Description |
-|---|---|---|
-| `edge-key` | code & target | Edge/shared service holds an unallowlisted key or consumes another service's key. |
-| `vendor-edge` | code & target | Service reaches an external vendor resource (directly or via one of its config keys) not in `vendors`. |
-| `isolated-call` | code & target | Service reaches a service in its `isolatedFrom` list (or any config key owned by that service) via `calls` or `consumes`. |
-| `event-edge` | code & target | Service emits or consumes an event its row's `events.emits` / `events.consumes` does not list (rows without `events` are unchecked). |
-| `unknown-service` | code | Service in the code graph has no policy row (excluding `rootService`). |
-| `stale-allow` | code | Policy service, vendor, `edgeKeys` or `events` entry no longer exists in code (unless `planned`). |
-| `planned-present` | code | Service marked `planned` has landed in code; remove `planned`. |
-| `forbidden-import` | code | Relative JS/TS import in `sourceDir` resolves into a `forbiddenTargets` regex. |
-| `delta-unapplied` | target | A changed `target.delta.json` failed to parse or apply against its baseline. |
-| `delta-unchecked` | target | An explicit `--base` ref could not be resolved by git, or its graph could not be assembled. |
-| `auth-weakened` | posture | Between base and head, an external door lost its auth or now admits `none`. |
-| `principal-widened` | posture | Between base and head, an external door admits a principal it did not. |
-| `delegated-dangling` | posture | Between base and head, a `delegated` door's verifier stopped providing a door with concrete auth. |
-| `exposure-widened` | posture (reported) | A new public/webhook door, or a binding door made reachable. Shown by `pragma diff` and the PR comment; never fails `pragma check`. |
+Exit codes: `0` pass, `1` blocking findings (`lint`: any error-tier finding; `check`: any error-tier posture finding), `2` usage or runtime error. `pragma diff` and `pragma graph` exit `0` once they render.
 
-## Entrypoint Posture (G-Posture)
+## G-Posture Against a Base
 
-Posture rules need no policy row: they compare external doors (`srn:entrypoint:<service>/<door>`,
-from `@pragma:entry` and `defineEntrypoint`) between two graphs. `pragma check` compares the
-`--base` ref's graph (default `origin/main`, assembled from a detached worktree inside `.git/`)
-with the code at head, and every changed `target.delta.json`'s baseline with its applied target.
-The verdicts are monotonic: losing auth or adding `none` is `auth-weakened`, adding any principal
-is `principal-widened`, and a delegation whose verifier stops terminating auth is
-`delegated-dangling`. A newly reachable door is `exposure-widened`, which is reported for review
-and never fails the check, because the proof it owes (a first real contact after deploy) is not
-visible to a static check. The per-door rules (a door must state auth, `none` must say why,
-delegation must end at a concrete check, a public Worker must declare a door) are `pragma lint`'s
-G-Auth gates (`docs/PRAGMAS.md`).
+`--base` accepts a git ref or a saved `GraphV1` JSON file. A git ref is checked out as a detached worktree inside `.git/`, assembled with the same options as head, and removed afterwards; in CI fetch full history (`fetch-depth: 0`). The verdicts are monotonic: any weakening of anchors, states, guards or `open` justification between base and head blocks. A newly reachable or widened door is `posture-exposure-widened`, reported for review and never blocking.
 
-## Static TypeScript Policies
+## Observations
 
-`pragma.boundaries.ts` files exporting `export const BOUNDARY_POLICY = ...` or `export default ...` are read statically (supporting top-level `const` strings/objects/arrays, template literals, computed keys `[IDENT]`, object/array spreads, and `as const` / `satisfies`) without executing user code. Function calls, unresolved imports, or mutable `let`/`var` bindings fail closed with `policy-invalid`.
+External anchors (`srn:res:...`) can carry observation results. `pragma lint`, `graph`, `check` and `diff` read `--observations <file>`, or `pragma.observations.json` in the scanned directory when present:
+
+```json
+{
+  "anchors": [{ "srn": "srn:res:idp/jwks", "observed": true, "env": "prod", "probe": "http:jwks-fetch" }],
+  "service_envs": { "acme-accounts": "prod" }
+}
+```
+
+An anchor observed `false` is `trust-anchor-unobserved`; anchors from an environment other than their service's are `env-anchor-mismatch`.
+
+## Cross-Repo Pins (`--strict`)
+
+A client with `pin: "<ref-or-sha>"` targeting a door outside the workspace is verified against an object-scoped pin cache: `--pin-cache <file>`, or `pragma.pins.json` in the scanned directory.
+
+- **Reachable cached contract (`reachable: true`):** verified against the pinned door contract (`status: "pinned"`).
+- **Degraded remote, cached object digests match:** `unchanged-at-pin`; passes locally, fails closed with `contract-pin-unmeasured` under `--strict`.
+- **Degraded remote, no matching cache:** `contract-pin-unmeasured` as a warning locally (`status: "unmeasured"`), an error under `--strict`.
+
+## GitHub Action
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: oven-sh/setup-bun@v2
+- uses: sibylline-labs/pragma@v1
+  with:
+    base-ref: ${{ github.event.pull_request.base.sha }}
+    strict: "true"
+```
+
+The Action runs the single-snapshot gates on HEAD (`run-lint`), the base-to-head `G-Posture` check (`run-check`), and posts or updates a sticky Markdown and Mermaid diff comment (`comment`). Other inputs: `working-directory`, `observations`, `pin-cache`, `dry-run` (render the comment to disk only), `token`. Outputs: `lint-errors`, `boundary-findings`, `comment-body-file`.

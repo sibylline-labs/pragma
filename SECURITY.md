@@ -8,8 +8,8 @@ Include a clear description of the vulnerability, reproduction steps, and affect
 
 ## Security Design Principles
 
-- **Offline by default**: `pragma lint`, `pragma graph`, `pragma check`, and `pragma diff` never open network connections or read cloud tokens.
-- **No arbitrary code execution on policy files**: TypeScript policy files (`pragma.boundaries.ts`) are parsed statically without executing user code.
-- **Fail closed**: missing `ast-grep`, unreadable manifests, ambiguous directories (`pragma.yaml` + `eris.yaml`), or invalid target deltas exit non-zero rather than silently skipping checks.
-- **Explicit push target**: `pragma push` refuses to read credentials or make requests unless an explicit target URL is configured.
+- **Offline**: `pragma lint`, `pragma graph`, `pragma check`, and `pragma diff` never open network connections or read cloud tokens. Only the GitHub Action runner calls the GitHub API, to post the PR comment.
+- **No code execution**: TypeScript, Python, and `cloudflare.config.ts` sources are read as text by bounded AST scanning; no user code is imported or run.
+- **Fail closed**: unreadable infra configs (`wrangler-invalid`), unresolvable base refs, and invalid graph, observation or pin-cache files exit non-zero rather than silently skipping checks.
+- **No header leaks**: `pragma` refuses to run while `BUN_CONFIG_VERBOSE_FETCH` is set (`verbose-fetch-set`).
 - **Supply-chain hardening**: `.npmrc` pins `ignore-scripts=true`, `minimum-release-age=10080`, and `audit-level=moderate`.

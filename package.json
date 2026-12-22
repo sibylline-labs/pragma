@@ -1,7 +1,7 @@
 {
   "name": "@sibylline-labs/pragma",
   "version": "0.1.0",
-  "description": "Code-derived architecture graphs, inline pragma linting, and declarative boundary policies for TypeScript and Python monorepos.",
+  "description": "Typed state-machine architecture graphs and six static enforcement gates (boundary, mint, trust, contract, posture, coherence) for TypeScript and Python monorepos.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -15,7 +15,6 @@
   },
   "keywords": [
     "architecture",
-    "ast-grep",
     "boundaries",
     "cli",
     "github-action",
@@ -28,22 +27,21 @@
   ],
   "bin": {
     "pragma": "./bin/pragma.ts",
-    "pragma-v1": "./bin/pragma-v1.ts"
+    "pragma-v1": "./bin/pragma.ts"
   },
   "exports": {
     ".": "./src/index.ts",
-    "./static": "./src/core/events/static.ts",
-    "./v1": "./src/core/v1/index.ts",
-    "./v1/contracts": "./src/contracts/v1/index.ts",
-    "./v1/io": "./src/io/v1/index.ts"
+    "./contracts": "./src/contracts/index.ts",
+    "./io": "./src/io/index.ts",
+    "./v1": "./src/core/index.ts",
+    "./v1/contracts": "./src/contracts/index.ts",
+    "./v1/io": "./src/io/index.ts"
   },
   "files": [
     "bin/",
     "src/",
-    "patterns/",
     "skills/",
     "scripts/action-run.ts",
-    "scripts/action-run-v1.ts",
     "action.yml",
     "docs/",
     "README.md",

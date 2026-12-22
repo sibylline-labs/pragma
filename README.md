@@ -1,18 +1,18 @@
 # Pragma (`@sibylline-labs/pragma`)
 
-**Code-derived architecture graphs, inline pragma linting, and declarative boundary policies for TypeScript and Python monorepos.**
+**Typed state-machine architecture graphs and six static enforcement gates for TypeScript and Python monorepos.**
 
-Zero accounts. Zero network calls for local analysis. MIT licensed.
+Zero accounts. Zero network calls. No `tsc`, `mypy` or user-code execution. MIT licensed.
 
 ## Why Pragma?
 
-Architecture diagrams rot the week after they are drawn, and service boundaries erode one convenience import or stray API key at a time.
+Architecture diagrams rot the week after they are drawn, and trust boundaries erode one raw `fetch`, one unverified payload or one dropped guard at a time.
 
-Pragma reads architectural intent directly from inline AST pragmas (`@pragma:calls`, `@pragma:key`, `@pragma:uses`, `@pragma:emits`, `@pragma:queue`, `@pragma:consumes`, `@pragma:acts`, `@pragma:entry`), declarative descriptors (`defineEventProducer`, `defineEventConsumer`, `defineEntrypoint`), event catalogues (`discover.kinds`), wrangler configs and service manifests (`pragma.yaml`). It assembles a deterministic `GraphIngest 0.8.0` architecture graph, enforces declarative bounded-context policies in CI, blocks unauthenticated or weakened external doors, and posts Mermaid architecture diffs on pull requests — before code even merges.
+Pragma reads the boundaries your code already declares — typed objects and their states, wire envelopes, config keys, inbound doors, outbound clients and verifier transitions — with bounded pure-AST scanning. It assembles a deterministic `1.0.0-alpha1` graph (`srn:` nodes joined by `calls` and `reads` edges), runs six gates over it (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`), and posts a Mermaid architecture diff on pull requests.
 
 ## Install
 
-Requires [Bun](https://bun.sh/) (`>= 1.2`) and [ast-grep](https://ast-grep.github.io/) on `PATH`.
+Requires [Bun](https://bun.sh/) (`>= 1.2`).
 
 ```bash
 bun add -d @sibylline-labs/pragma
@@ -20,69 +20,61 @@ bun add -d @sibylline-labs/pragma
 
 ## Quick Start
 
-1. Annotate call sites, keys, and queues directly in TypeScript or Python:
+1. Declare objects, envelopes, keys, doors and clients where they live:
 
 ```ts
-/**
- * @pragma:calls
- *   calls: srn:service:billing
- *   via: https
- *   contract: srn:contract:billing/charge
- */
-export function routeCheckout() {}
-```
+/** @pragma:obj srn:obj:acme-accounts/Session#raw@1 (entry) */
+export type RawSession = string;
 
-```python
-class BillingSettings(BaseSettings):
-    # @pragma:key
-    #   type: secret
-    #   owner: finance
-    #   srn: srn:resource:stripe/service/stripe
-    stripe_secret: str = Field(alias="STRIPE_SECRET_KEY")
-```
+/** @pragma:obj srn:obj:acme-accounts/Session#verified@1 (minted: acme-accounts) */
+export interface VerifiedSession { readonly userId: string }
 
-Declare an external door (an API, a webhook, an OAuth callback, a web app) where it is routed. A Cloudflare Worker's exposure is derived from its `cloudflare.config.ts` (`domains`, fetch triggers, `workersDev`, `previewUrls`) or wrangler `routes` / `workers_dev` / `preview_urls`:
+export interface AccountsEnv {
+  /** @pragma:key srn:secret:acme-accounts/SESSION_HMAC_KEY */
+  SESSION_HMAC_KEY: string;
+}
 
-```ts
-import { defineEntrypoint } from "@sibylline-labs/pragma/static";
+export const verifySession = verifier({
+  name: "verify-session",
+  from: ["srn:obj:acme-accounts/Session#raw@1"],
+  to: "srn:obj:acme-accounts/Session#verified@1",
+  anchor: { srn: "srn:secret:acme-accounts/SESSION_HMAC_KEY" },
+});
 
-export const webhookGithub = defineEntrypoint({
-  door: "webhook-github",
-  exposure: "webhook",
-  auth: [{ kind: "delegated", verified_by: "ingest-github" }],
-  principals: ["vendor"],
+export const verifyDoor = defineDoor({
+  door: "srn:door:acme-accounts/verify",
+  accepts: ["srn:obj:acme-accounts/Session#raw@1"],
+  returns: ["srn:obj:acme-accounts/Session#verified@1"],
 });
 ```
 
-Hosts no descriptor or Worker config covers (a web app layout, a FastAPI or Express route) use `@pragma:entry` (alias `eris:entry`). Producers and consumers state event flows the same way with `defineEventProducer` / `defineEventConsumer` or `@pragma:emits` / `@pragma:consumes`, checked against `discover.kinds` catalogues.
+```python
+# @pragma:obj srn:obj:acme-auth/Session#raw@1 (entry)
+RawSessionToken = NewType("RawSessionToken", str)
 
-2. Run locally with zero accounts or cloud setup:
-
-```bash
-# Lint inline pragmas, undeclared env keys, wrangler queue bindings, event catalogues,
-# and external doors (G-Auth: no public Worker without a door, no door without auth)
-pragma lint
-
-# Assemble the code-derived architecture graph (JSON, Mermaid, or interactive HTML)
-pragma graph --format json
-pragma graph --format mermaid
-pragma graph --format html --out architecture.html
-pragma graph --graph graph.json --format mermaid   # render an existing GraphIngest file
-
-# Enforce bounded-context policies (incl. event-edge) over code and changed target.delta.json
-# files, and G-Posture against the base: auth-weakened, principal-widened, delegated-dangling
-pragma check --base origin/main
-
-# Diff a pre-code target.delta.json or two graph snapshots
-pragma diff target.delta.json --format mermaid
-pragma diff target.delta.json --format html --out diff.html
+class AuthSettings(BaseSettings):
+    # @pragma:key srn:secret:acme-auth/SESSION_HMAC_KEY
+    session_hmac_key: str = Field(alias="SESSION_HMAC_KEY")
 ```
 
-In the Mermaid diff an added `emits` edge is drawn thick (`==>`) and an added `consumes` edge dotted, each labelled with the events it moves (`+ emits · 2 events`); a removed edge is always dashed red. Event nodes keep their flag shape, marked `+` or `-`.
+The full grammar is in [`docs/PRAGMAS.md`](docs/PRAGMAS.md).
+
+2. Run locally:
+
+```bash
+pragma lint .                                    # G-Boundary, G-Mint, G-Trust, G-Contract, G-Coherence
+pragma lint . --json --strict                    # JSON output; fail closed on degraded cross-repo pins
+pragma graph . --format json --out graph.json    # or --format mermaid | html
+pragma graph --graph graph.json --format mermaid # render a saved graph
+pragma check --base origin/main                  # G-Posture: base ref (or saved graph) -> head
+pragma diff --base origin/main --format md       # or text | json | mermaid | html
+```
+
+`pragma-v1` is an alias for `pragma`, and a leading `v1` argument (`pragma v1 lint`) is accepted.
 
 ## GitHub Action
 
-Add `.github/workflows/pragma.yml` to run `pragma lint` + `pragma check` (boundary policy and entrypoint posture against the PR base) and post a sticky Mermaid architecture diff comment on every pull request, with an external-doors row and any `auth-weakened` / `principal-widened` / `exposure-widened` findings:
+Add `.github/workflows/pragma.yml` to run the gates on HEAD, run the `G-Posture` check against the PR base, and post a sticky Mermaid architecture diff comment:
 
 ```yaml
 name: architecture
@@ -105,39 +97,42 @@ jobs:
           base-ref: ${{ github.event.pull_request.base.sha }}
 ```
 
-## Optional Cloud Push
+Inputs: `working-directory`, `base-ref`, `observations`, `pin-cache`, `strict` (default `true`), `run-lint`, `run-check`, `comment`, `dry-run`, `token`. Outputs: `lint-errors`, `boundary-findings`, `comment-body-file`. See [`action.yml`](action.yml).
 
-`pragma lint`, `pragma graph`, `pragma check`, and `pragma diff` run 100% offline. If you maintain a hosted graph registry, push snapshots explicitly:
+## Programmatic Use
 
-```bash
-PRAGMA_TOKEN=... pragma push --url https://api.sibylline.group
+```ts
+import { assembleV1Graph, verifyV1, renderV1Mermaid } from "@sibylline-labs/pragma"; // pure kernel, zero I/O
+import { GraphV1Schema } from "@sibylline-labs/pragma/contracts";                    // zod schemas, SRN grammar, slugs
+import { loadV1Workspace } from "@sibylline-labs/pragma/io";                          // filesystem and git adapters
 ```
 
-`pragma push` refuses to read credentials or make requests unless an explicit target URL is configured (`--url`, `PRAGMA_URL`, or `registry.url` in `pragma.yaml`).
+`./v1`, `./v1/contracts` and `./v1/io` are aliases of the same three entrypoints.
 
 ## Agent Skill (Claude Code / OpenCode / Cursor)
 
-Teach your coding agent how to author `@pragma:*` declarations, configure `pragma.yaml` and `pragma.boundaries.*`, and resolve lint or boundary findings locally with zero external accounts:
+Teach your coding agent to author pragma primitives and resolve gate findings locally:
 
 ```bash
 npx skills add sibylline-labs/pragma
 ```
 
-Or copy the bundled standalone skill directly from an installed `@sibylline-labs/pragma` package:
+Or copy the bundled skill from an installed package:
 
 ```bash
 cp -R node_modules/@sibylline-labs/pragma/skills/pragma .claude/skills/pragma
 ```
 
-The standalone skill lives in [`skills/pragma/SKILL.md`](skills/pragma/SKILL.md) with self-contained syntax, boundary, and error references under [`skills/pragma/references/`](skills/pragma/references/).
+The skill lives in [`skills/pragma/SKILL.md`](skills/pragma/SKILL.md) with references under [`skills/pragma/references/`](skills/pragma/references/).
 
 ## Documentation
 
 - [Docs Index](docs/README.md)
-- [Pragma Syntax Reference](docs/PRAGMAS.md)
-- [Declarative Boundary Policies](docs/BOUNDARIES.md)
+- [Authoring Reference](docs/PRAGMAS.md)
+- [Gates, Posture & Pins](docs/BOUNDARIES.md)
 - [Architecture & Graph Schema](docs/ARCHITECTURE.md)
 - [Error Reference](docs/ERRORS.md)
+- [Schema Edge Cases](docs/v1-torture-tests.md)
 - [Repository Layout](docs/dev/LAYOUT.md)
 
 ## License

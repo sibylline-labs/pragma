@@ -4,10 +4,10 @@ description: >-
   Use when authoring, modifying, or verifying `@sibylline-labs/pragma`
   `1.0.0-alpha1` typed state-machine primitives (`defineObject`/`@pragma:obj`,
   `defineEnvelope`/`@pragma:wire`, `@pragma:key`, `defineDoor`, `defineClient`,
-  `verifier`/`defineTransition`) or `0.8.0` inline pragmas, resolving the six
-  enforcement gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`,
-  `G-Posture`, `G-Coherence`), checking cross-repo pins (`--strict`), or
-  rendering architecture graphs and diffs with `pragma-v1` / `pragma`.
+  `verifier`/`defineTransition`, Python `@door`/`@client`/`@verifier`),
+  resolving the six enforcement gates (`G-Boundary`, `G-Mint`, `G-Trust`,
+  `G-Contract`, `G-Posture`, `G-Coherence`), checking cross-repo pins
+  (`--strict`), or rendering architecture graphs and diffs with `pragma`.
 ---
 
 # Pragma (`1.0.0-alpha1`)
@@ -55,21 +55,21 @@ Use `verifier` / `defineTransition` (or `defineDoor.mints`) with boolean `allOf`
 
 ## Verify Before Opening a PR
 
-Run `pragma-v1` (or `pragma v1`) locally with zero `tsc` or `ast-grep` required:
+Run `pragma` locally (no `tsc`, `mypy` or `ast-grep` required; `pragma-v1` and `pragma v1 <cmd>` are aliases):
 
 ```bash
-pragma-v1 lint .                              # text findings (add --json / --format json, --strict for CI pins)
-pragma-v1 check --base origin/main --cwd .    # G-Posture diff against base ref (or <base.json> <dir>)
-pragma-v1 graph . --format json               # or --format mermaid | --format html --out architecture.html
-pragma-v1 diff --base origin/main --cwd . --format md   # or --format text | json | mermaid | html
+pragma lint .                                # text findings (add --json, --strict for CI pins)
+pragma check --base origin/main              # G-Posture against a base ref (or <base.json> <dir>)
+pragma graph . --format json                 # or --format mermaid | --format html --out architecture.html
+pragma diff --base origin/main --format md   # or --format text | json | mermaid | html
 ```
 
-In GitHub Actions, set `schema-version: 1.0.0-alpha1` on `sibylline-labs/pragma@v1`. Existing `0.8.0` CLI commands (`pragma lint`, `pragma graph`, `pragma check`, `pragma diff`, `pragma push`) remain available until the `1.0.0` cutover.
+In GitHub Actions use `sibylline-labs/pragma@v1` with `base-ref` and `fetch-depth: 0` on checkout.
 
 ## Reference Index
 
 | Need | File |
 |---|---|
-| `1.0.0-alpha1` primitives (`srn:wire:`, anchors, probes) & `0.8.0` inline pragma grammar | [`references/authoring.md`](references/authoring.md) |
-| Six gates, `G-Posture`, cross-repo pins (`--strict`), Action & `0.8.0` boundary policy reference | [`references/boundaries.md`](references/boundaries.md) |
-| Complete `1.0.0-alpha1` and `0.8.0` error/finding slug catalog, tiers, and exact fixes | [`references/findings.md`](references/findings.md) |
+| Primitives (`srn:wire:`, anchors, probes), Python equivalents, service mapping | [`references/authoring.md`](references/authoring.md) |
+| Six gates, CLI, `G-Posture`, observations, cross-repo pins (`--strict`), Action | [`references/boundaries.md`](references/boundaries.md) |
+| Every finding and runtime slug, its gate, tier, and fix | [`references/findings.md`](references/findings.md) |

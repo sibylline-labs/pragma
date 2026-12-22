@@ -1,45 +1,33 @@
 name: Pragma Architecture Check
-description: Run pragma lint (including external-door G-Auth gates), enforce declarative boundary policies and entrypoint posture (G-Posture) against the base, and post a Mermaid architecture diff comment on pull requests.
+description: Run the six Pragma static gates (G-Boundary, G-Mint, G-Trust, G-Contract, G-Posture, G-Coherence) against the base and post a Mermaid architecture diff comment on pull requests.
 
 inputs:
   working-directory:
     description: Repository directory to scan.
     required: false
     default: "."
-  policy:
-    description: Optional path to boundary policy file (pragma.boundaries.yaml|yml|json|ts).
-    required: false
-    default: ""
   base-ref:
-    description: Git base ref or SHA for target delta, entrypoint posture, and architecture diff comparisons.
+    description: Git base ref or SHA for the G-Posture comparison and architecture diff.
     required: false
     default: ""
-  wrangler-json:
-    description: Optional JSON file of evaluated Worker configs by service, read instead of their cloudflare.config.ts or wrangler files.
-    required: false
-    default: ""
-  schema-version:
-    description: Pragma grammar version to run (`0.8.0` default, or `1.0.0-alpha1` / `v1`).
-    required: false
-    default: "0.8.0"
   observations:
-    description: Optional JSON file of external trust-anchor observations for `1.0.0-alpha1` runs.
+    description: Optional JSON file of external trust-anchor observations.
     required: false
     default: ""
   pin-cache:
-    description: Optional JSON file of cross-repo object-scoped pin cache entries for `1.0.0-alpha1` runs.
+    description: Optional JSON file of cross-repo object-scoped pin cache entries.
     required: false
     default: ""
   strict:
-    description: Fail closed on degraded cross-repo pins in `1.0.0-alpha1` runs (`true` or `false`).
+    description: Fail closed on degraded cross-repo pins (`true` or `false`).
     required: false
     default: "true"
   run-lint:
-    description: Run pragma lint (`true` or `false`).
+    description: Run the six static gates on HEAD (`true` or `false`).
     required: false
     default: "true"
   run-check:
-    description: Run pragma check against the boundary policy (`true` or `false`).
+    description: Run the base..HEAD G-Posture check (`true` or `false`).
     required: false
     default: "true"
   comment:
@@ -54,17 +42,13 @@ inputs:
     description: GitHub token with pull-requests:write permission for posting PR comments.
     required: false
     default: ${{ github.token }}
-  ast-grep-version:
-    description: ast-grep release version to install when ast-grep is not on PATH.
-    required: false
-    default: "0.39.9"
 
 outputs:
   lint-errors:
-    description: Number of pragma lint errors.
+    description: Number of error-tier gate findings on HEAD.
     value: ${{ steps.pragma.outputs.lint-errors }}
   boundary-findings:
-    description: Number of boundary policy findings.
+    description: Number of blocking base..HEAD findings.
     value: ${{ steps.pragma.outputs.boundary-findings }}
   comment-body-file:
     description: Path to the rendered Markdown PR comment file.
@@ -73,33 +57,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Ensure ast-grep is available
-      shell: bash
-      env:
-        ASTGREP_VERSION: ${{ inputs.ast-grep-version }}
-        PRAGMA_SCHEMA_VERSION: ${{ inputs.schema-version }}
-      run: |
-        set -euo pipefail
-        if [ "$PRAGMA_SCHEMA_VERSION" = "v1" ] || [ "$PRAGMA_SCHEMA_VERSION" = "1.0.0-alpha1" ]; then
-          exit 0
-        fi
-        if command -v ast-grep >/dev/null 2>&1; then
-          ast-grep --version
-          exit 0
-        fi
-        case "$(uname -s)-$(uname -m)" in
-          Linux-x86_64) asset="app-x86_64-unknown-linux-gnu.zip" ;;
-          Linux-aarch64) asset="app-aarch64-unknown-linux-gnu.zip" ;;
-          Darwin-arm64) asset="app-aarch64-apple-darwin.zip" ;;
-          *) echo "::error::Unsupported runner platform for ast-grep auto-install: $(uname -s)-$(uname -m)"; exit 1 ;;
-        esac
-        dest="${RUNNER_TEMP:-$HOME/.cache}/pragma-ast-grep"
-        mkdir -p "$dest"
-        curl -fsSL -o "$dest/ast-grep.zip" "https://github.com/ast-grep/ast-grep/releases/download/${ASTGREP_VERSION}/${asset}"
-        unzip -q -o "$dest/ast-grep.zip" -d "$dest"
-        chmod +x "$dest/ast-grep"
-        echo "$dest" >> "$GITHUB_PATH"
-
     - name: Ensure bun and action dependencies
       shell: bash
       run: |
@@ -112,14 +69,11 @@ runs:
           (cd "$GITHUB_ACTION_PATH" && bun install --frozen-lockfile)
         fi
 
-    - name: Run Pragma checks and render architecture diff
+    - name: Run Pragma gates and render architecture diff
       id: pragma
       shell: bash
       env:
         PRAGMA_WORKDIR: ${{ inputs.working-directory }}
-        PRAGMA_POLICY: ${{ inputs.policy }}
-        PRAGMA_WRANGLER_JSON: ${{ inputs.wrangler-json }}
-        PRAGMA_SCHEMA_VERSION: ${{ inputs.schema-version }}
         PRAGMA_OBSERVATIONS: ${{ inputs.observations }}
         PRAGMA_PIN_CACHE: ${{ inputs.pin-cache }}
         PRAGMA_STRICT: ${{ inputs.strict }}

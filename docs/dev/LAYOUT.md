@@ -6,33 +6,35 @@
 
 ```text
 bin/
-  pragma.ts               Executable entrypoint (--no-env-file --config=/dev/null)
-  pragma-v1.ts            Executable entrypoint for pragma 1.0.0-alpha1 CLI (`pragma-v1`)
+  pragma.ts               Executable entrypoint (`pragma`, alias `pragma-v1`); refuses BUN_CONFIG_VERBOSE_FETCH
 src/
-  contracts/              Pure Zod schemas, SRN grammar, error slugs, and frozen `v1/` (1.0.0-alpha1) schema contract (`srn:wire:`, boolean trust-anchor algebra, pin cache; zero I/O)
-  core/
-    pragma/               AST pragma lifters (calls/seam, key, uses, emits, queue, consumes, acts, entry)
-    events/               Event catalogues, event-flow descriptors, flow sites, event gates, static lexer/reader (`/static` export)
-    entrypoints/          External doors: door fields, defineEntrypoint reader, wrangler-exposure resolution, G-Auth gates, graph projection
-    graph/                Graph assembler, wrangler facts and exposure, static `cloudflare.config.ts` reader (cf-config/), target delta apply/diff/gate, Mermaid & HTML renderers
-    linear-extension/     Pure linear:extension v1 riskScore encoder and check/diff risk mappers
-    lint/                 Estate-level lint checks over lifted pragmas, manifests, and wrangler bindings
-    policy/               Declarative boundary engine, entrypoint posture (G-Posture), relative forbidden-import checker, formatters
-    v1/                   Pure `1.0.0-alpha1` TS & Python AST parsers (`parse/`), two-edge graph assembler (`graph/`), six gates (`verify/`), and JSON/Mermaid/HTML/diff renderers (`render/`) (`/v1` export, zero I/O)
-  io/                     Bounded adapters (ast-grep runner, manifests, wrangler and cloudflare.config.ts files, --wrangler-json, event/door descriptor scan, base-ref graph, static TS/YAML policy loader, git, HTTP push); `v1/` holds v1 workspace, infra, git base-graph, observation, and pin-cache adapters (`/v1/io` export)
-  cli/                    Argument parser, structured output, and verb handlers (lint, graph, check, diff, push); `v1/` holds `pragma-v1` / `pragma v1` CLI commands
-patterns/                 Shipped ast-grep rule packs for TypeScript, TSX, and Python
+  index.ts                Package root export: re-exports the pure kernel (src/core/index.ts)
+  contracts/              Pure Zod `GraphV1` schema, flat SRN grammar, vocabularies, trust-anchor algebra,
+                          coherence validation, pin cache schema, and error slugs (`./contracts` export; zero I/O)
+  core/                   Pure kernel (`.` export; zero I/O)
+    parse/                TS and Python lexers, type index, primitive extraction, static cloudflare.config.ts
+                          evaluator (cf-config/), wrangler facts
+    graph/                Two-edge graph assembler and trust-anchor propagation
+    verify/               Six gates: boundary, mint, trust, contract, posture, coherence
+    render/               JSON, Mermaid, HTML, and diff renderers
+  io/                     Workspace walker, infra config readers, git base-graph worktree, graph / observation /
+                          pin-cache file readers, readEnv (`./io` export)
+  cli/                    Command router (lint, graph, check, diff) and output formatters
 rules/                    Repository self-lint ast-grep rules (severity: error)
 rule-tests/               Unit tests for rules/
-scripts/                  GitHub Action runners (action-run.ts, action-run-v1.ts) and public hygiene gate (scrub-check.ts)
+scripts/                  GitHub Action runner (action-run.ts) and public hygiene gate (scrub-check.ts)
+skills/pragma/            Bundled agent skill
 docs/                     User and developer documentation
-tests/                    Unit, integration, parity, Action dry-run, and layout hygiene tests
+tests/                    Unit, integration, Python parity, torture-test, and layout hygiene tests
+  fixtures/               Golden estate, Python estate, and torture-test fixtures
 ```
+
+`./v1`, `./v1/contracts` and `./v1/io` are aliases of `.`, `./contracts` and `./io`.
 
 ## Plane Rules
 
 1. `src/contracts/` depends only on `zod` and sibling files in `src/contracts/`.
-2. `src/core/` depends only on `src/contracts/`, pure standard modules (`node:crypto`, `node:path`), and sibling files in `src/core/`. `rules/no-core-io-imports.yml` enforces this at `severity: error`.
-3. `src/io/` performs all filesystem, subprocess, git, and network operations with explicit bounds and containment checks.
+2. `src/core/` depends only on `src/contracts/`, pure standard modules, and sibling files in `src/core/`. `rules/no-core-io-imports.yml` enforces this at `severity: error`.
+3. `src/io/` performs all filesystem, subprocess, and git operations with explicit bounds.
 4. `src/cli/` connects parsed CLI options to `src/io/` and `src/core/`.
 5. Every file in `src/` stays at or below 300 lines (`tests/hygiene/repo-layout.test.ts`).

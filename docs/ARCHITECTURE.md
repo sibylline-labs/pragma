@@ -3,31 +3,39 @@
 ## Pipeline
 
 ```text
-pragma.yaml / eris.yaml + cloudflare.config.ts or wrangler.{json,jsonc,toml} + source files
-  -> Worker configs, cloudflare.config.ts read statically per mode (src/core/graph/cf-config/)
-  -> ast-grep pooled scan, one match per site across overlapping discover.paths (patterns/sgconfig.yml)
-  -> pure pragma lifters + non-crossing marker reconciliation (src/core/pragma/)
-  -> event catalogues + event/door descriptors, read statically (src/core/events/, src/core/entrypoints/)
-  -> estate lint checks (src/core/lint/)
-  -> deterministic GraphIngest 0.8.0 assembler (src/core/graph/assemble.ts)
-  -> renderers (JSON, Mermaid, interactive HTML) & boundary checker (src/core/policy/)
+source files (.ts/.tsx/.mts/.py) + pragma.yaml / eris.yaml service names
+  + cloudflare.config.ts or wrangler.{json,jsonc,toml}
+  -> workspace walk, file-to-service mapping, infra facts            (src/io/workspace.ts, src/io/infra.ts)
+  -> pure TS and Python lexers, type index, primitive extraction     (src/core/parse/)
+  -> two-edge graph assembler and trust-anchor propagation           (src/core/graph/)
+  -> six gates: Boundary, Mint, Trust, Contract, Posture, Coherence  (src/core/verify/)
+  -> renderers: JSON, Mermaid, self-contained HTML, diff md/text/json/mermaid/html (src/core/render/)
 ```
 
-## GraphIngest 0.8.0 Compatibility
+Everything from parsing onward is pure: no filesystem, network or subprocess access, and no user code is evaluated. `pragma check` / `pragma diff` assemble the base graph from a git ref in a detached worktree inside `.git/` (`src/io/base-graph.ts`), or read a saved graph file.
 
-`pragma graph --format json` emits a deterministic `GraphIngest` (`schema_version: "0.8.0"`) payload, and every reader accepts `0.7.0` and `0.8.0` documents (`pragma graph --graph <file>` renders an existing one):
+## Graph Schema `1.0.0-alpha1`
 
-- **Nodes**: `service`, `config_key`, `resource`, `contract`, `flag`, `dynamic_config`, `chain_address`, `pint_scope`, `sri_resource`, `event`, `entrypoint`.
-- **Edges**: `calls`, `consumes`, `provides`, `inherits`, `shares_resource`, `maps_to`, `emits` (keyed as `<type>:<from>-><to>`). `emits` runs producer → event; a consumer `consumes` the event with an optional `role` (`handle`, `archive`, `relay`).
-- **Events and entrypoints**: an event is `srn:event:<owner>/<name>[@<major>]` with a one- to three-segment dotted name (`ask`, `member.left@1`), and may state `actions`, `subjects` and `envelope`. An entrypoint is `srn:entrypoint:<service>/<door>` and may state `exposure`, `auth`, `principals` and `impact_floor`; an `auth` entry of kind `none` needs a non-empty `because`, a `delegated` one needs `verified_by`, and neither `auth` nor `principals` may be empty. These are governance metadata: nothing authorizes a request from them. Doors come from `@pragma:entry` and `defineEntrypoint` descriptors; a door's `exposure` defaults to its host Worker's, derived from its `cloudflare.config.ts` or wrangler config (routes and custom domains, `workers_dev`, `preview_urls`). Each door draws `host -provides-> door` and `door -calls-> target` (including its `delegated` verifier): no new edge types.
-- **Documents from other producers**: a node may carry `category`, `trust_boundary` and `derived_from`; an edge may carry `env`; an object act's `from` is one state or a list (`["draft", "pending"]`), and it may carry `admits`, `enforces` and `raises`. A diff reads `from: "a"` and `from: ["a"]` as the same.
-- **Open `EnvSlug` & `env_mappings`**: any environment slug matching `/^[a-z0-9][a-z0-9._-]{0,63}$/` (for example `staging`, `production`, `eu-west-1`) is accepted in manifests and projected onto optional `env_mappings[]`.
-- **Secret Default-Deny**: `plain` and `tf` keys inherit across leaf services and `discover.reads` scopes; `secret` keys on a root manifest never fan out automatically unless explicitly granted via `consumed_by:`.
+`pragma graph --format json` emits a deterministic `GraphV1` document (`src/contracts/schema.ts`):
 
-## Pre-Code Target Deltas (`target.delta.json`)
+```json
+{ "schema_version": "1.0.0-alpha1", "source": "...", "generated_at": "...", "nodes": [], "edges": [], "transitions": [] }
+```
 
-Both `kind: "pragma.graph-target"` and backwards-compatible `kind: "eris.graph-target"` (`version: 1`) are supported by `pragma diff` and `pragma check`:
+- **Nodes**: one kind per SRN scheme — `svc`, `door`, `res`, `obj`, `wire`, `secret`, `flag`, `config` (`srn:<kind>:...`, at most 256 characters). A node carries `id`, `kind`, `name`, `owner`, `declarations[]` (path, line, symbol, primitive) and `provenance` (`derived` or `authored`), plus kind-specific fields: doors carry `exposure`, `via`, `accepts`, `returns`, `envelope`, `guards`, `open`, `impact_floor`, `mints`; objects carry `states`, `order`, `alias`, `derived_from`, `version`; wire envelopes carry `refusals[]`; external resources carry `probe`, `observed`, `env`.
+- **Edges**: exactly two forward types.
+  - `calls` (`calls:<from>-><to>`): `via`, `in[]`, `out[]`, `envelope?`, `guards?`, `open?`, `pin?`, `trust_anchors` (a formula or `null`).
+  - `reads` (`reads:<from>-><to>`): a place reading a `secret`, `flag` or `config`, with optional `required`.
+- **Transitions**: `{ name, owner, from[], to, anchor, env? }`, where `anchor` is a trust-anchor formula or `null`.
+- **Trust anchors**: a leaf `{ srn, probe?, observed?, env? }` with an `srn:secret:` or `srn:res:` SRN, or `{ allOf: [...] }` / `{ anyOf: [...] }`. Anchors propagate along `calls` edges from minting transitions.
+- **Environment slugs**: `/^[a-z0-9][a-z0-9._-]{0,63}$/` (`prod`, `staging`, `eu-west-1`).
+- **Vias**: `binding`, `https`, `queue:push`, `queue:pull`, `ws`, `cron`. **Exposures**: `public`, `webhook`, `binding`, `queue`, `cron`.
 
-- `baseline.file` resolves relative to the delta file, and `baseline.sha256` fails closed on baseline drift (`graph-target-baseline-drift`).
-- Absent fields and explicit empty arrays (`[]`) stay distinct (`gated_by` omitted vs `gated_by: []`).
-- `gateDiff` enforces delta-invariance: scope and `measurement.unmeasured` selectors narrow only untouched background edges and never suppress intended additions, edits, removals, or unstated live output.
+Seven schema edge cases (WebSockets, multi-leg OAuth, SSRF-bounded targets, cron, opaque proxies, refusal unions, FastAPI) are recorded in [v1-torture-tests.md](v1-torture-tests.md).
+
+## Renderers
+
+- `json`: the `GraphV1` document.
+- `mermaid`: a flowchart (`--direction LR|TB`; `--include-reads` adds `reads` edges).
+- `html`: a self-contained page with no CDN (`--with-findings` overlays gate findings).
+- Diff (`pragma diff`): `md` (the PR comment), `text`, `json`, `mermaid`, `html`.

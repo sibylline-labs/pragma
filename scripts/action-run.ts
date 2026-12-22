@@ -1,38 +1,28 @@
 /**
- * Composite GitHub Action runner (`action.yml`).
- * Executes `pragma lint`, `pragma check`, computes base-vs-head architecture
- * diff, writes the sticky Mermaid Markdown PR comment, and optionally posts or
- * updates the PR comment via the GitHub REST API (skipped on `--dry-run`).
+ * Composite GitHub Action runner (`sibylline-labs/pragma`).
+ * Runs all six static gates (G-Boundary through G-Coherence, plus G-Posture
+ * base..HEAD diff), writes the sticky Markdown + Mermaid PR comment, and sets
+ * GitHub Action outputs without requiring `ast-grep` or `tsc`.
  */
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  applyDelta,
-  assembleGraph,
-  checkBaselineSha,
-  diffGraphs,
-  parseGraphFile,
-  parseGraphTarget,
-  parseJsonFile,
-  PR_COMMENT_MARKER,
-  renderDiffMermaid,
-  renderPrCommentMarkdown,
-} from "../src/core/graph/index";
-import { lintEstate } from "../src/core/lint/checks";
+  assembleV1Graph,
+  diffV1Graphs,
+  renderV1DiffMarkdown,
+  renderV1DiffMermaid,
+  V1_DIFF_COMMENT_MARKER,
+  verifyV1,
+} from "../src/core/index";
 import {
-  checkEntrypointPosture,
-  checkForbiddenImports,
-  checkGraph,
-  formatBoundaryFinding,
-  parseBoundaryGraph,
-} from "../src/core/policy/index";
-import { assembleBaseGraph, emptyGraph } from "../src/io/base-graph";
-import { changedTargetDeltas } from "../src/io/git";
-import { loadBoundaryPolicy, readForbiddenImportSources } from "../src/io/policy-loader";
-import { loadEstate } from "../src/io/workspace";
-import { runActionV1 } from "./action-run-v1";
+  assembleV1BaseGraph,
+  emptyV1Graph,
+  loadV1Observations,
+  loadV1PinCache,
+  loadV1Workspace,
+} from "../src/io/index";
 
 interface PrEventInfo {
   readonly repo: string;
@@ -67,8 +57,7 @@ async function upsertPrComment(repo: string, prNumber: number, token: string, bo
   const listRes = await fetch(`${baseUrl}/issues/${prNumber}/comments?per_page=100`, { headers });
   if (!listRes.ok) throw new Error(`GitHub list comments failed: HTTP ${listRes.status}`);
   const comments = (await listRes.json()) as Array<{ id: number; body?: string }>;
-  const existing = comments.find((c) => typeof c.body === "string" && c.body.includes(PR_COMMENT_MARKER));
-
+  const existing = comments.find((c) => typeof c.body === "string" && c.body.includes(V1_DIFF_COMMENT_MARKER));
   const targetUrl = existing
     ? `${baseUrl}/issues/comments/${existing.id}`
     : `${baseUrl}/issues/${prNumber}/comments`;
@@ -82,28 +71,16 @@ function writeGithubOutput(key: string, value: string): void {
   if (outFile) appendFileSync(outFile, `${key}=${value}\n`, "utf8");
 }
 
-function requestedSchemaVersion(argv: readonly string[]): string {
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--schema-version" && argv[i + 1]) return argv[i + 1]!;
-    if (a.startsWith("--schema-version=")) return a.slice("--schema-version=".length);
-  }
-  return (process.env.PRAGMA_SCHEMA_VERSION ?? "0.8.0").trim();
-}
-
 export async function runAction(argv: readonly string[] = []): Promise<number> {
-  const sv = requestedSchemaVersion(argv);
-  if (sv === "v1" || sv === "1.0.0-alpha1") {
-    return await runActionV1(argv);
-  }
   const { values } = parseArgs({
     args: [...argv],
     options: {
       cwd: { type: "string" },
-      policy: { type: "string" },
       base: { type: "string" },
       event: { type: "string" },
-      "schema-version": { type: "string" },
+      observations: { type: "string" },
+      "pin-cache": { type: "string" },
+      strict: { type: "boolean", default: false },
       "comment-out": { type: "string" },
       "dry-run": { type: "boolean", default: false },
       "no-comment": { type: "boolean", default: false },
@@ -113,106 +90,33 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   });
 
   const workdir = resolve(values.cwd ?? process.env.PRAGMA_WORKDIR ?? process.cwd());
-  const policyArg = (values.policy ?? process.env.PRAGMA_POLICY ?? "").trim() || undefined;
   const runLint = (process.env.PRAGMA_RUN_LINT ?? "true") !== "false";
   const runCheck = (process.env.PRAGMA_RUN_CHECK ?? "true") !== "false";
   const wantComment = !values["no-comment"] && (process.env.PRAGMA_COMMENT ?? "true") !== "false";
   const dryRun = values["dry-run"] || process.env.PRAGMA_DRY_RUN === "true";
+  const strict = values.strict || (process.env.PRAGMA_STRICT ?? "true") !== "false";
 
   const eventInfo = parsePrEvent(values.event ?? process.env.GITHUB_EVENT_PATH);
   const explicitBase = (values.base ?? process.env.PRAGMA_BASE_REF ?? eventInfo?.baseSha ?? "").trim();
   const baseRef = explicitBase || "origin/main";
 
-  const wranglerJson = (process.env.PRAGMA_WRANGLER_JSON ?? "").trim() || undefined;
-  const estate = loadEstate(workdir, { wranglerJson });
-  const headGraph = assembleGraph({
-    manifests: estate.manifests,
-    lifted: estate.lifted,
-    catalogues: estate.catalogues,
-    descriptors: estate.descriptors.descriptors,
-    doors: estate.doors.doors,
-    wranglers: estate.wranglers,
-    repo: estate.repo,
-    commitSha: estate.commitSha,
-  });
+  const obsPath = (values.observations ?? process.env.PRAGMA_OBSERVATIONS ?? "").trim() || undefined;
+  const pinPath = (values["pin-cache"] ?? process.env.PRAGMA_PIN_CACHE ?? "").trim() || undefined;
+  const obs = loadV1Observations(obsPath, workdir);
+  const pinCache = loadV1PinCache(pinPath, workdir);
 
-  const findingsSummary: string[] = [];
-  let lintErrors = 0;
-  if (runLint) {
-    const lintFindings = lintEstate({
-      manifests: estate.manifests,
-      lifted: estate.lifted,
-      catalogues: estate.catalogues,
-      descriptors: estate.descriptors,
-      doors: estate.doors,
-      wranglers: estate.wranglers,
-    });
-    for (const f of lintFindings) {
-      if (f.severity === "error") lintErrors++;
-      findingsSummary.push(`${f.severity} [${f.slug}] ${f.file}:${f.line}: ${f.message}`);
-    }
-  }
+  const ws = loadV1Workspace(workdir);
+  const assembled = assembleV1Graph(ws, { observations: obs });
+  const lintResult = runLint ? verifyV1(ws, assembled, { observations: obs, pinCache, strict }) : null;
+  const lintFindings = lintResult?.findings ?? [];
+  const lintErrors = lintResult?.errors.length ?? 0;
 
-  const baseGraph = assembleBaseGraph(workdir, baseRef) ?? emptyGraph();
-  let boundaryFindings = 0;
-  if (runCheck) {
-    const posture = checkEntrypointPosture(baseGraph, headGraph);
-    for (const f of posture.blocking) {
-      boundaryFindings++;
-      findingsSummary.push(formatBoundaryFinding(`${baseRef}..HEAD`, f));
-    }
-    for (const f of posture.notices) findingsSummary.push(`notice ${formatBoundaryFinding(`${baseRef}..HEAD`, f)}`);
-    const { policy } = loadBoundaryPolicy(workdir, policyArg);
-    const rootManifest = estate.manifests.find((m) => m.isRoot);
-    const effective =
-      policy.rootService === undefined && rootManifest
-        ? { ...policy, rootService: rootManifest.manifest.service }
-        : policy;
-    for (const f of checkGraph(parseBoundaryGraph(headGraph), effective, { mode: "code" })) {
-      boundaryFindings++;
-      findingsSummary.push(formatBoundaryFinding("code", f));
-    }
-    if (effective.forbiddenImports.length > 0) {
-      const files = readForbiddenImportSources(workdir, effective.forbiddenImports);
-      for (const f of checkForbiddenImports(files, effective.forbiddenImports)) {
-        boundaryFindings++;
-        findingsSummary.push(formatBoundaryFinding("imports", f));
-      }
-    }
-    const changed = changedTargetDeltas(workdir, baseRef);
-    if (!changed.ok && explicitBase !== "") {
-      boundaryFindings++;
-      findingsSummary.push(`delta-unchecked ${baseRef}: ${changed.reason}`);
-    } else if (changed.ok) {
-      for (const dPath of changed.deltas) {
-        try {
-          const absD = resolve(workdir, dPath);
-          const delta = parseGraphTarget(parseJsonFile(readFileSync(absD, "utf8"), dPath));
-          const bBytes = readFileSync(resolve(dirname(absD), delta.baseline.file), "utf8");
-          checkBaselineSha(bBytes, delta.baseline.sha256, delta.baseline.file);
-          const baseG = parseGraphFile(parseJsonFile(bBytes, delta.baseline.file), delta.baseline.file);
-          const targetG = applyDelta(baseG, delta);
-          for (const f of [...checkGraph(parseBoundaryGraph(targetG), effective, { mode: "target" }), ...checkEntrypointPosture(baseG, targetG).blocking]) {
-            boundaryFindings++;
-            findingsSummary.push(formatBoundaryFinding(dPath, f));
-          }
-        } catch (err) {
-          boundaryFindings++;
-          findingsSummary.push(`delta-unapplied ${dPath}: ${(err as Error).message}`);
-        }
-      }
-    }
-  }
+  const baseGraph = assembleV1BaseGraph(workdir, baseRef, { observations: obs }) ?? emptyV1Graph();
+  const diff = diffV1Graphs(baseGraph, assembled.graph, ws.parseFindings);
+  const boundaryFindings = runCheck ? diff.findings.filter((f) => f.tier === "error").length : 0;
 
-  const diff = diffGraphs(baseGraph, headGraph);
-  const mermaidDiff = renderDiffMermaid(diff, headGraph);
-  const markdown = renderPrCommentMarkdown({
-    lintErrorCount: lintErrors,
-    boundaryFindingCount: boundaryFindings,
-    diff,
-    mermaidDiff,
-    findingsSummary,
-  });
+  const mermaidDiff = renderV1DiffMermaid(diff, assembled.graph);
+  const markdown = renderV1DiffMarkdown(diff, lintFindings, mermaidDiff);
 
   const commentOut = values["comment-out"]
     ? resolve(process.cwd(), values["comment-out"])

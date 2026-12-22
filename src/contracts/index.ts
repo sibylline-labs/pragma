@@ -1,5 +1,9 @@
-export * from "./errors";
-export * from "./graph-schema";
-export * from "./manifest-schema";
-export * from "./policy-schema";
+/**
+ * Public `graph-schema 1.0.0-alpha1` contract surface (`@sibylline-labs/pragma/contracts`).
+ */
+
 export * from "./srn";
+export * from "./schema";
+export * from "./pin-cache";
+export * from "./trust-anchors";
+export * from "./validate";

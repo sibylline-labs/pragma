@@ -1,9 +1,0 @@
-flowchart LR
-  classDef added fill:#14532d,stroke:#22c55e,color:#dcfce7,stroke-width:2px
-  classDef removed fill:#7f1d1d,stroke:#ef4444,color:#fee2e2,stroke-dasharray:5 5
-  classDef changed fill:#78350f,stroke:#f59e0b,color:#fef3c7,stroke-width:2px
-  classDef unchanged fill:#1e293b,stroke:#64748b,color:#e2e8f0
-  srn_service_acme_runner_ctrl["acme-runner-ctrl"]:::unchanged
-  srn_service_acme_runner_egress["acme-runner-egress"]:::unchanged
-  srn_service_acme_runner_egress -->|"+ calls (binding)"| srn_service_acme_runner_ctrl
-  linkStyle 0 stroke:#22c55e,stroke-width:2px
