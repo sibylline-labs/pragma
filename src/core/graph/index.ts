@@ -1,11 +1,16 @@
-export * from "./assemble";
-export * from "./assemble-builder";
-export * from "./cf-config/index";
-export * from "./html";
-export * from "./mermaid";
-export * from "./read-scope";
-export * from "./target-apply";
-export * from "./target-diff";
-export * from "./target-gate";
-export * from "./target-parse";
-export * from "./wrangler-facts";
+export { assembleV1Graph, type AssembledV1, type AssembleOptions } from "./assemble";
+export { computeStateAnchors, propagateCallAnchors } from "./propagate";
+export {
+  anchorKey,
+  applyAnchorObservations,
+  collectAnchorLeaves,
+  combineAllOf,
+  combineAnyOf,
+  formatAnchorFormula,
+  isAnchorLeaf,
+  isEstateHeldLeaf,
+  isSelfForgeable,
+  isTrustAnchorWeakened,
+  normalizeAnchorExpr,
+  requiredAnchorLeaves,
+} from "../../contracts/trust-anchors";

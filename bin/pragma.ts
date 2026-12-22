@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bun --no-env-file --config=/dev/null
 /**
- * Executable entrypoint for `@sibylline-labs/pragma`.
+ * Executable entrypoint for the `@sibylline-labs/pragma` CLI (`pragma`, alias `pragma-v1`).
  * Refuses `BUN_CONFIG_VERBOSE_FETCH` before importing the CLI so bearer tokens
  * are never echoed to stderr.
  */
@@ -17,6 +17,6 @@ if (process.env.BUN_CONFIG_VERBOSE_FETCH !== undefined) {
   );
   process.exitCode = 1;
 } else {
-  const { runCli } = await import("../src/cli/main");
-  process.exitCode = await runCli(process.argv.slice(2));
+  const { runPragmaV1Cli } = await import("../src/cli/main");
+  process.exitCode = runPragmaV1Cli(process.argv.slice(2));
 }
