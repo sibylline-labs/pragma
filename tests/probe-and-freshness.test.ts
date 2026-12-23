@@ -60,7 +60,9 @@ function ssrfGraph(probe: string | undefined): GraphV1 {
 describe("probe grammar", () => {
   // admits: unit: pins the closed grammar edge (all four prefixes accepted, bare and near-miss strings rejected)
   test.each(VALID_PROBES)("accepts %s", (p) => expect(isValidProbeSpec(p)).toBe(true));
+  // admits: unit: pins that bare and near-miss probe strings (the issue example included) fail the closed grammar
   test.each(INVALID_PROBES)("rejects %s", (p) => expect(isValidProbeSpec(p)).toBe(false));
+  // admits: unit: pins the non-string and 256-char bound edges of the grammar helper
   test("rejects non-strings and over-length probes", () => {
     expect(isValidProbeSpec(undefined)).toBe(false);
     expect(isValidProbeSpec(`infra:${"a".repeat(260)}`)).toBe(false);
@@ -125,6 +127,7 @@ describe("observation freshness fields", () => {
     expect(V1AnchorObservationSchema.parse(obs)).toEqual(obs);
   });
 
+  // admits: unit: pins that each malformed freshness value and unknown leaf field is rejected by the strict leaf schema
   test("rejects malformed freshness values and unknown leaf fields", () => {
     const base = { srn: GUARD };
     for (const bad of [
