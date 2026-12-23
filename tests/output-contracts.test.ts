@@ -73,7 +73,7 @@ describe("v1 renderers (JSON, Mermaid, HTML, and all Diff formats)", () => {
               name: "mint-approval",
               from: "srn:obj:acme-vault/Approval#raw",
               to: "srn:obj:acme-vault/Approval#approved",
-              anchor: { anyOf: [{ srn: "srn:secret:acme-vault/AGENT_KEY" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:sig" }] },
+              anchor: { anyOf: [{ srn: "srn:secret:acme-vault/AGENT_KEY" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" }] },
             },
             async () => ({}),
           );

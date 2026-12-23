@@ -60,7 +60,7 @@
       "kind": "res",
       "name": "oauth-idp/endpoint/token",
       "owner": "oauth-idp",
-      "probe": "https:oidc-discovery-and-jwks",
+      "probe": "https://idp.example.com/.well-known/openid-configuration",
       "observed": true,
       "env": "prod",
       "declarations": [],
@@ -149,7 +149,7 @@
       "out": ["srn:obj:acme-auth/OAuthGrant#verified@1"],
       "trust_anchors": {
         "allOf": [
-          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https:oidc-discovery-and-jwks", "observed": true, "env": "prod" },
+          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https://idp.example.com/.well-known/openid-configuration", "observed": true, "env": "prod" },
           { "srn": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET" },
           { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" }
         ]
@@ -167,7 +167,7 @@
       "out": ["srn:obj:acme-api/Profile#loaded@1"],
       "trust_anchors": {
         "allOf": [
-          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https:oidc-discovery-and-jwks", "observed": true, "env": "prod" },
+          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https://idp.example.com/.well-known/openid-configuration", "observed": true, "env": "prod" },
           { "srn": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET" },
           { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" },
           { "srn": "srn:secret:acme-auth/SESSION_SIGNING_KEY" }
@@ -199,7 +199,7 @@
         "allOf": [
           { "srn": "srn:secret:acme-auth/OAUTH_STATE_HMAC_KEY" },
           { "srn": "srn:secret:acme-auth/OAUTH_CLIENT_SECRET" },
-          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https:oidc-discovery-and-jwks", "observed": true, "env": "prod" }
+          { "srn": "srn:res:oauth-idp/endpoint/token", "probe": "https://idp.example.com/.well-known/openid-configuration", "observed": true, "env": "prod" }
         ]
       },
       "declarations": [{ "path": "apps/acme-auth/src/oauth.ts", "line": 36, "symbol": "verifyCallback", "primitive": "verifier" }]

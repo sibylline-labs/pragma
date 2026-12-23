@@ -19,6 +19,7 @@ Every finding and runtime slug emitted by `@sibylline-labs/pragma` (`pragma lint
 | `mint-owner-violation` | G-Mint | error | Service mints or directly constructs/deserializes/casts/subclasses a `minted` state owned by another service. Move to the owning service or obtain via a governed client. |
 | `mint-unanchored` | G-Mint | error | Transition mints a state with `anchor: null`. Declare a cryptographic secret or probed external resource anchor. |
 | `anchor-unprobed` | G-Mint | error | External `srn:res:...` trust anchor lacks a `probe` contract string. Add a non-empty `probe` string. |
+| `anchor-probe-invalid` | G-Mint | error | External `srn:res:...` anchor probe matches no allowed prefix. Use `deploy:<substrate>/<resource>`, `infra:<check>`, `https://<url>` or `eth_call:<chain>:<addr>:<calldata>[:<expectedPrefix>]`. |
 | `trust-unanchored-path` | G-Trust | error | External door reaches a non-open internal target or `srn:res:public-web/...` with empty `trust_anchors`. Require an anchored minted state or declare `open: { because }`. |
 | `trust-anchor-unobserved` | G-Trust | error | External `srn:res:...` anchor has `observed: false`. Run and verify its probe before trusting the transition. |
 | `trust-self-forgeable` | G-Trust | error | `independent: true` state has an anchor formula satisfiable solely by estate-held secrets (e.g. mixed `anyOf`). Require an external anchor via `allOf`. |

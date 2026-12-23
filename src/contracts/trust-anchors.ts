@@ -64,6 +64,7 @@ export function normalizeAnchorExpr(expr: TrustAnchorExpr | null | undefined): T
               ? { observed: prev.observed ?? item.observed }
               : {}),
           ...((prev.env ?? item.env) ? { env: prev.env ?? item.env } : {}),
+          ...freshnessOf(prev, item),
         };
         leafBySrn.set(item.srn, merged);
       }
@@ -92,6 +93,17 @@ export function combineAnyOf(exprs: readonly (TrustAnchorExpr | null | undefined
   return normalizeAnchorExpr({ anyOf: valid });
 }
 
+type Freshness = Pick<TrustAnchorLeaf, "observed_at" | "ttl_seconds" | "stale" | "deploy_sha">;
+
+/** Freshness fields from `primary`, falling back field by field to `fallback`. Absent stays absent. */
+export function freshnessOf(primary: Freshness, fallback: Freshness): Freshness {
+  const pick = <K extends keyof Freshness>(k: K): Pick<Freshness, K> | Record<string, never> => {
+    const v = primary[k] ?? fallback[k];
+    return v === undefined ? {} : ({ [k]: v } as Pick<Freshness, K>);
+  };
+  return { ...pick("observed_at"), ...pick("ttl_seconds"), ...pick("stale"), ...pick("deploy_sha") };
+}
+
 /** Merge external anchor observations (`observed`, `env`, `probe`) onto leaves. */
 export function applyAnchorObservations(
   expr: TrustAnchorExpr | null,
@@ -106,6 +118,7 @@ export function applyAnchorObservations(
       ...(expr.probe ?? obs.probe ? { probe: expr.probe ?? obs.probe } : {}),
       observed: obs.observed,
       ...(obs.env ?? expr.env ? { env: obs.env ?? expr.env } : {}),
+      ...freshnessOf(obs, expr),
     };
   }
   if ("allOf" in expr) {

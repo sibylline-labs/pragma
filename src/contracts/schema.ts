@@ -11,6 +11,7 @@ import {
   SCHEMA_VERSION_V1,
   V1_FIELD_BOUNDS,
   V1AnchorSrnSchema,
+  V1DeployShaSchema,
   V1DoorExposureSchema,
   V1EnvSlugSchema,
   V1FindingSlugSchema,
@@ -18,10 +19,12 @@ import {
   V1ImpactFloorSchema,
   V1NodeKindSchema,
   V1ObjectStateKindSchema,
+  V1ObservedAtSchema,
   V1ObjSrnSchema,
   V1ProvenanceSchema,
   V1ReadTargetSrnSchema,
   V1SrnSchema,
+  V1TtlSecondsSchema,
   V1ViaSchema,
   V1WireSrnSchema,
 } from "./vocab";
@@ -34,6 +37,10 @@ export const TrustAnchorLeafSchema = z
     probe: z.string().min(1).max(V1_FIELD_BOUNDS.probe).optional(),
     observed: z.boolean().optional(),
     env: V1EnvSlugSchema.optional(),
+    observed_at: V1ObservedAtSchema.optional(),
+    ttl_seconds: V1TtlSecondsSchema.optional(),
+    stale: z.boolean().optional(),
+    deploy_sha: V1DeployShaSchema.optional(),
   })
   .strict();
 export type TrustAnchorLeaf = z.infer<typeof TrustAnchorLeafSchema>;
@@ -112,6 +119,10 @@ export const V1NodeSchema = z
     probe: z.string().min(1).max(V1_FIELD_BOUNDS.probe).optional(),
     observed: z.boolean().optional(),
     env: V1EnvSlugSchema.optional(),
+    observed_at: V1ObservedAtSchema.optional(),
+    ttl_seconds: V1TtlSecondsSchema.optional(),
+    stale: z.boolean().optional(),
+    deploy_sha: V1DeployShaSchema.optional(),
   })
   .refine((n) => srnKind(n.id) === n.kind, {
     message: "node kind must match SRN scheme",
@@ -203,6 +214,10 @@ export const V1AnchorObservationSchema = z.object({
   observed: z.boolean(),
   env: V1EnvSlugSchema.optional(),
   probe: z.string().min(1).max(V1_FIELD_BOUNDS.probe).optional(),
+  observed_at: V1ObservedAtSchema.optional(),
+  ttl_seconds: V1TtlSecondsSchema.optional(),
+  stale: z.boolean().optional(),
+  deploy_sha: V1DeployShaSchema.optional(),
 });
 export type V1AnchorObservation = z.infer<typeof V1AnchorObservationSchema>;
 

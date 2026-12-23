@@ -31,7 +31,7 @@
       "kind": "res",
       "name": "public-web/policy/ssrf-egress-guard",
       "owner": "public-web",
-      "probe": "ssrf:block-private-cidrs-and-redirects",
+      "probe": "infra:ssrf-block-private-cidrs-and-redirects",
       "observed": true,
       "declarations": [],
       "provenance": "authored"
@@ -78,7 +78,7 @@
       "in": ["srn:obj:acme-fetcher/TargetUrl#ssrf-checked@1"],
       "out": ["srn:obj:acme-fetcher/RemoteDocument#untrusted@1"],
       "guards": ["srn:config:acme-fetcher/SSRF_DENY_PRIVATE_CIDRS"],
-      "trust_anchors": { "srn": "srn:res:public-web/policy/ssrf-egress-guard", "probe": "ssrf:block-private-cidrs-and-redirects", "observed": true },
+      "trust_anchors": { "srn": "srn:res:public-web/policy/ssrf-egress-guard", "probe": "infra:ssrf-block-private-cidrs-and-redirects", "observed": true },
       "declarations": [{ "path": "apps/acme-fetcher/src/preview.ts", "line": 28, "symbol": "publicWebClient", "primitive": "defineClient" }],
       "provenance": "authored"
     },
@@ -98,7 +98,7 @@
       "owner": "acme-fetcher",
       "from": ["srn:obj:acme-fetcher/TargetUrl#raw@1"],
       "to": "srn:obj:acme-fetcher/TargetUrl#ssrf-checked@1",
-      "anchor": { "srn": "srn:res:public-web/policy/ssrf-egress-guard", "probe": "ssrf:block-private-cidrs-and-redirects", "observed": true },
+      "anchor": { "srn": "srn:res:public-web/policy/ssrf-egress-guard", "probe": "infra:ssrf-block-private-cidrs-and-redirects", "observed": true },
       "declarations": [{ "path": "apps/acme-fetcher/src/preview.ts", "line": 18, "symbol": "verifyTargetUrl", "primitive": "verifier" }]
     }
   ]

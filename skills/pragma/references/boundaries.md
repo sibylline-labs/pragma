@@ -7,7 +7,7 @@ Pragma enforces six static gates over the graph it derives from code. Five run o
 | Gate | Enforces | Blocking slugs |
 |---|---|---|
 | `G-Boundary` | No raw `.fetch` / `.send` bypasses; boundary types resolve to `@pragma:obj` / `@pragma:wire`; authored `via` / `exposure` agree with infra config | `boundary-raw-transport`, `boundary-type-missing`, `obj-type-unresolvable`, `via-config-mismatch` |
-| `G-Mint` | Only the owning service mints a `minted` state; every transition has an anchor; external `srn:res:` anchors declare a `probe` | `mint-owner-violation`, `mint-unanchored`, `anchor-unprobed` |
+| `G-Mint` | Only the owning service mints a `minted` state; every transition has an anchor; external `srn:res:` anchors declare a `probe` | `mint-owner-violation`, `mint-unanchored`, `anchor-unprobed`, `anchor-probe-invalid` |
 | `G-Trust` | No unanchored path from an external door to a non-open internal target or `srn:res:public-web/...`; no `observed: false` anchor; no self-forgeable formula on an `independent` state | `trust-unanchored-path`, `trust-anchor-unobserved`, `trust-self-forgeable` |
 | `G-Contract` | Caller `in` / `out` / `@ver` / `envelope` match the target door (sync and queue); cross-repo pins verified | `contract-target-missing`, `contract-in-mismatch`, `contract-out-mismatch`, `contract-version-mismatch`, `contract-envelope-mismatch`, `contract-pin-unmeasured` (`--strict`) |
 | `G-Posture` | Base to head: no lost anchors, no `minted` to `entry` or partial-order widening (same or cross object), no removed guards, no new unanchored paths, no unjustified `open` | `posture-trust-lost`, `posture-state-widened`, `posture-guard-removed`, `posture-new-unanchored-path`, `posture-open-unjustified` (`posture-exposure-widened` is an advisory warning) |
@@ -48,7 +48,7 @@ External anchors (`srn:res:...`) can carry observation results. `pragma lint`, `
 
 ```json
 {
-  "anchors": [{ "srn": "srn:res:idp/jwks", "observed": true, "env": "prod", "probe": "http:jwks-fetch" }],
+  "anchors": [{ "srn": "srn:res:idp/jwks", "observed": true, "env": "prod", "probe": "https://idp.example.com/.well-known/jwks.json" }],
   "service_envs": { "acme-accounts": "prod" }
 }
 ```
