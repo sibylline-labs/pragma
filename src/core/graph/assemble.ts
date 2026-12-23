@@ -12,6 +12,7 @@ import {
   collectAnchorLeaves,
   displayNameOfSrn,
   GraphV1Schema,
+  freshnessOf,
   isCronResSrn,
   isQueueResSrn,
   normalizeAnchorExpr,
@@ -196,6 +197,7 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
           ...n, ...(leaf.probe ? { probe: leaf.probe } : {}),
           ...(leaf.observed !== undefined ? { observed: leaf.observed } : {}),
           ...(leaf.env ? { env: leaf.env } : {}),
+          ...freshnessOf(leaf, n),
         });
       }
     }

@@ -9,8 +9,10 @@ import {
   baseObjectSrn,
   collectAnchorLeaves,
   isEstateHeldLeaf,
+  isValidProbeSpec,
   objectStateOf,
   parseSrn,
+  V1_PROBE_GRAMMAR_HINT,
   type V1Finding,
   type V1Node,
 } from "../../contracts/index";
@@ -74,6 +76,17 @@ export function verifyMint(assembled: AssembledV1, parseFindings: readonly V1Fin
           symbol,
           message: `External trust anchor '${leaf.srn}' on '${t.name}' has no probe contract`,
           fix: `Add a non-empty \`probe\` contract string to anchor '${leaf.srn}'`,
+        });
+      } else if (!isValidProbeSpec(probe)) {
+        findings.push({
+          gate: "G-Mint",
+          slug: "anchor-probe-invalid",
+          tier: "error",
+          file,
+          line,
+          symbol,
+          message: `Probe '${probe}' on external trust anchor '${leaf.srn}' of '${t.name}' matches no allowed probe prefix`,
+          fix: `Use one of: ${V1_PROBE_GRAMMAR_HINT}`,
         });
       }
     }

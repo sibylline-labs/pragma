@@ -32,6 +32,10 @@ Fix: declare a cryptographic `srn:secret:...` or probed external `srn:res:...` t
 An external `srn:res:...` trust anchor leaf (not held via estate `reads`) declares no non-empty `probe` contract string.
 Fix: attach a non-empty `probe` contract string to the external `srn:res:...` anchor leaf or resource node.
 
+### anchor-probe-invalid
+An external `srn:res:...` trust anchor declares a non-empty `probe` that matches none of the four allowed forms, so it can never execute.
+Fix: use `deploy:<substrate>/<resource>`, `infra:<check>`, `https://<url>` (loopback `http://127.0.0.1`, `localhost` or `[::1]` for dev and test), or `eth_call:<chain>:<addr>:<calldata>[:<expectedPrefix>]`.
+
 ### trust-unanchored-path
 An external (`public` or `webhook`) door reaches a non-open internal door, service, or `srn:res:public-web/...` target with empty derived `trust_anchors`.
 Fix: require a minted object state from an anchored verifier/transition before this hop, or explicitly declare `open: { because }` if intentionally unauthenticated.

@@ -120,7 +120,7 @@ describe("v1 fail-closed contract validator regressions", () => {
             provenance: "authored",
           },
           { id: "srn:secret:acme-vault/AGENT_KEY", kind: "secret", name: "acme-vault/AGENT_KEY", owner: "acme-vault", provenance: "authored" },
-          { id: "srn:res:idp/user-eoa", kind: "res", name: "idp/user-eoa", owner: "idp", probe: "eth_call:isValidSignature", provenance: "derived" },
+          { id: "srn:res:idp/user-eoa", kind: "res", name: "idp/user-eoa", owner: "idp", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e", provenance: "derived" },
         ],
         edges: [
           {
@@ -145,13 +145,13 @@ describe("v1 fail-closed contract validator regressions", () => {
     const forgeable = buildVault({
       anyOf: [
         { srn: "srn:secret:acme-vault/AGENT_KEY" },
-        { srn: "srn:res:idp/user-eoa", probe: "eth_call:isValidSignature" },
+        { srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" },
       ],
     });
     expect(validateGraphV1(forgeable).map((f) => f.slug)).toContain("trust-self-forgeable");
 
     const independent = buildVault({
-      allOf: [{ srn: "srn:res:idp/user-eoa", probe: "eth_call:isValidSignature" }],
+      allOf: [{ srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" }],
     });
     expect(validateGraphV1(independent)).toEqual([]);
   });

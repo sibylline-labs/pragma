@@ -58,7 +58,7 @@ export const verifySession = verifier({
   name: "verify-session",
   from: ["srn:obj:acme-accounts/Session#raw@1"],
   to: "srn:obj:acme-accounts/Session#verified@1",
-  anchor: { allOf: [{ srn: "srn:secret:acme-accounts/SESSION_HMAC_KEY" }, { srn: "srn:res:idp/jwks", probe: "http:jwks-fetch" }] },
+  anchor: { allOf: [{ srn: "srn:secret:acme-accounts/SESSION_HMAC_KEY" }, { srn: "srn:res:idp/jwks", probe: "https://idp.example.com/.well-known/jwks.json" }] },
 });
 
 export const bffDoor = defineDoor({

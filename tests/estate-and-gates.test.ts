@@ -499,13 +499,13 @@ describe("all 6 enforcement gates negative cases and regressions", () => {
 
     const badWs = parseV1Sources(
       buildVaultFixture(
-        `{ anyOf: [{ srn: "srn:secret:acme-vault/AGENT_KEY" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:isValidSignature" }] }`,
+        `{ anyOf: [{ srn: "srn:secret:acme-vault/AGENT_KEY" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" }] }`,
       ),
     );
     expect(verifyV1(badWs, assembleV1Graph(badWs)).findings.map((f) => f.slug)).toContain("trust-self-forgeable");
 
     const goodWs = parseV1Sources(
-      buildVaultFixture(`{ allOf: [{ srn: "srn:res:idp/user-eoa", probe: "eth_call:isValidSignature" }] }`),
+      buildVaultFixture(`{ allOf: [{ srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" }] }`),
     );
     expect(verifyV1(goodWs, assembleV1Graph(goodWs)).errors).toEqual([]);
 
@@ -609,7 +609,7 @@ describe("all 6 enforcement gates negative cases and regressions", () => {
             states: { raw: "entry", verified: { kind: "minted", owner: "acme-core" }, approved: { kind: "minted", owner: "acme-core" } },
             order: ["raw", "verified", "approved"],
           });
-          export const v1 = verifier({ name: "v-order", from: "srn:obj:acme-core/Order#raw", to: "srn:obj:acme-core/Order#approved", anchor: { allOf: [{ srn: "srn:secret:acme-core/K" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:sig" }] } }, async () => ({}));
+          export const v1 = verifier({ name: "v-order", from: "srn:obj:acme-core/Order#raw", to: "srn:obj:acme-core/Order#approved", anchor: { allOf: [{ srn: "srn:secret:acme-core/K" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" }] } }, async () => ({}));
           export const pub = defineDoor({ door: "srn:door:acme-core/api", exposure: "public", accepts: ["srn:obj:acme-core/Order#raw"], guards: ["srn:flag:acme-core/RATE_LIMIT"] });
           export const settle = defineDoor({ door: "srn:door:acme-core/settle", exposure: "binding", accepts: ["srn:obj:acme-core/Order#approved"], guards: ["srn:flag:acme-core/SETTLE_GUARD"] });
           export const callSettle = defineClient({ to: "srn:door:acme-core/settle", via: "https", in: ["srn:obj:acme-core/Order#approved"] });
@@ -627,7 +627,7 @@ describe("all 6 enforcement gates negative cases and regressions", () => {
             states: { raw: "entry", verified: { kind: "minted", owner: "acme-core" }, approved: { kind: "minted", owner: "acme-core" } },
             order: ["raw", "verified", "approved"],
           });
-          export const v1 = verifier({ name: "v-order", from: "srn:obj:acme-core/Order#raw", to: "srn:obj:acme-core/Order#approved", anchor: { anyOf: [{ srn: "srn:secret:acme-core/K" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:sig" }] } }, async () => ({}));
+          export const v1 = verifier({ name: "v-order", from: "srn:obj:acme-core/Order#raw", to: "srn:obj:acme-core/Order#approved", anchor: { anyOf: [{ srn: "srn:secret:acme-core/K" }, { srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" }] } }, async () => ({}));
           export const pub = defineDoor({ door: "srn:door:acme-core/api", exposure: "public", accepts: ["srn:obj:acme-core/Order#raw"], guards: [] });
           export const settle = defineDoor({ door: "srn:door:acme-core/settle", exposure: "public", accepts: ["srn:obj:acme-core/Order#verified"], guards: [] });
           export const callSettle = defineClient({ to: "srn:door:acme-core/settle", via: "https", in: ["srn:obj:acme-core/Order#approved"] });
@@ -673,7 +673,7 @@ describe("all 6 enforcement gates negative cases and regressions", () => {
               from: "srn:obj:acme-vault/Quote#raw",
               to: "srn:obj:acme-vault/Quote#signed",
               env: "prod",
-              anchor: { srn: "srn:res:evm-1329/contract/quoter", probe: "eth_call:domainSeparator" },
+              anchor: { srn: "srn:res:evm-1329/contract/quoter", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x3644e515" },
             },
             async () => ({}),
           );

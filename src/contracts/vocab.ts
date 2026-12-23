@@ -29,6 +29,49 @@ export const V1EnvSlugSchema = z.string().regex(V1_ENV_SLUG_RE, {
 });
 export type V1EnvSlug = z.infer<typeof V1EnvSlugSchema>;
 
+export const V1_PROBE_PREFIXES = ["deploy:", "infra:", "https://", "eth_call:"] as const;
+
+const PROBE_DEPLOY_RE = /^deploy:[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const PROBE_INFRA_RE = /^infra:[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const PROBE_HTTPS_RE = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
+const PROBE_LOOPBACK_RE = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?(?:[/?#]\S*)?$/;
+const PROBE_ETH_CALL_RE =
+  /^eth_call:[a-z0-9][a-z0-9_-]*:0x[0-9a-fA-F]{40}:0x(?:[0-9a-fA-F]{2}){4,}(?::0x(?:[0-9a-fA-F]{2})*)?$/;
+
+/**
+ * Closed, pure-static probe grammar: `deploy:<substrate>/<resource>`, `infra:<check>`,
+ * `https://<url>` (plus loopback `http://` for dev/test), and
+ * `eth_call:<chain>:<addr>:<calldata>[:<expectedPrefix>]`. No I/O, no trimming.
+ */
+export function isValidProbeSpec(raw: unknown): raw is string {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > V1_FIELD_BOUNDS.probe) return false;
+  return (
+    PROBE_DEPLOY_RE.test(raw) ||
+    PROBE_INFRA_RE.test(raw) ||
+    PROBE_HTTPS_RE.test(raw) ||
+    PROBE_LOOPBACK_RE.test(raw) ||
+    PROBE_ETH_CALL_RE.test(raw)
+  );
+}
+
+export const V1_PROBE_GRAMMAR_HINT =
+  "deploy:<substrate>/<resource>, infra:<check>, https://<url> (loopback http://127.0.0.1|localhost|[::1] for dev/test), or eth_call:<chain>:<addr>:<calldata>[:<expectedPrefix>]";
+
+const ISO_8601_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+const DEPLOY_SHA_RE = /^[0-9a-f]{40}$/;
+
+/** ISO-8601 date-time with an explicit `Z` or offset that parses to a real instant. */
+export function isIsoDateTime(raw: unknown): raw is string {
+  return typeof raw === "string" && ISO_8601_RE.test(raw) && !Number.isNaN(Date.parse(raw));
+}
+export function isDeploySha(raw: unknown): raw is string {
+  return typeof raw === "string" && DEPLOY_SHA_RE.test(raw);
+}
+
+export const V1ObservedAtSchema = z.string().refine(isIsoDateTime, { message: "expected ISO-8601 date-time" });
+export const V1TtlSecondsSchema = z.number().int().positive();
+export const V1DeployShaSchema = z.string().refine(isDeploySha, { message: "expected 40-hex commit SHA" });
+
 export const V1SrnSchema = z.string().max(V1_FIELD_BOUNDS.srn).refine(isValidSrn, { message: "invalid v1 SRN" });
 export const V1ObjSrnSchema = z
   .string()
@@ -96,6 +139,7 @@ export const V1_FINDING_SLUGS = [
   "mint-owner-violation",
   "mint-unanchored",
   "anchor-unprobed",
+  "anchor-probe-invalid",
   "trust-unanchored-path",
   "trust-anchor-unobserved",
   "trust-self-forgeable",

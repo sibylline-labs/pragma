@@ -47,7 +47,7 @@ Use `verifier` / `defineTransition` (or `defineDoor.mints`) with boolean `allOf`
 | Gate | Enforces | Blocking slugs |
 |---|---|---|
 | `G-Boundary` | No raw `.fetch`/`.send` bypasses; explicit `@pragma:obj`/`@pragma:wire` boundary types; infra alignment | `boundary-raw-transport`, `boundary-type-missing`, `obj-type-unresolvable`, `via-config-mismatch` |
-| `G-Mint` | Only owning service mints `minted` states; non-null anchor; external `srn:res:` anchors declare `probe` | `mint-owner-violation`, `mint-unanchored`, `anchor-unprobed` |
+| `G-Mint` | Only owning service mints `minted` states; non-null anchor; external `srn:res:` anchors declare `probe` | `mint-owner-violation`, `mint-unanchored`, `anchor-unprobed`, `anchor-probe-invalid` |
 | `G-Trust` | No unanchored external path to non-open target/`public-web`; no `observed: false` anchor; no self-forgeable `anyOf` on `independent` states | `trust-unanchored-path`, `trust-anchor-unobserved`, `trust-self-forgeable` |
 | `G-Contract` | Callee-asserted `in`/`out`/`@ver`/`envelope` match (sync & queue) + cross-repo pin verification | `contract-target-missing`, `contract-in-mismatch`, `contract-out-mismatch`, `contract-version-mismatch`, `contract-envelope-mismatch`, `contract-pin-unmeasured` (`--strict`) |
 | `G-Posture` | Base -> head regression guard: no lost anchors, no same- or cross-object `minted -> entry` or partial-order state widening, no removed guards, no new unanchored paths, no unjustified `open` declarations | `posture-trust-lost`, `posture-state-widened`, `posture-guard-removed`, `posture-new-unanchored-path`, `posture-open-unjustified` (`posture-exposure-widened` is advisory warn) |

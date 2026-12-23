@@ -318,7 +318,7 @@ describe("v1 graph schema and boolean trust-anchor algebra", () => {
   test("evaluates self_forgeable purely from URI + reads edges and detects anchor weakening", () => {
     const reads = new Set<string>(["srn:secret:acme-vault/AGENT_KEY"]);
     const agentKey: TrustAnchorExpr = { srn: "srn:secret:acme-vault/AGENT_KEY" };
-    const userEoa: TrustAnchorExpr = { srn: "srn:res:idp/user-eoa", probe: "eth_call:isValidSignature" };
+    const userEoa: TrustAnchorExpr = { srn: "srn:res:idp/user-eoa", probe: "eth_call:base:0x1111111111111111111111111111111111111111:0x1626ba7e" };
 
     const threshold1of2 = combineAnyOf([agentKey, userEoa])!;
     expect(isSelfForgeable(threshold1of2, reads)).toBe(true);
