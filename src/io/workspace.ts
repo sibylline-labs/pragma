@@ -4,7 +4,7 @@
  * tsconfig path aliases, and infra configs, delegating parsing to `src/core/parse/`.
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
@@ -150,6 +150,22 @@ function readPyProjectService(dirAbs: string): string | null {
   }
 }
 
+/**
+ * Lists a directory for the walk. A directory below the root may be removed by another
+ * process between being listed in its parent and being read (build caches, scratch dirs),
+ * so ENOENT/ENOTDIR there means "nothing to scan". The root itself must exist: a missing
+ * root still throws.
+ */
+function listDir(dir: string, isRoot: boolean): Dirent[] | null {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (!isRoot && (code === "ENOENT" || code === "ENOTDIR")) return null;
+    throw err;
+  }
+}
+
 export interface LoadV1WorkspaceOptions {
   readonly includeTests?: boolean;
   readonly sourceName?: string;
@@ -179,7 +195,8 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
   const walk = (dir: string): void => {
     const relDir = toPosix(relative(absRoot, dir));
     if (!dirAllowed(relDir)) return;
-    const entries = readdirSync(dir, { withFileTypes: true });
+    const entries = listDir(dir, dir === absRoot);
+    if (!entries) return;
     const pkgShort = readPackageEntry(absRoot, dir, pkgEntrypoints);
     const pySvc = readPyProjectService(dir);
     readTsPathAliases(absRoot, dir, tsPathAliases);
