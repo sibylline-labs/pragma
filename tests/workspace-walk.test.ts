@@ -1,6 +1,7 @@
 import * as fsNs from "node:fs";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const VANISHING = "vanishing";
@@ -26,7 +27,7 @@ afterAll(() => {
 describe("loadV1Workspace walk", () => {
   let root: string;
   beforeAll(() => {
-    root = mkdtempSync(join(process.cwd(), ".scratch", "ws-walk-"));
+    root = mkdtempSync(join(tmpdir(), "ws-walk-"));
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
