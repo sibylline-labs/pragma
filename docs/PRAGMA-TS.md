@@ -72,7 +72,7 @@ export default defineService("acme-cms", {
 | `defineService` | One deployable service |
 | `defineDoor` | An inbound boundary: `entrypoint`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
 | `defineClient` | An outbound call: `to`, `via`, `dynamicHost`, `serviceIdentity`, `paymentRail`, `maxRetries`, `amountFrom`, `anchor` |
-| `defineKey`, `defineDurableObject` | A held key and an owned Durable Object |
+| `defineKey`, `defineDurableObject` | A held key and an owned Durable Object. The returned type keeps the `binding` name as a literal, and `defineService` keeps it in `owns` |
 | `defineHalHydrator` | Links offered to a client and the guards each needs. Also read from ordinary source files. The returned type keeps each `rel` and guard name as a literal |
 | `definePropertyPack` | A named set of archetypes, zone archetypes and tenants |
 

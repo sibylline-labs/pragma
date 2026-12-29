@@ -55,7 +55,7 @@
     "bun": ">=1.2.0"
   },
   "scripts": {
-    "typecheck": "bunx tsc --noEmit",
+    "typecheck": "bunx tsc --noEmit && bunx tsc --noEmit -p tsconfig.consumer.json",
     "test": "bun test ./tests",
     "lint:rules": "ast-grep scan && ast-grep test --skip-snapshot-tests",
     "scrub": "bun scripts/scrub-check.ts",

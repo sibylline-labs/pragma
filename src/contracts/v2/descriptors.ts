@@ -217,9 +217,10 @@ export interface KeySpec {
   readonly custody?: readonly CustodyTag[];
 }
 
-export interface DurableObjectSpec {
+/** `TBinding` defaults to `string`, so a bare `DurableObjectSpec` means any Durable Object. */
+export interface DurableObjectSpec<TBinding extends string = string> {
   readonly _tag: "PragmaDurableObject";
-  readonly binding: string;
+  readonly binding: TBinding;
   readonly className: string;
   readonly jurisdiction: Jurisdiction;
   readonly pci?: boolean;
@@ -234,12 +235,13 @@ export interface ServiceSpec<
   TName extends string = string,
   TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
   TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+  TOwns extends OwnsSpec = OwnsSpec,
 > {
   readonly _tag: "PragmaService";
   readonly name: TName;
   readonly archetype: ArchetypeSpec;
   readonly tenant?: TenantSpec;
-  readonly owns?: OwnsSpec;
+  readonly owns?: TOwns;
   readonly keys?: readonly KeySpec[];
   readonly vendors?: readonly string[];
   readonly doors?: TDoors;
