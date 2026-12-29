@@ -126,7 +126,7 @@ Inputs: `working-directory`, `base-ref`, `observations`, `pin-cache`, `strict` (
 import { assembleV1Graph, verifyV1, renderV1Mermaid } from "@sibylline-labs/pragma"; // pure kernel, zero I/O
 import { GraphV1Schema } from "@sibylline-labs/pragma/contracts";                    // zod schemas, SRN grammar, slugs
 import { loadV1Workspace } from "@sibylline-labs/pragma/io";                          // filesystem and git adapters
-import { verifyVirtualRepo } from "@sibylline-labs/pragma/browser";                   // pragma.ts rules over an in-memory repository
+import { verifyVirtualRepo, verifyVirtualWorkflows } from "@sibylline-labs/pragma/browser"; // pragma.ts rules and GitHub Actions checks, in memory
 import { ArchPropertyPack } from "@sibylline-labs/pragma/arch";                      // standard architecture archetypes (data only)
 import { FinancePropertyPack } from "@sibylline-labs/pragma/finance";                // money-door, PCI custody and LiquidAdapter archetypes (data only)
 ```

@@ -18,7 +18,12 @@ export interface LexTok {
   readonly line: number;
   /** A template literal with no `${…}` substitution reads as a plain string. */
   readonly plain?: boolean;
+  /** The tokens of each `${…}` substitution of a template literal, in order. */
+  readonly subs?: readonly (readonly LexTok[])[];
 }
+
+/** Templates nested deeper than this are refused, so hostile input cannot exhaust the stack. */
+const MAX_TEMPLATE_NESTING = 64;
 
 const REGEX_AFTER_WORD = new Set([
   "return", "throw", "case", "typeof", "void", "delete", "in", "instanceof", "yield", "await", "of", "else", "do",
@@ -46,10 +51,16 @@ const decodeJsEscape = (source: string, k: number): { readonly ch: string; reado
 };
 
 export function lexTs(source: string): LexTok[] | null {
+  return lexFrom(source, 0, 1, 0)?.toks ?? null;
+}
+
+/** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
+function lexFrom(source: string, from: number, fromLine: number, nesting: number): { readonly toks: LexTok[]; readonly end: number } | null {
+  if (nesting > MAX_TEMPLATE_NESTING) return null;
   const toks: LexTok[] = [];
   const n = source.length;
-  let i = 0;
-  let line = 1;
+  let i = from;
+  let line = fromLine;
   let regexAllowed = true;
   let depth = 0;
 
@@ -103,36 +114,34 @@ export function lexTs(source: string): LexTok[] | null {
     }
     if (ch === "`") {
       let k = i + 1;
-      let depth = 0;
-      let plain = true;
+      let at = line;
       let val = "";
-      while (k < n) {
-        const c = source[k]!;
-        if (c === "\\" && k + 1 < n) {
-          if (plain) {
-            const dec = decodeJsEscape(source, k);
-            val += dec.ch;
-            k = dec.next;
-          } else {
-            k += 2;
-          }
+      const subs: LexTok[][] = [];
+      while (k < n && source[k] !== "`") {
+        const plain = subs.length === 0;
+        if (source[k] === "\\" && k + 1 < n) {
+          const dec = plain ? decodeJsEscape(source, k) : { ch: "", next: k + 2 };
+          val += dec.ch;
+          if (source[k + 1] === "\n") at++;
+          k = dec.next;
           continue;
         }
-        if (depth === 0 && c === "`") break;
-        if (c === "$" && source[k + 1] === "{") {
-          plain = false;
-          depth++;
-          k += 2;
+        if (source[k] === "$" && source[k + 1] === "{") {
+          const sub = lexFrom(source, k + 2, at, nesting + 1);
+          if (!sub) return null;
+          subs.push(sub.toks);
+          for (let j = k; j < sub.end; j++) if (source.charCodeAt(j) === 10) at++;
+          k = sub.end + 1;
           continue;
         }
-        if (depth > 0 && c === "}") depth--;
-        if (plain) val += c;
+        if (source[k] === "\n") at++;
+        if (plain) val += source[k]!;
         k++;
       }
       if (k >= n) return null;
-      const raw = plain ? val : source.slice(i + 1, k);
+      const raw = subs.length === 0 ? val : source.slice(i + 1, k);
       advance(k + 1);
-      toks.push({ kind: "template", value: raw, line: startLine, ...(plain ? { plain: true } : {}) });
+      toks.push({ kind: "template", value: raw, line: startLine, ...(subs.length === 0 ? { plain: true } : { subs }) });
       regexAllowed = false;
       continue;
     }
@@ -171,6 +180,7 @@ export function lexTs(source: string): LexTok[] | null {
       regexAllowed = REGEX_AFTER_WORD.has(word);
       continue;
     }
+    if (ch === "}" && depth === 0 && nesting > 0) return { toks, end: i };
     const p3 = PUNCT3.find((p) => source.startsWith(p, i));
     const p2 = p3 === undefined ? PUNCT2.find((p) => source.startsWith(p, i)) : undefined;
     const p = p3 ?? p2 ?? ch;
@@ -180,7 +190,7 @@ export function lexTs(source: string): LexTok[] | null {
     i += p.length;
     regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
   }
-  return depth === 0 ? toks : null;
+  return depth === 0 && nesting === 0 ? { toks, end: n } : null;
 }
 
 /** A string literal token's value: a quoted string, or a template literal with no substitution. */

@@ -88,7 +88,7 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.mustTerminateOn: "queue"`, `graph.moneyDoor`.
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time and do not follow values between variables or files. Python files are not checked.
 - `ast.purePaths`, `ast.forbidImpureCalls`: opt-in purity. Files under `purePaths` (relative to the service directory, whole path segments) may not call `Date.now`, `Math.random`, `fetch`, `crypto.randomUUID` or `Effect.run*` (or any chain in `forbidImpureCalls`; a trailing `*` matches a prefix), read `process.env`, or import `fs` / `node:fs`. Each use is `arch-impure-call`.
-- `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The browser entry runs no ast-grep rules.
+- `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The [browser entry](#in-the-browser) runs the two `sec-*` security rules itself and no others.
 - `dst`: simulation-test obligations each service of this kind owes.
 - `dstEvidence`: per `dst` kind, `{ negativeMutants: [...], projectionModule? }`. Once declared, a kind with no mutant is `dst-negative-mutants-missing`, and a `projectionModule` that is not a source file of the service is `dst-projection-missing`. Emitted obligations then carry `negativeMutants` (sorted) and `projectionModule` (repository path); neither changes `obligationId`.
 
@@ -165,6 +165,28 @@ const { errors, overrides, obligations } = verifyVirtualRepo({
 ```
 
 The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }` adds the base-to-head check, `{ packs }` supplies property packs, and `{ parseToml }` is needed only to read `wrangler.toml`.
+
+Archetypes that list `sec-empty-secret-compare` or `sec-raw-sql-interpolation` in `ast.astGrepRules` have them checked here too, with the same findings `pragma lint` gets from ast-grep. Three differences:
+
+- Any other rule file is not run. Compare `astGrepPlan(parseV2Workspace(files))` with `IN_MEMORY_AST_GREP_RULES` to list the rules that were left out.
+- `// ast-grep-ignore` comments have no effect. Use `// @pragma-allow arch-ast-rule-violation: <reason>`.
+- `{ astGrepHits }` replaces the built-in matching with hits from a host that ran ast-grep.
+
+### GitHub Actions workflows
+
+```ts
+import { verifyVirtualWorkflows } from "@sibylline-labs/pragma/browser";
+
+const findings = verifyVirtualWorkflows({ ".github/workflows/release.yml": "..." });
+```
+
+Each finding has a `slug`, `file`, `line`, `message` and `fix`:
+
+- `ci-unreviewed-tag-deploy`: a tag push deploys without a protected `environment:` on every deploy job and a `git merge-base --is-ancestor` check.
+- `ci-unprotected-secret-workflow`: a job without a protected `environment:` can read secrets from any branch or pull request.
+- `ci-workflow-unparseable`: the file could not be read, so nothing in it was checked.
+
+`pragma lint` does not run these checks. To enforce them on a repository, use the `security-surface@1` pack of `sibylline-labs/gates-action`, which applies the same rules. See [ERRORS.md](ERRORS.md).
 
 ## Doors and clients in the graph
 
