@@ -1,12 +1,11 @@
 /**
  * Bounded filesystem workspace discovery for pragma 1.0.0-alpha1.
- * Walks TS/TSX/MTS (and optional Python) sources, manifests, package entrypoints,
+ * Walks TS/TSX/MTS (and optional Python) sources, service names, package entrypoints,
  * tsconfig path aliases, and infra configs, delegating parsing to `src/core/parse/`.
  */
 
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import { parse as parseYaml } from "yaml";
 import {
   parseV1Sources,
   type LanguageFileExtractor,
@@ -14,43 +13,15 @@ import {
   type ServiceInfraFacts,
   type SourceFileInput,
 } from "../core/parse/index";
+import { isTestRelPath, PRAGMA_FILE, SKIP_DIRS, toPosix } from "../core/v2/paths";
+import { readDeclaredServiceName } from "../core/v2/read-file";
 import { loadV1ServiceInfraFromDir } from "./infra";
 
-const SKIP_DIRS = new Set([
-  ".git", "node_modules", "dist", "build", ".next", ".turbo", ".venv",
-  "venv", "__pycache__", ".pytest_cache", ".wrangler", "coverage", ".claude",
-]);
-const MANIFEST_NAMES = new Set(["pragma.yaml", "eris.yaml"]);
 const INFRA_NAMES = new Set(["cloudflare.config.ts", "wrangler.json", "wrangler.jsonc", "wrangler.toml"]);
-
-const toPosix = (p: string): string => p.replace(/\\/g, "/");
-
-function isTestRelPath(relPath: string): boolean {
-  const norm = toPosix(relPath);
-  return (
-    /(?:^|\/)(?:test|tests|__tests__)\//.test(norm) ||
-    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(norm) ||
-    /(?:^|\/)test_[^/]+\.py$/.test(norm) ||
-    /_test\.py$/.test(norm)
-  );
-}
 
 interface DiscoveredService {
   readonly dirRel: string;
   readonly service: string;
-}
-
-function readManifestService(absFile: string): { kind?: string; service?: string } | null {
-  try {
-    const raw = parseYaml(readFileSync(absFile, "utf8")) as Record<string, unknown> | null;
-    if (!raw || typeof raw !== "object") return null;
-    return {
-      ...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
-      ...(typeof raw.service === "string" ? { service: raw.service } : {}),
-    };
-  } catch {
-    return null;
-  }
 }
 
 function readPackageEntry(rootDir: string, dirAbs: string, pkgMap: Map<string, string>): string | null {
@@ -156,7 +127,7 @@ function readPyProjectService(dirAbs: string): string | null {
  * so ENOENT/ENOTDIR there means "nothing to scan". The root itself must exist: a missing
  * root still throws.
  */
-function listDir(dir: string, isRoot: boolean): Dirent[] | null {
+export function listDir(dir: string, isRoot: boolean): Dirent[] | null {
   try {
     return readdirSync(dir, { withFileTypes: true });
   } catch (err) {
@@ -206,22 +177,14 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
       if (existsSync(join(dir, "src"))) pySourceRootSet.add(relDir ? `${relDir}/src` : "src");
     }
 
-    let manifestSvc: string | undefined;
-    let isRootManifest = false;
-    let hasInfra = false;
-    for (const e of entries) {
-      if (e.isFile() && MANIFEST_NAMES.has(e.name)) {
-        const info = readManifestService(join(dir, e.name));
-        if (info?.kind === "root") isRootManifest = true;
-        if (info?.service) manifestSvc = info.service;
-      }
-      if (e.isFile() && INFRA_NAMES.has(e.name)) hasInfra = true;
-    }
+    const hasPragmaFile = entries.some((e) => e.isFile() && e.name === PRAGMA_FILE);
+    const declared = hasPragmaFile ? readDeclaredServiceName(readFileSync(join(dir, PRAGMA_FILE), "utf8")) : null;
+    const hasInfra = entries.some((e) => e.isFile() && INFRA_NAMES.has(e.name));
 
-    if (manifestSvc && !isRootManifest) {
-      services.push({ dirRel: relDir, service: manifestSvc });
-      const infra = loadV1ServiceInfraFromDir(absRoot, relDir, manifestSvc);
-      if (infra) infraByService.set(manifestSvc, infra);
+    if (declared) {
+      services.push({ dirRel: relDir, service: declared });
+      const infra = loadV1ServiceInfraFromDir(absRoot, relDir, declared);
+      if (infra) infraByService.set(declared, infra);
     } else if (hasInfra && relDir !== "") {
       const inferred = pkgShort ?? pySvc ?? basename(dir);
       services.push({ dirRel: relDir, service: inferred });
@@ -241,7 +204,9 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
         continue;
       }
       if (!e.isFile()) continue;
-      if (INFRA_NAMES.has(e.name)) continue;
+      // `pragma.ts` descriptors belong to the kernel in src/core/v2/. The graph gates would
+      // misread them: they carry no message types and no state consumers.
+      if (INFRA_NAMES.has(e.name) || e.name === PRAGMA_FILE) continue;
       if (e.name.endsWith(".d.ts") && e.name !== "env.d.ts") continue;
       const rel = toPosix(relative(absRoot, abs));
       if (!fileAllowed(rel)) continue;

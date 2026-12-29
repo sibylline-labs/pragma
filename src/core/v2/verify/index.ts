@@ -1,0 +1,64 @@
+/** Runs every `pragma.ts` gate over a parsed workspace. Zero I/O. */
+
+import type { V1Observations } from "../../../contracts/index";
+import type { V2Finding, V2OverrideRecord } from "../../../contracts/v2/findings";
+import type { V2DstObligation } from "../../../contracts/v2/obligation";
+import type { V2Workspace } from "../ir";
+import { verifyAuthority, verifyAuthorityMonotonic } from "./authority";
+import { VerifyContext } from "./context";
+import { verifyManifest, verifyResolved } from "./manifest";
+import { collectObligations } from "./obligations";
+import { verifyOwnership } from "./ownership";
+import { verifySecurity } from "./security";
+import { verifySources } from "./source-rules";
+import { verifyTopology } from "./topology";
+
+export interface VerifyV2Options {
+  readonly observations?: V1Observations;
+  /** The same repository at the base ref, for checks on what a change removes. */
+  readonly base?: V2Workspace;
+  /** Defaults to the current time. */
+  readonly nowMs?: number;
+}
+
+export interface VerifyV2Result {
+  readonly findings: readonly V2Finding[];
+  readonly errors: readonly V2Finding[];
+  readonly warnings: readonly V2Finding[];
+  readonly overrides: readonly V2OverrideRecord[];
+  readonly obligations: readonly V2DstObligation[];
+}
+
+function result(ctx: VerifyContext): VerifyV2Result {
+  const obligations = collectObligations(ctx);
+  verifyResolved(ctx);
+  const { findings, overrides } = ctx.results();
+  return {
+    findings, overrides, obligations,
+    errors: findings.filter((f) => f.tier === "error"),
+    warnings: findings.filter((f) => f.tier === "warn"),
+  };
+}
+
+export function verifyV2(ws: V2Workspace, opts: VerifyV2Options = {}): VerifyV2Result {
+  const ctx = new VerifyContext(ws, opts.observations, opts.nowMs ?? Date.now());
+  verifyManifest(ctx);
+  verifyTopology(ctx);
+  verifyOwnership(ctx);
+  verifyAuthority(ctx);
+  verifySecurity(ctx);
+  verifySources(ctx);
+  if (opts.base) verifyAuthorityMonotonic(ctx, opts.base);
+  return result(ctx);
+}
+
+/**
+ * What a change is judged on against its base: readable, resolvable declarations (an
+ * unread one would drop out of `obligations`) and authority that has not widened.
+ */
+export function checkV2Change(head: V2Workspace, base: V2Workspace | null): VerifyV2Result {
+  const ctx = new VerifyContext(head, undefined, 0);
+  verifyManifest(ctx);
+  if (base) verifyAuthorityMonotonic(ctx, base);
+  return result(ctx);
+}

@@ -1,0 +1,60 @@
+/**
+ * `define*` constructors for `pragma.ts` files: pure identity functions that tag and
+ * freeze a descriptor. They give an author type checking and completion; the linter
+ * reads the same call statically and never runs it.
+ */
+
+import type {
+  ArchetypeSpec, ClientSpec, DoorSpec, DurableObjectSpec, EstateSpec, HalHydratorSpec, KeySpec,
+  ObjectSpec, PropertyPackSpec, ServiceSpec, TenantSpec, ZoneArchetypeSpec, ZoneSpec,
+} from "./descriptors";
+
+type Body<T, K extends string = never> = Omit<T, "_tag" | K>;
+
+export const defineEstate = (spec: Body<EstateSpec>): EstateSpec =>
+  Object.freeze({ _tag: "PragmaEstate", ...spec });
+
+export const definePropertyPack = (spec: Body<PropertyPackSpec>): PropertyPackSpec =>
+  Object.freeze({ _tag: "PragmaPropertyPack", ...spec });
+
+export const defineArchetype = <TName extends string>(
+  name: TName,
+  spec: Body<ArchetypeSpec<TName>, "name">,
+): ArchetypeSpec<TName> => Object.freeze({ _tag: "PragmaArchetype", name, ...spec });
+
+export const defineZoneArchetype = <TName extends string>(
+  name: TName,
+  spec: Body<ZoneArchetypeSpec<TName>, "name">,
+): ZoneArchetypeSpec<TName> => Object.freeze({ _tag: "PragmaZoneArchetype", name, ...spec });
+
+export const defineTenant = <TName extends string>(
+  name: TName,
+  spec: Body<TenantSpec<TName>, "name">,
+): TenantSpec<TName> => Object.freeze({ _tag: "PragmaTenant", name, ...spec });
+
+export const defineObject = <TId extends string>(spec: Body<ObjectSpec<TId>>): ObjectSpec<TId> =>
+  Object.freeze({ _tag: "PragmaObject", ...spec });
+
+export const defineDoor = (spec: Body<DoorSpec>): DoorSpec => Object.freeze({ _tag: "PragmaDoor", ...spec });
+
+export const defineClient = (spec: Body<ClientSpec>): ClientSpec =>
+  Object.freeze({ _tag: "PragmaClient", ...spec });
+
+export const defineKey = (spec: Body<KeySpec>): KeySpec => Object.freeze({ _tag: "PragmaKey", ...spec });
+
+export const defineDurableObject = (spec: Body<DurableObjectSpec>): DurableObjectSpec =>
+  Object.freeze({ _tag: "PragmaDurableObject", ...spec });
+
+export const defineService = <
+  TName extends string,
+  TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
+  TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+>(
+  name: TName,
+  spec: Body<ServiceSpec<TName, TDoors, TClients>, "name">,
+): ServiceSpec<TName, TDoors, TClients> => Object.freeze({ _tag: "PragmaService", name, ...spec });
+
+export const defineZone = (spec: Body<ZoneSpec>): ZoneSpec => Object.freeze({ _tag: "PragmaZone", ...spec });
+
+export const defineHalHydrator = (spec: Body<HalHydratorSpec>): HalHydratorSpec =>
+  Object.freeze({ _tag: "PragmaHalHydrator", ...spec });

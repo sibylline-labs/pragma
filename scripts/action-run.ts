@@ -17,12 +17,14 @@ import {
   verifyV1,
 } from "../src/core/index";
 import {
-  assembleV1BaseGraph,
   emptyV1Graph,
+  loadBaseRevision,
   loadV1Observations,
   loadV1PinCache,
   loadV1Workspace,
+  loadV2Workspace,
 } from "../src/io/index";
+import { checkKernel, lintKernel } from "../src/cli/kernel";
 
 interface PrEventInfo {
   readonly repo: string;
@@ -108,12 +110,17 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const ws = loadV1Workspace(workdir);
   const assembled = assembleV1Graph(ws, { observations: obs });
   const lintResult = runLint ? verifyV1(ws, assembled, { observations: obs, pinCache, strict }) : null;
-  const lintFindings = lintResult?.findings ?? [];
-  const lintErrors = lintResult?.errors.length ?? 0;
+  const kernelWs = loadV2Workspace(workdir);
+  const kernelLint = runLint ? lintKernel(kernelWs, { observations: obs }) : null;
+  const lintErrors = (lintResult?.errors.length ?? 0) + (kernelLint?.errors.length ?? 0);
 
-  const baseGraph = assembleV1BaseGraph(workdir, baseRef, { observations: obs }) ?? emptyV1Graph();
-  const diff = diffV1Graphs(baseGraph, assembled.graph, ws.parseFindings);
-  const boundaryFindings = runCheck ? diff.findings.filter((f) => f.tier === "error").length : 0;
+  const base = loadBaseRevision(workdir, baseRef, { observations: obs });
+  const diff = diffV1Graphs(base?.graph ?? emptyV1Graph(), assembled.graph, ws.parseFindings);
+  const kernelCheck = runCheck ? checkKernel(kernelWs, base?.workspace ?? null) : null;
+  const boundaryFindings = runCheck
+    ? diff.findings.filter((f) => f.tier === "error").length + (kernelCheck?.errors.length ?? 0)
+    : 0;
+  const lintFindings = [...(kernelLint?.findings ?? []), ...(kernelCheck?.findings ?? []), ...(lintResult?.findings ?? [])];
 
   const mermaidDiff = renderV1DiffMermaid(diff, assembled.graph);
   const markdown = renderV1DiffMarkdown(diff, lintFindings, mermaidDiff);

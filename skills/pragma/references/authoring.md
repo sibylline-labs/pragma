@@ -170,8 +170,8 @@ class BillingClient(Protocol):
 
 Each source file belongs to a service:
 
-- A directory whose `pragma.yaml` or `eris.yaml` names `service:` is that service (a `kind: root` manifest names none).
+- A directory whose `pragma.ts` calls `defineService("<name>", ...)` is that service. See [`pragma-ts.md`](pragma-ts.md).
 - Otherwise a directory holding `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` is a service named after its `package.json` name, `pyproject.toml` `[project] name`, or directory.
 - Otherwise `apps/<x>`, `services/<x>` and `packages/<x>` with a `package.json` or `pyproject.toml` are services.
 
-Only `service:` and `kind:` are read from a manifest. Test files are skipped unless `--include-tests` is passed; `--only <dir,dir>` narrows the scan. Infra config is read as text and never run; a `cloudflare.config.ts` value the facts need but cannot read statically fails with `wrangler-invalid`.
+YAML manifests are refused (`yaml-manifest-deprecated`). Test files are skipped unless `--include-tests` is passed; `--only <dir,dir>` narrows the scan. Infra config is read as text and never run; a `cloudflare.config.ts` value the facts need but cannot read statically fails with `wrangler-invalid`.

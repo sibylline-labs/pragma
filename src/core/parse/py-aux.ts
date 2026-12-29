@@ -3,8 +3,8 @@
  * custody reads and raw untyped HTTP/queue transport bypass detection. Zero I/O.
  */
 
-import { parse as parseYaml } from "yaml";
 import { configSrn, parseSrn, secretSrn, svcSrn, type V1Finding } from "../../contracts/index";
+import { readFlatFields } from "./flat-fields";
 import type { FileImport } from "./module-edges";
 import type { ServiceInfraFacts } from "./infra";
 import type { ParsedReadDecl } from "./ir";
@@ -60,7 +60,7 @@ function parsePyFieldSymbol(lineText: string, envPrefix: string): { readonly fie
   return { field, symbol: aliasM ? aliasM[1]! : `${envPrefix}${field.toUpperCase()}` };
 }
 
-/** Extract `# @pragma:key` / `# eris:key` declarations on Python `BaseSettings` fields (inline, leading, and YAML forms). */
+/** Extract `# @pragma:key` / `# eris:key` declarations on Python `BaseSettings` fields (inline, leading, and `name: value` block forms). */
 export function extractPyKeyReads(file: SourceFileInput, lex: PyLexResult): ParsedReadDecl[] {
   const reads: ParsedReadDecl[] = [];
   const lines = file.source.split(/\r?\n/);
@@ -79,14 +79,14 @@ export function extractPyKeyReads(file: SourceFileInput, lex: PyLexResult): Pars
   for (const [ln, comment] of [...lex.comments.entries()].sort((a, b) => a[0] - b[0])) {
     const m = KEY_MARKER_RE.exec(comment);
     if (!m) continue;
-    const yamlLines: string[] = [];
+    const fieldLines: string[] = [];
     let nextLine = ln + 1;
     let blocked = false;
     while (nextLine <= lines.length) {
       const cText = lex.comments.get(nextLine);
       if (cText !== undefined) {
         if (COMMENTED_DECL_RE.test(cText)) { blocked = true; break; }
-        yamlLines.push(cText.replace(/^#\s?/, ""));
+        fieldLines.push(cText.replace(/^#\s?/, ""));
         nextLine++;
         continue;
       }
@@ -101,16 +101,15 @@ export function extractPyKeyReads(file: SourceFileInput, lex: PyLexResult): Pars
       pushRead(m[1], nextLine, fieldInfo.symbol, m[2]?.includes("required") ? true : undefined);
       continue;
     }
-    if (yamlLines.length === 0) continue;
-    try {
-      const y = parseYaml(yamlLines.join("\n")) as Record<string, unknown> | null;
-      if (!y || typeof y !== "object") continue;
-      const explicitSrn = typeof y.srn === "string" && parseSrn(y.srn) ? y.srn : null;
-      const owner = typeof y.owner === "string" ? y.owner : file.service;
-      const type = typeof y.type === "string" ? y.type : "plain";
-      const required = typeof y.required === "boolean" ? y.required : undefined;
-      pushRead(explicitSrn ?? (type === "secret" ? secretSrn(owner, fieldInfo.symbol) : configSrn(owner, fieldInfo.symbol)), nextLine, fieldInfo.symbol, required);
-    } catch { /* ignore malformed yaml */ }
+    const fields = readFlatFields(fieldLines);
+    if (fields.size === 0) continue;
+    const srn = fields.get("srn");
+    const explicitSrn = typeof srn === "string" && parseSrn(srn) ? srn : null;
+    const ownerField = fields.get("owner");
+    const owner = typeof ownerField === "string" ? ownerField : file.service;
+    const required = fields.get("required");
+    const target = explicitSrn ?? (fields.get("type") === "secret" ? secretSrn(owner, fieldInfo.symbol) : configSrn(owner, fieldInfo.symbol));
+    pushRead(target, nextLine, fieldInfo.symbol, typeof required === "boolean" ? required : undefined);
   }
 
   for (const [ln, comment] of [...lex.inlineComments.entries()].sort((a, b) => a[0] - b[0])) {

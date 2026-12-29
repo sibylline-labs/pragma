@@ -70,6 +70,20 @@ pragma check --base origin/main                  # G-Posture: base ref (or saved
 pragma diff --base origin/main --format md       # or text | json | mermaid | html
 ```
 
+3. State rules for whole services in `pragma.ts` files:
+
+```ts
+// apps/cms/pragma.ts
+export default defineService("acme-cms", {
+  archetype: DomainWorker,
+  tenant: OrgTenant,
+  owns: { objects: [Article] },
+  doors: { list: defineDoor({ door: "srn:door:acme-cms/list", accepts: ["srn:obj:acme/org#ctx"], allowedCallers: ["acme-gateway"] }) },
+});
+```
+
+`pragma lint` checks each service against its archetype: vendors, owned data, keys, callers, credentials and more. See [`docs/PRAGMA-TS.md`](docs/PRAGMA-TS.md). YAML manifests (`pragma.yaml`, `eris.yaml`, `pragma.boundaries.yaml`) are refused.
+
 `pragma-v1` is an alias for `pragma`, and a leading `v1` argument (`pragma v1 lint`) is accepted.
 
 ## GitHub Action
@@ -105,6 +119,7 @@ Inputs: `working-directory`, `base-ref`, `observations`, `pin-cache`, `strict` (
 import { assembleV1Graph, verifyV1, renderV1Mermaid } from "@sibylline-labs/pragma"; // pure kernel, zero I/O
 import { GraphV1Schema } from "@sibylline-labs/pragma/contracts";                    // zod schemas, SRN grammar, slugs
 import { loadV1Workspace } from "@sibylline-labs/pragma/io";                          // filesystem and git adapters
+import { verifyVirtualRepo } from "@sibylline-labs/pragma/browser";                   // pragma.ts rules over an in-memory repository
 ```
 
 `./v1`, `./v1/contracts` and `./v1/io` are aliases of the same three entrypoints.
@@ -129,6 +144,7 @@ The skill lives in [`skills/pragma/SKILL.md`](skills/pragma/SKILL.md) with refer
 
 - [Docs Index](docs/README.md)
 - [Authoring Reference](docs/PRAGMAS.md)
+- [Directory Rules](docs/PRAGMA-TS.md)
 - [Gates, Posture & Pins](docs/BOUNDARIES.md)
 - [Architecture & Graph Schema](docs/ARCHITECTURE.md)
 - [Error Reference](docs/ERRORS.md)

@@ -3,7 +3,7 @@
 ## Pipeline
 
 ```text
-source files (.ts/.tsx/.mts/.py) + pragma.yaml / eris.yaml service names
+source files (.ts/.tsx/.mts/.py) + service names from pragma.ts
   + cloudflare.config.ts or wrangler.{json,jsonc,toml}
   -> workspace walk, file-to-service mapping, infra facts            (src/io/workspace.ts, src/io/infra.ts)
   -> pure TS and Python lexers, type index, primitive extraction     (src/core/parse/)
@@ -11,6 +11,17 @@ source files (.ts/.tsx/.mts/.py) + pragma.yaml / eris.yaml service names
   -> six gates: Boundary, Mint, Trust, Contract, Posture, Coherence  (src/core/verify/)
   -> renderers: JSON, Mermaid, self-contained HTML, diff md/text/json/mermaid/html (src/core/render/)
 ```
+
+`pragma.ts` files go through a separate kernel, which reads the same repository as `path -> source`:
+
+```text
+pragma.ts files + governed .ts/.js sources + Worker configs          (src/io/v2-workspace.ts, or memory)
+  -> strict descriptor reader and directory cascade                  (src/core/v2/)
+  -> directory-rule gates and the override engine                    (src/core/v2/verify/)
+  -> findings, overrides[], obligations[]
+```
+
+The graph gates skip `pragma.ts`, and `GraphV1` does not include its declarations. See [Directory Rules](PRAGMA-TS.md).
 
 Everything from parsing onward is pure: no filesystem, network or subprocess access, and no user code is evaluated. `pragma check` / `pragma diff` assemble the base graph from a git ref in a detached worktree inside `.git/` (`src/io/base-graph.ts`), or read a saved graph file.
 

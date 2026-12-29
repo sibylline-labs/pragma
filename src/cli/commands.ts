@@ -6,6 +6,7 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { GraphV1, V1Observations } from "../contracts/index";
+import type { V2Workspace } from "../core/index";
 import {
   assembleV1Graph,
   diffV1Graphs,
@@ -20,12 +21,14 @@ import {
   verifyV1,
 } from "../core/index";
 import {
-  assembleV1BaseGraph,
+  loadBaseRevision,
   loadV1GraphFile,
   loadV1Observations,
   loadV1PinCache,
   loadV1Workspace,
+  loadV2Workspace,
 } from "../io/index";
+import { checkKernel, lintKernel, refuseYamlManifests } from "./kernel";
 import { emitV1Output, formatGithubAnnotations, formatV1FindingsText, parseOnlyDirs } from "./format";
 
 function isExistingFile(pathArg: string): boolean {
@@ -33,13 +36,13 @@ function isExistingFile(pathArg: string): boolean {
   return existsSync(abs) && statSync(abs).isFile();
 }
 
-function resolveBaseGraph(
+function resolveBase(
   baseArg: string,
   headDir: string,
   opts: { readonly includeTests: boolean; readonly onlyDirs?: readonly string[]; readonly observations?: V1Observations },
-): GraphV1 {
-  if (isExistingFile(baseArg)) return loadV1GraphFile(baseArg);
-  const fromGit = assembleV1BaseGraph(headDir, baseArg, opts);
+): { readonly graph: GraphV1; readonly workspace: V2Workspace | null } {
+  if (isExistingFile(baseArg)) return { graph: loadV1GraphFile(baseArg), workspace: null };
+  const fromGit = loadBaseRevision(headDir, baseArg, opts);
   if (!fromGit) throw new Error(`Cannot resolve base graph file or git ref: ${baseArg}`);
   return fromGit;
 }
@@ -78,7 +81,15 @@ export function runV1LintCommand(rest: readonly string[]): number {
   const pinCache = loadV1PinCache(values["pin-cache"], dir);
   const ws = loadV1Workspace(dir, { includeTests: values["include-tests"], onlyDirs: parseOnlyDirs(values.only) });
   const assembled = assembleV1Graph(ws, { observations: obs });
-  const result = verifyV1(ws, assembled, { observations: obs, pinCache, strict: values.strict });
+  const graphResult = verifyV1(ws, assembled, { observations: obs, pinCache, strict: values.strict });
+  const kernelWs = loadV2Workspace(dir, { includeTests: values["include-tests"] });
+  const kernel = lintKernel(kernelWs, { observations: obs, onlyDirs: parseOnlyDirs(values.only) });
+  const result = {
+    findings: [...kernel.findings, ...graphResult.findings],
+    errors: [...kernel.errors, ...graphResult.errors],
+    warnings: [...kernel.warnings, ...graphResult.warnings],
+    pinStatuses: graphResult.pinStatuses,
+  };
 
   if (asJson) {
     process.stdout.write(
@@ -88,6 +99,7 @@ export function runV1LintCommand(rest: readonly string[]): number {
           errors: result.errors.length,
           warnings: result.warnings.length,
           findings: result.findings,
+          ...(kernelWs.pragmaFiles.length > 0 ? { overrides: kernel.overrides, obligations: kernel.obligations } : {}),
           ...(result.pinStatuses.length > 0 ? { pin_statuses: result.pinStatuses } : {}),
         },
         null,
@@ -141,6 +153,7 @@ export function runV1GraphCommand(rest: readonly string[]): number {
     graph = loadV1GraphFile(values.graph);
   } else {
     const dir = positionals[0] ?? values.cwd ?? process.cwd();
+    refuseYamlManifests(loadV2Workspace(dir, { includeTests: values["include-tests"] }));
     const obs = loadV1Observations(values.observations, dir);
     const pinCache = loadV1PinCache(values["pin-cache"], dir);
     const ws = loadV1Workspace(dir, { includeTests: values["include-tests"], onlyDirs: parseOnlyDirs(values.only) });
@@ -209,12 +222,14 @@ export function runV1CheckOrDiffCommand(cmd: "check" | "diff", rest: readonly st
   const headGraph = headIsGraphFile
     ? loadV1GraphFile(headArg)
     : assembleV1Graph(headWs!, { observations: obs }).graph;
-  const baseGraph = resolveBaseGraph(baseArg, headIsGraphFile ? process.cwd() : headArg, {
+  const headKernel = headIsGraphFile ? null : loadV2Workspace(headArg, { includeTests: values["include-tests"] });
+  if (cmd === "diff" && headKernel) refuseYamlManifests(headKernel);
+  const base = resolveBase(baseArg, headIsGraphFile ? process.cwd() : headArg, {
     includeTests: values["include-tests"],
     onlyDirs,
     observations: obs,
   });
-  const diff = diffV1Graphs(baseGraph, headGraph, headWs?.parseFindings);
+  const diff = diffV1Graphs(base.graph, headGraph, headWs?.parseFindings);
 
   if (cmd === "diff") {
     let out: string;
@@ -231,13 +246,18 @@ export function runV1CheckOrDiffCommand(cmd: "check" | "diff", rest: readonly st
     return 0;
   }
 
-  const blocking = diff.findings.filter((f) => f.tier === "error");
+  if (headKernel && headKernel.pragmaFiles.length > 0 && !base.workspace) {
+    process.stderr.write("pragma: a saved graph holds no mandate scopes, so scope changes were not compared; use a git ref as --base\n");
+  }
+  const kernel = headKernel && checkKernel(headKernel, base.workspace, onlyDirs);
+  const findings = [...(kernel?.findings ?? []), ...diff.findings];
+  const blocking = findings.filter((f) => f.tier === "error");
   if (values.json || values.format === "json") {
     process.stdout.write(
-      `${JSON.stringify({ status: blocking.length === 0 ? "pass" : "fail", ok: blocking.length === 0, findings: diff.findings, blocking: blocking.length }, null, 2)}\n`,
+      `${JSON.stringify({ status: blocking.length === 0 ? "pass" : "fail", ok: blocking.length === 0, findings, blocking: blocking.length, ...(headKernel?.pragmaFiles.length ? { obligations: kernel!.obligations } : {}) }, null, 2)}\n`,
     );
   } else {
-    process.stdout.write(formatV1FindingsText(diff.findings));
+    process.stdout.write(formatV1FindingsText(findings));
   }
   return blocking.length > 0 ? 1 : 0;
 }

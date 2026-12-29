@@ -11,12 +11,15 @@ src/
   index.ts                Package root export: re-exports the pure kernel (src/core/index.ts)
   contracts/              Pure Zod `GraphV1` schema, flat SRN grammar, vocabularies, trust-anchor algebra,
                           coherence validation, pin cache schema, and error slugs (`./contracts` export; zero I/O)
+    v2/                   `pragma.ts` descriptor types and define* constructors, findings, obligation schema
   core/                   Pure kernel (`.` export; zero I/O)
     parse/                TS and Python lexers, type index, primitive extraction, static cloudflare.config.ts
                           evaluator (cf-config/), wrangler facts
     graph/                Two-edge graph assembler and trust-anchor propagation
     verify/               Six gates: boundary, mint, trust, contract, posture, coherence
     render/               JSON, Mermaid, HTML, and diff renderers
+    v2/                   `pragma.ts` kernel: descriptor reader, directory cascade, verify/ gates
+    browser.ts            In-memory entry (`./browser` export; no Node or Bun API)
   io/                     Workspace walker, infra config readers, git base-graph worktree, graph / observation /
                           pin-cache file readers, readEnv (`./io` export)
   cli/                    Command router (lint, graph, check, diff) and output formatters
@@ -26,6 +29,7 @@ scripts/                  GitHub Action runner (action-run.ts) and public hygien
 skills/pragma/            Bundled agent skill
 docs/                     User and developer documentation
 tests/                    Unit, integration, Python parity, torture-test, and layout hygiene tests
+  support/                In-memory estate shared by the `pragma.ts` tests
   fixtures/               Golden estate, Python estate, and torture-test fixtures
 ```
 

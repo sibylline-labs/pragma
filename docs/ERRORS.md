@@ -108,6 +108,170 @@ Fix: declare `@pragma:key <param-srn>` on the participating service's `Env` so i
 A transition or `calls` edge mixes trust anchors from different deployment environments or carries an anchor observed in one environment (such as `dev`) into a service/transition in another (such as `prod`).
 Fix: bind trust anchors observed in the matching deployment environment only.
 
+## Directory Rules (`pragma.ts`)
+
+Findings of the kernel that reads [`pragma.ts`](PRAGMA-TS.md) files. Unless an entry says otherwise, `// @pragma-allow` downgrades it to a warning where the archetype or zone allows overrides.
+
+### yaml-manifest-deprecated
+A `pragma.yaml`, `eris.yaml` or `pragma.boundaries.yaml` is in the repository. YAML manifests are no longer read. `lint` and `check` report it as an error; `graph` and `diff` exit `2`. A base ref that still has one is accepted, so the change that removes it can be checked. No override applies.
+Fix: delete the YAML manifest and declare the service with defineService in a pragma.ts beside it.
+
+### pragma-ts-unreadable
+A `pragma.ts` descriptor holds something the static reader cannot take at face value: a spread, a computed key, a variable where a literal belongs, an unknown field, a missing required field or an unclosed bracket. The rule behind it was not checked, so this always fails. No override applies.
+Fix: write the descriptor as a static literal using only documented fields.
+
+### pragma-ts-unresolved
+A `pragma.ts` names an archetype, tenant, object, zone archetype or property pack that is not declared, or that has several declarations and none nearer than the others. No override applies.
+Fix: declare the symbol in this pragma.ts or an ancestor directory's, or pass its property pack to the linter.
+
+### pragma-ts-duplicate
+Two declarations share an archetype name, object id, service name or door SRN. No override applies.
+Fix: keep one declaration and delete or rename the other.
+
+### source-unreadable
+A source file governed by a zone or by archetype source rules has an unclosed string, comment or bracket. An error inside a zone, a warning elsewhere.
+Fix: fix the unbalanced string, comment or bracket so the file can be read statically.
+
+### arch-vendor-forbidden
+A service reaches an external vendor (`vendors`, or a client to a non-Cloudflare `srn:res:`) its archetype does not allow.
+Fix: move the integration into a service whose archetype allows that vendor.
+
+### arch-vendor-limit-exceeded
+A service reaches more external vendors than its archetype's `vendors: { max }`.
+Fix: split the service so each one reaches at most the allowed number of vendors.
+
+### arch-key-forbidden
+A service holds a key whose category or name prefix its archetype forbids.
+Fix: move the key to a service whose archetype allows it.
+
+### arch-ingest-must-queue
+A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously.
+Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call.
+
+### arch-isolated-call
+A service has a client to a service it lists in `isolatedFrom`.
+Fix: remove the client or the `isolatedFrom` entry.
+
+### arch-call-denied
+A client targets a service or archetype outside the archetype's `calls` rules. A target the repository does not declare never satisfies `allowArchetypes`.
+Fix: route the call through a service this archetype may call.
+
+### arch-import-forbidden
+A source file imports a module or symbol its service's archetype lists in `forbidImports`.
+Fix: remove the import.
+
+### arch-ownership-conflict
+Two services list the same object in `owns.objects`. No override applies.
+Fix: leave the object in one service's `owns.objects`.
+
+### arch-ownership-violation
+A service owns something its archetype's `owns` rule excludes, or mints a state of an object another service owns.
+Fix: move the object into the service that owns its domain.
+
+### arch-tenant-required
+The archetype requires a tenant and the service declares none.
+Fix: declare `tenant` on the service.
+
+### arch-wrapper-required
+A member of an owned Durable Object binding is called directly, without the wrapper the archetype's `requireWrapper` names. Calls through a renamed variable are not seen.
+Fix: wrap the binding with the helper the archetype names.
+
+### arch-do-ownership-violation
+A Worker config binds a Durable Object class that belongs to another Worker.
+Fix: call a door of the service that owns the Durable Object.
+
+### arch-entrypoint-caller-denied
+A Worker binds, or declares a client to, a door whose `allowedCallers` leaves it out. A Worker with no `pragma.ts` is judged by its directory name. No override applies.
+Fix: remove the binding, or add the caller to the door's `allowedCallers`.
+
+### arch-entrypoint-undeclared
+A Worker binds an entrypoint that no door of the target service declares, while the target restricts callers on another door. No override applies.
+Fix: declare a door for the bound entrypoint, or bind a declared one.
+
+### arch-entrypoint-stale-caller
+A door's `allowedCallers` names a service that no `pragma.ts` declares.
+Fix: remove the caller from `allowedCallers`.
+
+### arch-order-violated
+A call the archetype's `mustPrecede` rule names as `target` has no earlier `before` call in the same or an enclosing block. A `before` call inside a branch does not cover code after the branch.
+Fix: make the required call earlier in the same or an enclosing block.
+
+### custody-scope-violation
+A service holds an object, key or Durable Object tagged with custody data its archetype excludes. No override applies.
+Fix: move the tagged data into a service whose archetype may hold it.
+
+### custody-sink-violation
+A field listed in the archetype's `forbidSinkTags` is passed to one of the listed sinks.
+Fix: drop or redact the field before the call.
+
+### finance-money-door-open
+A door with `money: true` declares `open`. No override applies.
+Fix: remove `open` from the money door.
+
+### finance-mandate-required
+A door with `money: true` does not accept a `.../mandate#verified` state or declares no `mandateScope`. No override applies.
+Fix: accept a verified mandate state and declare `mandateScope`.
+
+### finance-authority-widened
+Between base and head, a door's `mandateScope` lost its family, a predicate, `directRootOnly` or the whole scope. Compared only when `--base` is a git ref. No override applies.
+Fix: restore the scope the base declares.
+
+### finance-retry-forbidden
+A client with `paymentRail: true` does not set `maxRetries: 0`. No override applies.
+Fix: set `maxRetries: 0`.
+
+### finance-amount-contract-missing
+A client with `paymentRail: true` does not name a `#reserved` object state in `amountFrom`. No override applies.
+Fix: set `amountFrom` to a `#reserved` object state.
+
+### finance-anchor-frozen
+An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its TTL. Checked only when observations are supplied. No override applies.
+Fix: refresh the anchor observation before relying on it.
+
+### finance-hal-door-missing
+A `defineHalHydrator` link targets a door no `pragma.ts` declares. No override applies.
+Fix: point the link at a declared door.
+
+### finance-hal-guard-missing
+A `defineHalHydrator` link leaves out a guard of its target door. A door with a `mandateScope` also needs `mandate:<family>`. No override applies.
+Fix: add the door's guards to the link's `requiredGuards`.
+
+### zone-import-forbidden
+A file inside a zone imports a module or symbol the zone archetype forbids.
+Fix: remove the import, or move the code out of the zone.
+
+### zone-mint-forbidden
+A file inside a zone with `forbidMinting` calls `verifier` or `defineTransition`.
+Fix: mint the state outside the zone.
+
+### zone-client-forbidden
+A file inside a zone with `forbidClients` declares an outbound client.
+Fix: call out from code outside the zone.
+
+### zone-emit-disallowed
+A file inside a zone emits a state outside `mayEmit`, or one that is not a string literal.
+Fix: emit only the literal states the zone allows.
+
+### zone-declaration-forbidden
+A `pragma.ts` at or below a zone's directory declares something other than a zone.
+Fix: move the declaration to a pragma.ts outside the zone.
+
+### sec-dynamic-host-credential
+A client sets both `dynamicHost: true` and `serviceIdentity: true`, so the service's own credentials would go to a host taken from user input. No override applies.
+Fix: drop `serviceIdentity`, or pin the client to a configured host.
+
+### sec-default-admin-inherited
+A door with `admin: true` has no guard of the form `<domain>:<permission>`. A bare `admin`, a `default:`, `global:` or `*:` prefix and an SRN do not count.
+Fix: add a guard of the form `<domain>:<permission>`.
+
+### sec-deprecated-door-expired
+The current date has reached a door's `deprecated.sunsetBefore`.
+Fix: delete the door.
+
+### sec-private-field-queryable
+A door lists one of its `queryObject`'s `privateFields`, or a path inside one, in `filterableFields` or `sortableFields`. Filtering and sorting reveal a value the response hides.
+Fix: remove the private field from the door's filterable and sortable fields.
+
 ## Runtime Errors
 
 ### wrangler-invalid
