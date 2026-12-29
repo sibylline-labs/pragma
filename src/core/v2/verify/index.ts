@@ -1,6 +1,6 @@
 /** Runs every `pragma.ts` gate over a parsed workspace. Zero I/O. */
 
-import type { V1Observations } from "../../../contracts/index";
+import type { GraphV1, V1Observations } from "../../../contracts/index";
 import type { V2Finding, V2OverrideRecord } from "../../../contracts/v2/findings";
 import type { V2DstObligation } from "../../../contracts/v2/obligation";
 import type { V2Workspace } from "../ir";
@@ -9,6 +9,7 @@ import { verifyAuthority, verifyAuthorityMonotonic } from "./authority";
 import { VerifyContext } from "./context";
 import { verifyManifest, verifyResolved } from "./manifest";
 import { collectObligations } from "./obligations";
+import { verifyReconcile } from "./reconcile";
 import { verifyOwnership } from "./ownership";
 import { verifySecurity } from "./security";
 import { verifySources } from "./source-rules";
@@ -22,6 +23,11 @@ export interface VerifyV2Options {
   readonly nowMs?: number;
   /** Matches of the ast-grep rules `astGrepPlan` listed, run by the host. */
   readonly astGrepHits?: readonly AstGrepHit[];
+  /**
+   * What the source reaches, as a graph assembled from source or a saved target. With it, each
+   * service's vendors, clients and keys are compared with its declarations and judged by its archetype.
+   */
+  readonly graph?: GraphV1;
 }
 
 export interface VerifyV2Result {
@@ -44,9 +50,10 @@ function result(ctx: VerifyContext): VerifyV2Result {
 }
 
 export function verifyV2(ws: V2Workspace, opts: VerifyV2Options = {}): VerifyV2Result {
-  const ctx = new VerifyContext(ws, opts.observations, opts.nowMs ?? Date.now());
+  const ctx = new VerifyContext(ws, opts.observations, opts.nowMs ?? Date.now(), opts.graph);
   verifyManifest(ctx);
   verifyTopology(ctx);
+  if (opts.graph) verifyReconcile(ctx);
   verifyOwnership(ctx);
   verifyAuthority(ctx);
   verifySecurity(ctx);

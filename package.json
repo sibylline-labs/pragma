@@ -1,6 +1,6 @@
 {
   "name": "@sibylline-labs/pragma",
-  "version": "2.0.0-alpha3",
+  "version": "2.0.0-alpha4",
   "description": "Typed state-machine architecture graphs and six static enforcement gates (boundary, mint, trust, contract, posture, coherence) for TypeScript and Python monorepos.",
   "license": "MIT",
   "type": "module",

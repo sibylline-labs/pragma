@@ -64,6 +64,7 @@ The full grammar is in [`docs/PRAGMAS.md`](docs/PRAGMAS.md).
 ```bash
 pragma lint .                                    # G-Boundary, G-Mint, G-Trust, G-Contract, G-Coherence
 pragma lint . --json --strict                    # JSON output; fail closed on degraded cross-repo pins
+pragma lint . --graph target.json                # judge a saved GraphV1 against the pragma.ts declarations
 pragma graph . --format json --out graph.json    # or --format mermaid | html
 pragma graph --graph graph.json --format mermaid # render a saved graph
 pragma check --base origin/main                  # G-Posture: base ref (or saved graph) -> head

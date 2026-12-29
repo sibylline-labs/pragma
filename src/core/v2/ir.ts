@@ -43,6 +43,8 @@ export interface ParsedService extends Located {
   readonly doors: readonly ParsedDoor[];
   readonly clients: readonly ParsedClient[];
   readonly isolatedFrom: readonly string[];
+  /** Set while the service has no source to compare its declarations with. */
+  readonly planned?: string;
 }
 
 export interface ParsedZone extends Located {

@@ -173,3 +173,9 @@ The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }
 3. Delete every YAML manifest, `pragma.boundaries.yaml` included.
 
 `pragma graph` output does not change when the service names stay the same. The graph gates do not read `pragma.ts`; keep the [source declarations](PRAGMAS.md) they need. When `--base` is a commit that still has YAML manifests, base service names come from `package.json` or the directory, so a renamed service can show up in `pragma diff` for that one change.
+
+## Source reconciliation
+
+`pragma lint` also reads each service's source and compares what it reaches with what its `pragma.ts` declares. A vendor, client or key used in source and not declared is `arch-declaration-missing`; a declaration with nothing left in source is `arch-declaration-stale`. Keys are compared only where the archetype sets `graph.keys`. An undeclared source use is judged by the archetype like a declared one, so `isolatedFrom` and `graph.calls` cover source clients as well. A declared `srn:svc:x` client covers source calls to any door of `x`, and a service with `planned` set is skipped.
+
+`pragma lint . --graph <file>` judges a saved `GraphV1` in place of the graph read from source. The browser entry takes the same graph as `verifyVirtualRepo(files, { graph })`, so it stays free of I/O.

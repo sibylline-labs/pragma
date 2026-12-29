@@ -169,6 +169,7 @@ export function readService(r: DescriptorReader, call: PrimitiveCallSite, dir: s
     doors: r.entries(s.raw("doors"), name).map((e) => readDoor(r, e.key, e.value)).filter(present),
     clients: r.entries(s.raw("clients"), name).map((e) => readClient(r, e.key, e.value)).filter(present),
     isolatedFrom: s.strs("isolatedFrom") ?? [],
+    ...defined({ planned: s.str("planned") }),
   };
 }
 

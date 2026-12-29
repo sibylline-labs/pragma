@@ -58,6 +58,7 @@ export default defineService("pay-vault", {
 });
 `,
   "apps/vault/src/seal.ts": `export const seal = (raw: unknown) => raw as CustodyTagged;\nexport const dump = (raw: unknown) => raw as any;`,
+  "apps/ledger/src/rail.ts": `export const rail = defineClient({ to: "srn:res:payments/service/rail", via: "https" });\n`,
   "apps/errands/pragma.ts": `export default defineService("errands", { archetype: DomainWorker, tenant: OrgTenant, owns: { ${durable("ErrandsTenant")} } });`,
   "apps/errands/src/adapters/pragma.ts": `export default defineZone({ name: "errand-adapters", archetype: LiquidAdapter });`,
   "apps/errands/src/adapters/checkout.ts": `export const parse = (html: string) => emitState("srn:obj:errands/offer#raw", { n: html.length });\nexport const step = () => emitState("srn:obj:errands/checkout-step#proposed", {});`,
