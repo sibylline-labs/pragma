@@ -72,7 +72,12 @@ describe("browser entry", () => {
 describe("CLI", () => {
   // admits: integration: runs the real binary so exit codes, JSON fields and the base checkout are covered together
   test("lint, check and graph act on kernel findings and leftover YAML", () => {
-    const root = repo({ ...ACME_ESTATE, "apps/checks/eris.yaml": "service: acme-checks" });
+    // Door clients have no source here, so they are removed rather than reported stale.
+    const noDoorClients = (path: string) => ACME_ESTATE[path]!.replace(/\n  clients: \{[\s\S]*?\n  \},|\n  clients: \{ inbox:[^\n]*\},/, "");
+    const root = repo({
+      ...ACME_ESTATE, "apps/checks/eris.yaml": "service: acme-checks",
+      "apps/gateway/pragma.ts": noDoorClients("apps/gateway/pragma.ts"), "apps/scoring/pragma.ts": noDoorClients("apps/scoring/pragma.ts"),
+    });
     git(root, "init", "-q", "-b", "main");
     git(root, "add", ".");
     git(root, "commit", "-q", "-m", "base");

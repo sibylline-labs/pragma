@@ -142,6 +142,22 @@ export default defineService("acme-scoring", {
   "name": "acme-scoring",
   "services": [{ "binding": "INBOX", "service": "acme-players", "entrypoint": "PlayersInbox" }],
 }`,
+  // Source for the vendors, queue clients and keys the services declare, so `pragma lint` finds a counterpart for each.
+  // Door clients stay declaration-only: a door declared in pragma.ts is not a door node the graph gates can resolve from source.
+  "apps/accounts/src/links.ts": `
+/** @pragma:key srn:secret:acme-accounts/IDP_CLIENT_SECRET */
+export const idp = defineClient({ to: "srn:res:idp/service/login", via: "https" });
+`,
+  "apps/gateway/src/links.ts": `
+/** @pragma:key srn:secret:acme-gateway/SESSION_SIGNING_KEY */
+`,
+  "apps/ingest-alerts/src/links.ts": `
+/** @pragma:key srn:secret:acme-ingest-alerts/ALERTS_WEBHOOK_KEY */
+export const hook = defineClient({ to: "srn:res:alerts/service/webhook", via: "https" });
+export const events = defineClient({ to: "srn:res:cloudflare/queue/events", via: "queue:push" });
+`,
+  "apps/agents/src/links.ts": `export const model = defineClient({ to: "srn:res:models/service/chat", via: "https" });\n`,
+  "apps/orders/src/rail.ts": `export const rail = defineClient({ to: "srn:res:payments/service/checkout", via: "https" });\n`,
   "apps/ingest-alerts/pragma.ts": `
 export default defineService("acme-ingest-alerts", {
   archetype: IngestWorker,
