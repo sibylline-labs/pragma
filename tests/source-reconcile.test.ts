@@ -30,28 +30,28 @@ function lint(files: Record<string, string>, g: GraphV1 | undefined) {
 }
 
 describe("source reconciliation", () => {
-  // admits: a vendor client added in source alone passed lint; the archetype allow list now judges it and the declaration gap is named at the source line
+  // admits: algorithmic: a vendor client added in source alone passed lint; the archetype allow list now judges it and the declaration gap is named at the source line
   test("an undeclared vendor in source is reported at its source line and judged by the archetype", () => {
     const out = lint({ "apps/a/pragma.ts": svc("a", "Plane") }, graph([call("a", "srn:res:stripe/service/pay")]));
     expect(out).toContain("arch-declaration-missing|srn:res:stripe/service/pay|apps/a/src/x.ts:7");
     expect(out).toContain("arch-vendor-forbidden|stripe/service/pay|apps/a/src/x.ts:7");
   });
 
-  // admits: a declaration whose source was deleted stayed forever; a stale vendor, client and key are each reported
+  // admits: algorithmic: a declaration whose source was deleted stayed forever; a stale vendor, client and key are each reported
   test("declarations with no source counterpart are stale", () => {
     const body = `vendors: ["idp/service/login"], keys: [defineKey({ name: "OLD_KEY", category: "auth" })], clients: { l: defineClient({ to: "srn:svc:ledger" }) }`;
     const out = lint({ "apps/a/pragma.ts": svc("a", "Plane", body) }, graph([]));
     expect(out.filter((x) => x.startsWith("arch-declaration-stale")).map((x) => x.split("|")[1]).sort()).toEqual(["OLD_KEY", "idp/service/login", "l"]);
   });
 
-  // admits: isolatedFrom and calls rules looked only at declared clients, so a source client to a forbidden service passed
+  // admits: algorithmic: isolatedFrom and calls rules looked only at declared clients, so a source client to a forbidden service passed
   test("isolatedFrom and graph.calls apply to source clients", () => {
     const files = { "apps/a/pragma.ts": svc("a", "Plane", `isolatedFrom: ["b"]`), "apps/b/pragma.ts": svc("b", "Open") };
     const out = lint(files, graph([call("a", "srn:door:b/rpc", "binding")]));
     expect(out.map((x) => x.split("|")[0])).toEqual(expect.arrayContaining(["arch-isolated-call", "arch-call-denied"]));
   });
 
-  // admits: keys are compared only where the archetype limits them, since source gives a key no category; a forbidden prefix read in source is judged without a declaration
+  // admits: algorithmic: keys are compared only where the archetype limits them, since source gives a key no category; a forbidden prefix read in source is judged without a declaration
   test("keys are reconciled only under an archetype that limits keys, and a forbidden prefix is caught from source", () => {
     const files = { "apps/a/pragma.ts": svc("a", "Plane"), "apps/o/pragma.ts": svc("o", "Open") };
     const out = lint(files, graph([read("a", "ALERTS_TOKEN"), read("o", "ANY_KEY")]));
@@ -59,7 +59,7 @@ describe("source reconciliation", () => {
     expect(out.some((x) => x.includes("ANY_KEY"))).toBe(false);
   });
 
-  // admits: a call to a door and a declared client to its service are one target; matching them exactly would report both missing and stale
+  // admits: algorithmic: a call to a door and a declared client to its service are one target; matching them exactly would report both missing and stale
   test("a declared service client covers a source call to one of its doors; a planned service is skipped; no graph means no comparison", () => {
     const files = { "apps/a/pragma.ts": svc("a", "Open", `clients: { b: defineClient({ to: "srn:svc:b" }) }`), "apps/b/pragma.ts": svc("b", "Open") };
     expect(lint(files, graph([call("a", "srn:door:b/rpc", "binding")]))).toEqual([]);
