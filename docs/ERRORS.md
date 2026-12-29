@@ -160,6 +160,18 @@ Fix: route the call through a service this archetype may call.
 An ast-grep rule listed in the service's archetype `ast.astGrepRules` matched a source file under the service. The finding names the rule id and the line; the archetype's override mode decides whether `// @pragma-allow arch-ast-rule-violation: <reason>` downgrades it.
 Fix: rewrite the flagged code the way the rule's message says.
 
+### arch-impure-call
+A file under the archetype's `ast.purePaths` calls `Date.now`, `Math.random`, `fetch`, `crypto.randomUUID` or `Effect.run*`, calls a chain the archetype adds in `ast.forbidImpureCalls`, reads `process.env`, or imports `fs` / `node:fs`. The rule is off unless `purePaths` is declared.
+Fix: move the impure call out of the pure module, or pass its result in as an argument.
+
+### dst-negative-mutants-missing
+An archetype that declares `dstEvidence` lists a `dst` kind with no entry or with an empty `negativeMutants`.
+Fix: list at least one negative mutant for the obligation kind in `dstEvidence`.
+
+### dst-projection-missing
+A `dstEvidence` entry's `projectionModule` is not a source file under the service directory.
+Fix: point `projectionModule` at a source file under the service directory.
+
 ### arch-import-forbidden
 A source file imports a module or symbol its service's archetype lists in `forbidImports`.
 Fix: remove the import.

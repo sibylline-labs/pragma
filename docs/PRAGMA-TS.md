@@ -87,8 +87,10 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.custody`: `forbidTags`, `allowTags`.
 - `graph.mustTerminateOn: "queue"`, `graph.moneyDoor`.
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time and do not follow values between variables or files. Python files are not checked.
+- `ast.purePaths`, `ast.forbidImpureCalls`: opt-in purity. Files under `purePaths` (relative to the service directory, whole path segments) may not call `Date.now`, `Math.random`, `fetch`, `crypto.randomUUID` or `Effect.run*` (or any chain in `forbidImpureCalls`; a trailing `*` matches a prefix), read `process.env`, or import `fs` / `node:fs`. Each use is `arch-impure-call`.
 - `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The browser entry runs no ast-grep rules.
 - `dst`: simulation-test obligations each service of this kind owes.
+- `dstEvidence`: per `dst` kind, `{ negativeMutants: [...], projectionModule? }`. Once declared, a kind with no mutant is `dst-negative-mutants-missing`, and a `projectionModule` that is not a source file of the service is `dst-projection-missing`. Emitted obligations then carry `negativeMutants` (sorted) and `projectionModule` (repository path); neither changes `obligationId`.
 
 ### Property packs
 

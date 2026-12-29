@@ -5,7 +5,7 @@ import type {
   MintedArgRule, MoneyDoorRules, OverridePolicy, OwnershipRule, PrecedeRule, SinkRule, TenantSpec, VendorRule, WrapperRule,
   ZoneArchetypeSpec,
 } from "../../contracts/v2/descriptors";
-import { DST_OBLIGATION_KINDS } from "../../contracts/v2/obligation";
+import { DST_OBLIGATION_KINDS, type DstEvidenceSpec } from "../../contracts/v2/obligation";
 import type { PrimitiveCallSite, StaticExpr } from "../parse/expr-eval";
 import type { ParsedArchetype, ParsedTenant, ParsedZoneArchetype } from "./ir";
 import { defined, type DescriptorReader, type Fields, type FieldsOf } from "./reader";
@@ -17,7 +17,7 @@ export const JURISDICTIONS = ["us", "eu", "global"] as const;
 type OwnsRules = Exclude<OwnershipRule, "none">;
 type VendorFields = { max?: number; allow?: readonly string[] };
 
-const ARCHETYPE: FieldsOf<Omit<ArchetypeSpec, "name">> = { summary: true, graph: true, ast: true, dst: true, overrides: true };
+const ARCHETYPE: FieldsOf<Omit<ArchetypeSpec, "name">> = { summary: true, graph: true, ast: true, dst: true, dstEvidence: true, overrides: true };
 const GRAPH: FieldsOf<ArchetypeGraphRules> = {
   vendors: true, owns: true, keys: true, mustTerminateOn: true, calls: true, custody: true, moneyDoor: true,
 };
@@ -29,8 +29,9 @@ const CUSTODY: FieldsOf<CustodyRules> = { forbidTags: true, allowTags: true };
 const MONEY: FieldsOf<MoneyDoorRules> = { requireMandate: true, forbidOpen: true };
 const AST: FieldsOf<ArchetypeAstRules> = {
   forbidImports: true, requireWrapper: true, mustPrecede: true, forbidSinkTags: true, mintedArgs: true,
-  astGrepRules: true,
+  astGrepRules: true, purePaths: true, forbidImpureCalls: true,
 };
+const EVIDENCE: FieldsOf<DstEvidenceSpec> = { negativeMutants: true, projectionModule: true };
 const WRAPPER: FieldsOf<WrapperRule> = { memberCall: true, via: true, message: true };
 const PRECEDE: FieldsOf<PrecedeRule> = { before: true, target: true, message: true };
 const MINTED: FieldsOf<MintedArgRule> = { call: true, brand: true, message: true };
@@ -110,6 +111,8 @@ function readAst(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, na
   return defined({
     forbidImports: ast.strs("forbidImports"),
     astGrepRules: ast.strs("astGrepRules"),
+    purePaths: ast.strs("purePaths"),
+    forbidImpureCalls: ast.strs("forbidImpureCalls"),
     requireWrapper: rules<WrapperRule>("requireWrapper", WRAPPER)?.map((f) => ({
       memberCall: text(f, "memberCall"), via: text(f, "via"), message: text(f, "message"),
     })),
@@ -125,6 +128,22 @@ function readAst(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, na
   });
 }
 
+function readDstEvidence(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, name: string): ArchetypeSpec["dstEvidence"] {
+  const raw = a.raw("dstEvidence");
+  if (raw === undefined) return undefined;
+  const out: Partial<Record<(typeof DST_OBLIGATION_KINDS)[number], DstEvidenceSpec>> = {};
+  for (const { key, value } of r.entries(raw, name)) {
+    const kind = DST_OBLIGATION_KINDS.find((k) => k === key);
+    if (!kind) {
+      r.refuse(name, value.line, `dstEvidence key '${key}' must be one of ${DST_OBLIGATION_KINDS.join(", ")}`);
+      continue;
+    }
+    const f = r.fields<DstEvidenceSpec>(value, name, value.line, EVIDENCE);
+    out[kind] = defined({ negativeMutants: f.need("negativeMutants", f.strs("negativeMutants"), []), projectionModule: f.str("projectionModule") });
+  }
+  return out;
+}
+
 function readOverrides<T extends { overrides?: OverridePolicy }>(f: Fields<T>): OverridePolicy | undefined {
   const o = f.nested<OverridePolicy>("overrides" as Exclude<keyof T, "_tag"> & string, OVERRIDES);
   return o && { mode: o.need("mode", o.oneOf("mode", ["warn-and-log", "deny"]), "deny") };
@@ -136,7 +155,7 @@ export function readArchetype(r: DescriptorReader, call: PrimitiveCallSite): Par
   return {
     name, symbol: call.symbol || name, file: r.file, line: call.line,
     summary: a.need("summary", a.str("summary"), ""),
-    ...defined({ graph: readGraph(r, a, name), ast: readAst(r, a, name), dst: a.manyOf("dst", DST_OBLIGATION_KINDS), overrides: readOverrides(a) }),
+    ...defined({ graph: readGraph(r, a, name), ast: readAst(r, a, name), dst: a.manyOf("dst", DST_OBLIGATION_KINDS), dstEvidence: readDstEvidence(r, a, name), overrides: readOverrides(a) }),
   };
 }
 
