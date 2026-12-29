@@ -71,7 +71,12 @@ pragma lint .                                # text findings (add --json, --stri
 pragma check --base origin/main              # G-Posture against a base ref (or <base.json> <dir>)
 pragma graph . --format json                 # or --format mermaid | --format html --out architecture.html
 pragma diff --base origin/main --format md   # or --format text | json | mermaid | html
+pragma inspect <service|door|object>         # <= 10 lines; use it in place of rg/Read loops
+pragma add door|client <service> --key <k> ...   # verified before kept; a refusal rolls back and prints a 1-line redirect
+pragma scaffold service <name> --archetype DomainWorker|IngestWorker
 ```
+
+Prefer `add` and `scaffold` over hand-editing when changing a service's doors or clients: they refuse bad placement before it reaches disk. Hand-editing `pragma.ts` stays valid.
 
 In GitHub Actions use `sibylline-labs/pragma@v1` with `base-ref` and `fetch-depth: 0` on checkout.
 
