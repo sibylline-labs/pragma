@@ -6,7 +6,7 @@
 
 import type {
   ArchetypeSpec, ClientSpec, DoorSpec, DurableObjectSpec, EstateSpec, HalCandidateSpec, HalHydratorSpec, KeySpec,
-  ObjectSpec, PropertyPackSpec, ServiceSpec, TenantSpec, ZoneArchetypeSpec, ZoneSpec,
+  ObjectSpec, OwnsSpec, PropertyPackSpec, ServiceSpec, TenantSpec, ZoneArchetypeSpec, ZoneSpec,
 } from "./descriptors";
 
 type Body<T, K extends string = never> = Omit<T, "_tag" | K>;
@@ -42,17 +42,20 @@ export const defineClient = (spec: Body<ClientSpec>): ClientSpec =>
 
 export const defineKey = (spec: Body<KeySpec>): KeySpec => Object.freeze({ _tag: "PragmaKey", ...spec });
 
-export const defineDurableObject = (spec: Body<DurableObjectSpec>): DurableObjectSpec =>
-  Object.freeze({ _tag: "PragmaDurableObject", ...spec });
+/** The `const` parameter keeps the literal `binding` name in the returned type. */
+export const defineDurableObject = <const TBinding extends string>(
+  spec: Body<DurableObjectSpec<TBinding>>,
+): DurableObjectSpec<TBinding> => Object.freeze({ _tag: "PragmaDurableObject", ...spec });
 
 export const defineService = <
   TName extends string,
   TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
   TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+  const TOwns extends OwnsSpec = OwnsSpec,
 >(
   name: TName,
-  spec: Body<ServiceSpec<TName, TDoors, TClients>, "name">,
-): ServiceSpec<TName, TDoors, TClients> => Object.freeze({ _tag: "PragmaService", name, ...spec });
+  spec: Body<ServiceSpec<TName, TDoors, TClients, TOwns>, "name">,
+): ServiceSpec<TName, TDoors, TClients, TOwns> => Object.freeze({ _tag: "PragmaService", name, ...spec });
 
 export const defineZone = (spec: Body<ZoneSpec>): ZoneSpec => Object.freeze({ _tag: "PragmaZone", ...spec });
 

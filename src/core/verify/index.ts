@@ -61,8 +61,8 @@ export function verifyV1(
   opts: VerifyOptions = {},
 ): VerifyResult {
   const contractRes = verifyContractWithPins(workspace, assembled, {
-    pinCache: opts.pinCache,
-    strict: opts.strict,
+    ...(opts.pinCache !== undefined && { pinCache: opts.pinCache }),
+    ...(opts.strict !== undefined && { strict: opts.strict }),
   });
   const all: V1Finding[] = [
     ...verifyBoundary(workspace, assembled),
