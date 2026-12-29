@@ -68,7 +68,13 @@ pragma graph . --format json --out graph.json    # or --format mermaid | html
 pragma graph --graph graph.json --format mermaid # render a saved graph
 pragma check --base origin/main                  # G-Posture: base ref (or saved graph) -> head
 pragma diff --base origin/main --format md       # or text | json | mermaid | html
+pragma inspect <service|door|object>             # <= 10-line slice of one declaration
+pragma add door <service> --key rpc --accepts srn:obj:acme/org#ctx        # edit kept only if verification passes
+pragma add client <service> --key q --to srn:res:cloudflare/queue/events --via queue:push
+pragma scaffold service <name> --archetype DomainWorker|IngestWorker      # 0-error bounded-context Worker
 ```
+
+`add` and `scaffold` verify the `pragma.ts` gates before keeping an edit. A refusal restores the file byte for byte, prints one line naming the architectural move that resolves it (for example, a vendor client on an `OrgPlane` service points to an `IngestWorker`), and exits 1. A pass prints only the inserted snippet. The same primitives are exported from `@sibylline-labs/pragma/io` (`addDoor`, `addClient`, `scaffoldService`).
 
 3. State rules for whole services in `pragma.ts` files:
 

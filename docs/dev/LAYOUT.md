@@ -18,12 +18,12 @@ src/
     graph/                Two-edge graph assembler and trust-anchor propagation
     verify/               Six gates: boundary, mint, trust, contract, posture, coherence
     render/               JSON, Mermaid, HTML, and diff renderers
-    v2/                   `pragma.ts` kernel: descriptor reader, directory cascade, verify/ gates
+    v2/                   `pragma.ts` kernel: descriptor reader, directory cascade, verify/ gates, inspect slice, entry insertion
     packs/                Shipped property packs as plain data (`./arch` export); resolved without host input
     browser.ts            In-memory entry (`./browser` export; no Node or Bun API)
   io/                     ast-grep rule runner, workspace walker, infra config readers, git base-graph worktree, graph / observation /
-                          pin-cache file readers, readEnv (`./io` export)
-  cli/                    Command router (lint, graph, check, diff) and output formatters
+                          pin-cache file readers, verified `pragma.ts` authoring edits (add door/client, scaffold service), readEnv (`./io` export)
+  cli/                    Command router (lint, graph, check, diff, inspect, add, scaffold) and output formatters
 rules/                    Repository self-lint ast-grep rules (severity: error)
 rule-tests/               Unit tests for rules/
 scripts/                  GitHub Action runner (action-run.ts) and public hygiene gate (scrub-check.ts)
