@@ -5,6 +5,7 @@
 
 import { PragmaCliError } from "../../contracts/errors";
 import type { PropertyPackSpec } from "../../contracts/v2/descriptors";
+import { SHIPPED_PACKS } from "../packs/index";
 import { lexTs } from "../parse/lex";
 import { parseInfraConfigText, type TomlParser } from "../parse/wrangler-doc";
 import type { AllowComment, InfraUnit, ParsedService, ParsedZone, PragmaFile, ReadProblem, SourceUnit, V2Workspace } from "./ir";
@@ -82,6 +83,6 @@ export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: 
     pragmaFiles,
     problems: [...pragmaFiles.flatMap((f) => f.problems), ...sourceProblems],
     services, zones, sources, infra, infraProblems, allows,
-    packs: opts.packs ?? {},
+    packs: { ...SHIPPED_PACKS, ...opts.packs },
   };
 }

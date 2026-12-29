@@ -4,7 +4,7 @@
  * repository. Several candidates at the same distance, or none, is unresolved.
  */
 
-import type { ArchetypeSpec, ZoneArchetypeSpec } from "../../contracts/v2/descriptors";
+import type { ArchetypeSpec, PropertyPackSpec, ZoneArchetypeSpec } from "../../contracts/v2/descriptors";
 import type { ParsedArchetype, ParsedObject, ParsedService, ParsedTenant, ParsedZone, ParsedZoneArchetype, PragmaFile, ReadProblem, Ref, V2Workspace } from "./ir";
 import { dirName, isWithin } from "./paths";
 
@@ -38,12 +38,15 @@ export class Resolver {
   private readonly zoneArchetypes: Table<ZoneArchetype>;
   private readonly tenants: Table<true>;
   private readonly objects: Table<ParsedObject>;
+  /** The packs an estate lists: supplied or shipped packs it leaves out do not apply. */
+  readonly usedPacks: readonly PropertyPackSpec[];
 
   constructor(ws: V2Workspace) {
     const files = ws.pragmaFiles;
     const local = <T extends { symbol: string; file: string }>(pick: (f: PragmaFile) => readonly T[], literal: (x: T) => string): Decl<T>[] =>
       files.flatMap((f) => pick(f).map((x) => ({ symbol: x.symbol, literal: literal(x), dir: dirName(x.file), value: x })));
     const supplied = this.suppliedPacks(ws);
+    this.usedPacks = supplied;
     const shipped = <T extends { name: string }>(items: readonly T[]): Decl<T>[] =>
       items.map((x) => ({ symbol: x.name, literal: x.name, dir: "", value: x }));
 

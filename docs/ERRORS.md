@@ -156,6 +156,10 @@ Fix: remove the client or the `isolatedFrom` entry.
 A client targets a service or archetype outside the archetype's `calls` rules. A target the repository does not declare never satisfies `allowArchetypes`.
 Fix: route the call through a service this archetype may call.
 
+### arch-ast-rule-violation
+An ast-grep rule listed in the service's archetype `ast.astGrepRules` matched a source file under the service. The finding names the rule id and the line; the archetype's override mode decides whether `// @pragma-allow arch-ast-rule-violation: <reason>` downgrades it.
+Fix: rewrite the flagged code the way the rule's message says.
+
 ### arch-import-forbidden
 A source file imports a module or symbol its service's archetype lists in `forbidImports`.
 Fix: remove the import.
@@ -277,6 +281,10 @@ Fix: remove the private field from the door's filterable and sortable fields.
 ### wrangler-invalid
 A service's `wrangler.{json,jsonc,toml}` could not be parsed, or its `cloudflare.config.ts` could not be read without running it. For a `cloudflare.config.ts`, the message names the field and mode pragma could not read statically.
 Fix: write that value as a static literal.
+
+### ast-grep-failed
+An archetype lists `ast.astGrepRules` and pragma could not run them: `ast-grep` is not on `PATH`, a rule file is missing or points outside the repository, or the scan failed or printed output pragma cannot read. `pragma lint` stops rather than skip a rule it was told to enforce.
+Fix: install ast-grep, correct the rule path, or fix the rule file; the message says which.
 
 ### verbose-fetch-set
 `BUN_CONFIG_VERBOSE_FETCH` is set in the environment, which causes Bun to print HTTP headers (including bearer tokens) to stderr. Unset it before running `pragma`.

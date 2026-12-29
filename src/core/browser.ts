@@ -8,6 +8,7 @@ import { verifyV2, type VerifyV2Options, type VerifyV2Result } from "./v2/verify
 
 export * from "../contracts/v2/index";
 export * from "./v2/index";
+export * from "./packs/index";
 
 export type VirtualRepo = Readonly<Record<string, string>>;
 

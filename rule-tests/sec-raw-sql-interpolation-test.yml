@@ -1,0 +1,15 @@
+id: sec-raw-sql-interpolation
+valid:
+  - const prose = `Select a plan from ${planList}`;
+  - const hint = `Please update ${name} set it up`;
+  - const note = `select an item from ${list}`;
+  - db.query("SELECT id FROM items WHERE name = $1", [term]);
+  - const msg = `hello ${userName}`;
+  - const fix = `Expose a route in ${configFile} or update the door exposure`;
+  - const q = sql`SELECT id FROM items WHERE name = ${term}`;
+invalid:
+  - db.exec(`delete from ${tableName} where id = 1`);
+  - db.query(`SELECT ${userColumn} FROM property_definitions WHERE name = $1`, [term]);
+  - db.exec(`DELETE FROM ${tableName} WHERE id = 1`);
+  - db.exec(`UPDATE ${tableName} SET active = 1 WHERE id = $1`, [id]);
+  - db.all(`SELECT id FROM users ORDER BY ${sortCol}`);

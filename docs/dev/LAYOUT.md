@@ -19,8 +19,9 @@ src/
     verify/               Six gates: boundary, mint, trust, contract, posture, coherence
     render/               JSON, Mermaid, HTML, and diff renderers
     v2/                   `pragma.ts` kernel: descriptor reader, directory cascade, verify/ gates
+    packs/                Shipped property packs as plain data (`./arch` export); resolved without host input
     browser.ts            In-memory entry (`./browser` export; no Node or Bun API)
-  io/                     Workspace walker, infra config readers, git base-graph worktree, graph / observation /
+  io/                     ast-grep rule runner, workspace walker, infra config readers, git base-graph worktree, graph / observation /
                           pin-cache file readers, readEnv (`./io` export)
   cli/                    Command router (lint, graph, check, diff) and output formatters
 rules/                    Repository self-lint ast-grep rules (severity: error)

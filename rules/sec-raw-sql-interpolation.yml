@@ -1,0 +1,28 @@
+# Dynamic SQL identifier or clause interpolation inside template literals opens
+# SQL injection even when query values are parameterized.
+id: sec-raw-sql-interpolation
+language: typescript
+severity: error
+message: Do not interpolate dynamic expressions into SQL template strings; use parameterized queries and static identifier allowlists.
+note: Interpolating user-controlled column/table/sort names into SQL template strings causes SQL injection.
+files:
+  - src/**/*.ts
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/test/**"
+  - "**/tests/**"
+rule:
+  kind: template_string
+  all:
+    # SELECT, ORDER BY and GROUP BY must be upper case, so a sentence such as "Select a plan from ${x}" is
+    # not SQL; the others are specific enough to match in either case.
+    - regex: \b(?:SELECT\s+[\s\S]+\bFROM\b|ORDER\s+BY\s+|GROUP\s+BY\s+|(?i:INSERT\s+INTO\s+|DELETE\s+FROM\s+|UPDATE\s+[A-Za-z0-9_`"${}]+\s+SET\s+[A-Za-z0-9_`"${}.]+\s*=))
+    - has:
+        kind: template_substitution
+    - not:
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            regex: ^(?:sql|Prisma\.sql)$

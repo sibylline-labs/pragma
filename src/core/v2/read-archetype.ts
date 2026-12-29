@@ -27,7 +27,10 @@ const KEYS: FieldsOf<KeyRules> = { allowCategories: true, forbidPrefixes: true }
 const CALLS: FieldsOf<CallRules> = { allowArchetypes: true, forbidArchetypes: true, allowServices: true };
 const CUSTODY: FieldsOf<CustodyRules> = { forbidTags: true, allowTags: true };
 const MONEY: FieldsOf<MoneyDoorRules> = { requireMandate: true, forbidOpen: true };
-const AST: FieldsOf<ArchetypeAstRules> = { forbidImports: true, requireWrapper: true, mustPrecede: true, forbidSinkTags: true };
+const AST: FieldsOf<ArchetypeAstRules> = {
+  forbidImports: true, requireWrapper: true, mustPrecede: true, forbidSinkTags: true,
+  astGrepRules: true,
+};
 const WRAPPER: FieldsOf<WrapperRule> = { memberCall: true, via: true, message: true };
 const PRECEDE: FieldsOf<PrecedeRule> = { before: true, target: true, message: true };
 const SINK: FieldsOf<SinkRule> = { fields: true, sinks: true, message: true };
@@ -105,6 +108,7 @@ function readAst(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, na
   const text = <T>(f: Fields<T>, key: Exclude<keyof T, "_tag"> & string): string => f.need(key, f.str(key), "");
   return defined({
     forbidImports: ast.strs("forbidImports"),
+    astGrepRules: ast.strs("astGrepRules"),
     requireWrapper: rules<WrapperRule>("requireWrapper", WRAPPER)?.map((f) => ({
       memberCall: text(f, "memberCall"), via: text(f, "via"), message: text(f, "message"),
     })),

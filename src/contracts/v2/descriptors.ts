@@ -80,6 +80,12 @@ export interface ArchetypeAstRules {
   readonly requireWrapper?: readonly WrapperRule[];
   readonly mustPrecede?: readonly PrecedeRule[];
   readonly forbidSinkTags?: readonly SinkRule[];
+  /**
+   * ast-grep rule files run over the service's directory. A path starting
+   * `@sibylline-labs/pragma/` names a rule shipped with this package; any other is relative to
+   * the repository root.
+   */
+  readonly astGrepRules?: readonly string[];
 }
 
 export interface OverridePolicy {

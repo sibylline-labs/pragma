@@ -23,6 +23,7 @@ import {
   loadV1PinCache,
   loadV1Workspace,
   loadV2Workspace,
+  scanAstGrep,
 } from "../src/io/index";
 import { checkKernel, lintKernel } from "../src/cli/kernel";
 
@@ -111,7 +112,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const assembled = assembleV1Graph(ws, { observations: obs });
   const lintResult = runLint ? verifyV1(ws, assembled, { observations: obs, pinCache, strict }) : null;
   const kernelWs = loadV2Workspace(workdir);
-  const kernelLint = runLint ? lintKernel(kernelWs, { observations: obs }) : null;
+  const kernelLint = runLint ? lintKernel(kernelWs, { observations: obs, astGrepHits: scanAstGrep(workdir, kernelWs) }) : null;
   const lintErrors = (lintResult?.errors.length ?? 0) + (kernelLint?.errors.length ?? 0);
 
   const base = loadBaseRevision(workdir, baseRef, { observations: obs });

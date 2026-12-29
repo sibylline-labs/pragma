@@ -33,6 +33,7 @@
     ".": "./src/index.ts",
     "./contracts": "./src/contracts/index.ts",
     "./io": "./src/io/index.ts",
+    "./arch": "./src/core/packs/arch.ts",
     "./browser": "./src/core/browser.ts",
     "./v1": "./src/core/index.ts",
     "./v1/contracts": "./src/contracts/index.ts",
@@ -41,6 +42,7 @@
   "files": [
     "bin/",
     "src/",
+    "rules/",
     "skills/",
     "scripts/action-run.ts",
     "action.yml",

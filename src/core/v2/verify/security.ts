@@ -6,7 +6,7 @@ import type { ServiceFacts, VerifyContext } from "./context";
 const DOMAIN_GUARD_RE = /^(?!(?:default|global|srn|\*):)[^:\s]+:[^:\s]/;
 
 /** A path into a private field reveals it as much as the field itself does. */
-const exposes = (field: string, secret: string): boolean => field === secret || field.startsWith(`${secret}.`);
+const exposes = (field: string, hidden: string): boolean => field === hidden || field.startsWith(`${hidden}.`);
 
 function verifyDoors(ctx: VerifyContext, { service, mode }: ServiceFacts): void {
   for (const d of service.doors) {
