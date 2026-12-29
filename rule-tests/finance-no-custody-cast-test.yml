@@ -1,0 +1,12 @@
+id: finance-no-custody-cast
+valid:
+  - const ok = value as string;
+  - const ok = value satisfies CustodyTagged;
+  - const ok = value as unknown as Card;
+  - type Rows = Array<Card>;
+invalid:
+  - const bad = value as any;
+  - const bad = value as CustodyTagged;
+  - const bad = value as unknown as CustodyTagged;
+  - const bad = <any>value;
+  - const bad = <CustodyTagged>value;

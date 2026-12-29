@@ -205,7 +205,7 @@ A service holds an object, key or Durable Object tagged with custody data its ar
 Fix: move the tagged data into a service whose archetype may hold it.
 
 ### custody-sink-violation
-A field listed in the archetype's `forbidSinkTags` is passed to one of the listed sinks.
+A field listed in the archetype's `forbidSinkTags` is passed to one of the listed sinks. `FinancialWorker` and `PciVaultWorker` list the fields in `CUSTODY_FIELDS` and the sinks `Demeter`, `LlmPrompt`, `BusEnvelope` and `LogfireSpan`; both refuse `// @pragma-allow`.
 Fix: drop or redact the field before the call.
 
 ### finance-money-door-open

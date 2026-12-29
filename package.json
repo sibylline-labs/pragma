@@ -34,6 +34,7 @@
     "./contracts": "./src/contracts/index.ts",
     "./io": "./src/io/index.ts",
     "./arch": "./src/core/packs/arch.ts",
+    "./finance": "./src/core/packs/finance.ts",
     "./browser": "./src/core/browser.ts",
     "./v1": "./src/core/index.ts",
     "./v1/contracts": "./src/contracts/index.ts",
