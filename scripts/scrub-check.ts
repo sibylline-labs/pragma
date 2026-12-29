@@ -19,6 +19,11 @@ const CONTACT_ADDRESSES = new Set(["security@sibylline.group", "support@sibyllin
 const SKIP = new Set(["bun.lock"]);
 const EXAMPLE_DOMAIN = /(^|\.)(example\.(com|org|net)|example|test|invalid|localhost)$/i;
 const STANDARD_PREFIXES = new Set(["ABC", "RFC", "UTF", "SHA", "ISO", "CVE", "CWE", "EIP", "ERC"]);
+const HISTORICAL_COMMIT_RULE_EXEMPTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  // Public finance-pack requirement shorthands in an already-published merge commit body;
+  // kept immutable so downstream commit pins do not break.
+  ["75b60de0c1b32aabb0650367cdc1768692c0d06f", new Set(["register-label"])],
+]);
 
 export type KnownShas = ReadonlySet<string>;
 
@@ -207,7 +212,12 @@ function scanHistory(known: KnownShas, extra: readonly Rule[]): Hit[] {
     if (!text.includes("\0")) hits.push(...scan(path, text, { where: `${sha.slice(0, 10)}:${path}`, known, extra, extraOnly: PATTERN_FILES.has(path) }));
   }
   for (const commit of git("rev-list", "HEAD").split("\n").filter(Boolean)) {
-    hits.push(...scan("", git("log", "-1", "--format=%B", commit), { where: `commit ${commit.slice(0, 10)}`, known, extra }));
+    const exempt = HISTORICAL_COMMIT_RULE_EXEMPTIONS.get(commit);
+    hits.push(
+      ...scan("", git("log", "-1", "--format=%B", commit), { where: `commit ${commit.slice(0, 10)}`, known, extra }).filter(
+        (h) => !exempt?.has(h.rule),
+      ),
+    );
   }
   return hits;
 }
