@@ -4,7 +4,7 @@
  * a declared rule is never silently ignored.
  */
 
-import type { DstObligationKind } from "./obligation";
+import type { DstEvidenceSpec, DstObligationKind } from "./obligation";
 
 /** `warn-and-log` lets `// @pragma-allow` downgrade a finding; `deny` refuses it. */
 export type OverrideMode = "warn-and-log" | "deny";
@@ -92,6 +92,14 @@ export interface ArchetypeAstRules {
   readonly forbidSinkTags?: readonly SinkRule[];
   readonly mintedArgs?: readonly MintedArgRule[];
   /**
+   * Opt-in purity rule. Files under these paths (relative to the service directory, whole
+   * segments) may not call `Date.now`, `Math.random`, `fetch`, `crypto.randomUUID` or `Effect.run*`,
+   * read `process.env`, or import `fs` / `node:fs`.
+   */
+  readonly purePaths?: readonly string[];
+  /** Further call chains refused in `purePaths` files; a trailing `*` on the last segment matches a prefix. */
+  readonly forbidImpureCalls?: readonly string[];
+  /**
    * ast-grep rule files run over the service's directory. A path starting
    * `@sibylline-labs/pragma/` names a rule shipped with this package; any other is relative to
    * the repository root.
@@ -111,6 +119,8 @@ export interface ArchetypeSpec<TName extends string = string> {
   readonly ast?: ArchetypeAstRules;
   /** Obligations every service of this archetype owes, one per owned object. */
   readonly dst?: readonly DstObligationKind[];
+  /** Once declared, every kind in `dst` needs at least one negative mutant. */
+  readonly dstEvidence?: Readonly<Partial<Record<DstObligationKind, DstEvidenceSpec>>>;
   readonly overrides?: OverridePolicy;
 }
 

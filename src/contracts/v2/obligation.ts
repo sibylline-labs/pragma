@@ -40,6 +40,10 @@ export const V2DstObligationSchema = z
     subject: z.string().min(1),
     minSeedsCi: z.number().int().positive(),
     minSeedsNightly: z.number().int().positive(),
+    /** Names of broken variants the runner must show failing. Absent when the archetype declares none. */
+    negativeMutants: z.array(z.string().min(1)).min(1).optional(),
+    /** Repository path of the pure module the runner and the runtime guards share. */
+    projectionModule: z.string().min(1).optional(),
   })
   .strict()
   .readonly()
@@ -48,7 +52,22 @@ export const V2DstObligationSchema = z
   });
 export type V2DstObligation = z.infer<typeof V2DstObligationSchema>;
 
-export function makeDstObligation(kind: DstObligationKind, service: string, subject: string): V2DstObligation {
+/** What a simulation runner must show for one obligation kind. */
+export interface DstEvidenceSpec {
+  /** Broken variants of the model that the obligation's invariant must reject. */
+  readonly negativeMutants: readonly string[];
+  /** Pure module, relative to the service directory, shared by runtime guards and the simulation. */
+  readonly projectionModule?: string;
+}
+
+export interface DstEvidenceFields {
+  readonly negativeMutants?: readonly string[];
+  readonly projectionModule?: string;
+}
+
+export function makeDstObligation(
+  kind: DstObligationKind, service: string, subject: string, evidence: DstEvidenceFields = {},
+): V2DstObligation {
   return {
     schema: DST_OBLIGATION_SCHEMA,
     obligationId: dstObligationId(kind, service, subject),
@@ -57,5 +76,7 @@ export function makeDstObligation(kind: DstObligationKind, service: string, subj
     subject,
     minSeedsCi: DST_MIN_SEEDS_CI,
     minSeedsNightly: DST_MIN_SEEDS_NIGHTLY,
+    ...(evidence.negativeMutants?.length ? { negativeMutants: [...new Set(evidence.negativeMutants)].sort() } : {}),
+    ...(evidence.projectionModule ? { projectionModule: evidence.projectionModule } : {}),
   };
 }

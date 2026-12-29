@@ -5,6 +5,7 @@ import type { LexTok } from "../../parse/lex";
 import type { ParsedZone, SourceUnit } from "../ir";
 import { isWithin } from "../paths";
 import { brandedBindings, callsOf, forgedCasts, importsOf, mentions, unbrandedCallArgs, unprecededCalls, unwrappedCalls } from "../tokens";
+import { pureSourceFinding } from "./purity";
 import type { ServiceFacts, VerifyContext, ZoneFacts } from "./context";
 
 const MINT_CALLS = new Set(["verifier", "defineTransition"]);
@@ -57,6 +58,9 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
         }
       }
     }
+  }
+  for (const { what, line } of pureSourceFinding(src, service.dir, ast)) {
+    ctx.emit({ ...base, gate: "G-Archetype", slug: "arch-impure-call", symbol: what, message: `${archetype!.name} '${service.name}' keeps '${src.path}' pure, but it uses ${what}` }, at(line), mode);
   }
   for (const call of findPrimitiveCalls(toks, MINT_CALLS)) {
     const object = targetState(call.args[0])?.split("#")[0];
