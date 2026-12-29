@@ -262,10 +262,11 @@ export interface HalCandidateSpec {
   readonly requiredGuards: readonly string[];
 }
 
-export interface HalHydratorSpec {
+/** `TCandidates` defaults to any candidate list, so a bare `HalHydratorSpec` means any hydrator. */
+export interface HalHydratorSpec<TCandidates extends readonly HalCandidateSpec[] = readonly HalCandidateSpec[]> {
   readonly _tag: "PragmaHalHydrator";
   readonly name: string;
-  readonly candidates: readonly HalCandidateSpec[];
+  readonly candidates: TCandidates;
 }
 
 export interface PropertyPackSpec {
