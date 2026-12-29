@@ -38,7 +38,7 @@ export function verifyManifest(ctx: VerifyContext): void {
   }
 
   const files = ws.pragmaFiles;
-  const packed = Object.values(ws.packs).flatMap((p) => [...(p.archetypes ?? []), ...(p.zoneArchetypes ?? [])])
+  const packed = ctx.resolver.usedPacks.flatMap((p) => [...(p.archetypes ?? []), ...(p.zoneArchetypes ?? [])])
     .map((a) => ({ name: a.name, file: "property pack", line: 1 }));
   // A second archetype of the same name in a subdirectory would quietly replace the shared rules.
   const archetypes = files.flatMap((f): (Located & { name: string })[] => [...f.archetypes, ...f.zoneArchetypes]);

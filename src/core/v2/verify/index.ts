@@ -4,6 +4,7 @@ import type { V1Observations } from "../../../contracts/index";
 import type { V2Finding, V2OverrideRecord } from "../../../contracts/v2/findings";
 import type { V2DstObligation } from "../../../contracts/v2/obligation";
 import type { V2Workspace } from "../ir";
+import { verifyAstGrep, type AstGrepHit } from "./ast-grep";
 import { verifyAuthority, verifyAuthorityMonotonic } from "./authority";
 import { VerifyContext } from "./context";
 import { verifyManifest, verifyResolved } from "./manifest";
@@ -19,6 +20,8 @@ export interface VerifyV2Options {
   readonly base?: V2Workspace;
   /** Defaults to the current time. */
   readonly nowMs?: number;
+  /** Matches of the ast-grep rules `astGrepPlan` listed, run by the host. */
+  readonly astGrepHits?: readonly AstGrepHit[];
 }
 
 export interface VerifyV2Result {
@@ -48,6 +51,7 @@ export function verifyV2(ws: V2Workspace, opts: VerifyV2Options = {}): VerifyV2R
   verifyAuthority(ctx);
   verifySecurity(ctx);
   verifySources(ctx);
+  if (opts.astGrepHits) verifyAstGrep(ctx, opts.astGrepHits);
   if (opts.base) verifyAuthorityMonotonic(ctx, opts.base);
   return result(ctx);
 }

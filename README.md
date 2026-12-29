@@ -120,6 +120,7 @@ import { assembleV1Graph, verifyV1, renderV1Mermaid } from "@sibylline-labs/prag
 import { GraphV1Schema } from "@sibylline-labs/pragma/contracts";                    // zod schemas, SRN grammar, slugs
 import { loadV1Workspace } from "@sibylline-labs/pragma/io";                          // filesystem and git adapters
 import { verifyVirtualRepo } from "@sibylline-labs/pragma/browser";                   // pragma.ts rules over an in-memory repository
+import { ArchPropertyPack } from "@sibylline-labs/pragma/arch";                      // standard architecture archetypes (data only)
 ```
 
 `./v1`, `./v1/contracts` and `./v1/io` are aliases of the same three entrypoints.

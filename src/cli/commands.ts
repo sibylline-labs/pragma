@@ -27,6 +27,7 @@ import {
   loadV1PinCache,
   loadV1Workspace,
   loadV2Workspace,
+  scanAstGrep,
 } from "../io/index";
 import { checkKernel, lintKernel, refuseYamlManifests } from "./kernel";
 import { emitV1Output, formatGithubAnnotations, formatV1FindingsText, parseOnlyDirs } from "./format";
@@ -83,7 +84,9 @@ export function runV1LintCommand(rest: readonly string[]): number {
   const assembled = assembleV1Graph(ws, { observations: obs });
   const graphResult = verifyV1(ws, assembled, { observations: obs, pinCache, strict: values.strict });
   const kernelWs = loadV2Workspace(dir, { includeTests: values["include-tests"] });
-  const kernel = lintKernel(kernelWs, { observations: obs, onlyDirs: parseOnlyDirs(values.only) });
+  const kernel = lintKernel(kernelWs, {
+    observations: obs, onlyDirs: parseOnlyDirs(values.only), astGrepHits: scanAstGrep(dir, kernelWs),
+  });
   const result = {
     findings: [...kernel.findings, ...graphResult.findings],
     errors: [...kernel.errors, ...graphResult.errors],

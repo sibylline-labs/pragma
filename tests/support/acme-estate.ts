@@ -208,9 +208,11 @@ export default defineService("acme-cards", {
 `,
 };
 
-/** The estate with files replaced, or edited by `[from, to]` pairs that must each apply. */
-export function acmeWith(changes: Readonly<Record<string, string | readonly (readonly [string, string])[]>>): Record<string, string> {
-  const files: Record<string, string> = { ...ACME_ESTATE };
+type Changes = Readonly<Record<string, string | readonly (readonly [string, string])[]>>;
+
+/** `base` with files replaced, or edited by `[from, to]` pairs that must each apply. */
+export function applyChanges(base: Readonly<Record<string, string>>, changes: Changes): Record<string, string> {
+  const files: Record<string, string> = { ...base };
   for (const [path, change] of Object.entries(changes)) {
     if (typeof change === "string") {
       files[path] = change;
@@ -223,3 +225,5 @@ export function acmeWith(changes: Readonly<Record<string, string | readonly (rea
   }
   return files;
 }
+
+export const acmeWith = (changes: Changes): Record<string, string> => applyChanges(ACME_ESTATE, changes);

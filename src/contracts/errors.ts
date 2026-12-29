@@ -7,7 +7,7 @@ import { V2_FINDING_SLUGS, type V2NewSlug } from "./v2/findings";
 import { V1_FINDING_SLUGS, type V1FindingSlug } from "./vocab";
 
 /** Operator-facing runtime failures the CLI and adapters raise outside the six gates. */
-export const RUNTIME_SLUGS = ["wrangler-invalid", "verbose-fetch-set"] as const;
+export const RUNTIME_SLUGS = ["wrangler-invalid", "verbose-fetch-set", "ast-grep-failed"] as const;
 export type RuntimeSlug = (typeof RUNTIME_SLUGS)[number];
 
 export type ErrorSlug = RuntimeSlug | V1FindingSlug | V2NewSlug;

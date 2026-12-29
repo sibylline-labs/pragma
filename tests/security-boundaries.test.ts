@@ -68,10 +68,10 @@ describe("pragma-dst-obligation@1", () => {
     ]);
     for (const o of res.obligations) {
       expect(V2DstObligationSchema.parse(o)).toEqual(o);
-      expect(o.obligationId).toBe(createHash("sha256").update(JSON.stringify([o.kind, o.service, o.subject])).digest("hex"));
+      expect(o.obligationId).toBe(createHash("sha256").update(`${o.kind}\n${o.service}\n${o.subject}`).digest("hex"));
     }
     expect(res.obligations[1]).toEqual({
-      schema: "pragma-dst-obligation@1", obligationId: "e91278a0f9d08f3969f15baef23ab77b1f09d1db51e4ab9f3781892c0d94ab23", kind: "value-conservation",
+      schema: "pragma-dst-obligation@1", obligationId: "6358453239b6903a50b83ce6cf7ba23348fbe49a21e9a25a5238528301eb72b4", kind: "value-conservation",
       service: "acme-orders", subject: "Order", minSeedsCi: 250, minSeedsNightly: 10_000,
     });
 

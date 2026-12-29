@@ -22,6 +22,7 @@ export const V2_FIXES = {
   "arch-ingest-must-queue": "publish to a queue client (`via: \"queue:push\"`) in place of a synchronous call",
   "arch-isolated-call": "remove the client or the `isolatedFrom` entry",
   "arch-call-denied": "route the call through a service this archetype may call",
+  "arch-ast-rule-violation": "rewrite the flagged code the way the rule's message says",
   "arch-import-forbidden": "remove the import",
   "arch-wrapper-required": "wrap the binding with the helper the archetype names",
   "arch-order-violated": "make the required call earlier in the same or an enclosing block",

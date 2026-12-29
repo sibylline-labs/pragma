@@ -87,11 +87,20 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.custody`: `forbidTags`, `allowTags`.
 - `graph.mustTerminateOn: "queue"`, `graph.moneyDoor`.
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`: checks on the service's TypeScript and JavaScript files. They look at one file at a time and do not follow values between variables or files. Python files are not checked.
+- `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The browser entry runs no ast-grep rules.
 - `dst`: simulation-test obligations each service of this kind owes.
 
 ### Property packs
 
 `packs: [Name]` in `defineEstate` refers to a `definePropertyPack` in the repository, or to a pack the host passes to `parseV2Workspace(files, { packs: { Name } })`. The linter does not load packs from `node_modules`; a pack it was not given is `pragma-ts-unresolved`.
+
+`ArchPropertyPack` ships with the package and resolves everywhere (CLI, Action, browser) without being passed; an estate still has to list it:
+
+```ts
+export default defineEstate({ name: "olympus", packs: [ArchPropertyPack] });
+```
+
+It provides `EdgeGateway`, `OrgPlane`, `DomainWorker`, `IngestWorker` and `Bff` archetypes, the `LiquidZone` zone archetype and the `OrgTenant` tenant. `OrgPlane` and `DomainWorker` attach two ast-grep rules: `sec-empty-secret-compare` (no `==`/`===` on secrets; use a constant-time helper that fails closed) and `sec-raw-sql-interpolation` (no `${}` inside SQL template strings). The second reads upper-case `SELECT`, `ORDER BY` and `GROUP BY`, so lower-case SQL of those forms is not caught. Import the data from `@sibylline-labs/pragma/arch`.
 
 ## Entrypoint callers
 
@@ -113,7 +122,7 @@ The comment applies to its own line and the line below it, and needs a reason. W
 ```json
 {
   "schema": "pragma-dst-obligation@1",
-  "obligationId": "e91278a0f9d08f3969f15baef23ab77b1f09d1db51e4ab9f3781892c0d94ab23",
+  "obligationId": "6358453239b6903a50b83ce6cf7ba23348fbe49a21e9a25a5238528301eb72b4",
   "kind": "value-conservation",
   "service": "acme-orders",
   "subject": "Order",
@@ -122,7 +131,7 @@ The comment applies to its own line and the line below it, and needs a reason. W
 }
 ```
 
-- `obligationId` is the lowercase hex SHA-256 of the UTF-8 JSON array `[kind, service, subject]` with no whitespace. Moving a file does not change it.
+- `obligationId` is the lowercase hex SHA-256 of the UTF-8 string `kind + "\n" + service + "\n" + subject`. Moving a file does not change it.
 - Kinds: `value-conservation`, `private-field-non-interference`, `mandate-concurrency-no-overspend`, `envoy-actor-turn-fencing`, `errand-idempotent-crash-recovery`, `custody-taint-and-injection-containment`.
 - An archetype's `dst` kinds yield one obligation per owned object (`subject` is the object's symbol), or one with the service name when it owns none. A zone archetype's yield one per zone.
 - A door whose `queryObject` has `privateFields` yields `private-field-non-interference` with subject `<Object>.privateFields`.
