@@ -58,12 +58,12 @@ describe("shipped finance pack", () => {
     expect(errors({ [SRC]: "export const a = (c: Card) => ({ pan: c.pan });\nexport const b = (id: string) => LogfireSpan.set({ id });" })).toEqual([]);
   });
 
-  // admits: algorithmic: the safety claim of deny is that no @pragma-allow can quiet any finance rule
   const allowed: readonly (readonly [V2FindingSlug, Changes])[] = [
     ["finance-money-door-open", { [LEDGER]: [["    charge:", "    // @pragma-allow finance-money-door-open: legacy\n    charge:"], ["guards: [", 'open: { because: "x" }, guards: [']] }],
     ["custody-sink-violation", { [SRC]: sink("LogfireSpan", "pan").replace("  LogfireSpan", "  // @pragma-allow custody-sink-violation: debugging\n  LogfireSpan") }],
     ["zone-emit-disallowed", { [ADAPTER]: '// @pragma-allow zone-emit-disallowed: spike\nemitState("srn:obj:errands/offer#priced", {});' }],
   ];
+  // admits: algorithmic: the safety claim of deny is that no @pragma-allow can quiet a finance finding, whichever pass reports it
   test.each(allowed)("// @pragma-allow is refused for %s", (slug, changes) => {
     const res = verifyVirtualRepo(financeWith(changes));
     expect(res.errors.map((f) => f.slug)).toContain(slug);
