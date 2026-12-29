@@ -300,6 +300,22 @@ Fix: delete the door.
 A door lists one of its `queryObject`'s `privateFields`, or a path inside one, in `filterableFields` or `sortableFields`. Filtering and sorting reveal a value the response hides.
 Fix: remove the private field from the door's filterable and sortable fields.
 
+## GitHub Actions Workflows
+
+Reported by `verifyVirtualWorkflows` in the [browser entry](PRAGMA-TS.md#github-actions-workflows). `pragma lint` does not run these checks.
+
+### ci-unreviewed-tag-deploy
+A workflow that runs on tag pushes has a job that deploys, and either a deploying job has no `environment:` or no job runs `git merge-base --is-ancestor`. A tag pushed on an unreviewed commit would reach production. A `push` trigger with no branch filter also runs on tags.
+Fix: add a protected `environment:` to each deploy job and check that the tagged commit is on the main branch before deploying.
+
+### ci-unprotected-secret-workflow
+A workflow that runs on pull requests, or on pushes to branches other than `main` and `master`, has a job without an `environment:` that reads a secret other than `GITHUB_TOKEN`. Anyone who can push a branch could read it.
+Fix: add a protected `environment:` to each job that reads secrets, or trigger it only on pushes to the main branch.
+
+### ci-workflow-unparseable
+A workflow file is not valid YAML, is not a mapping, or is over 1,048,576 characters, so none of the workflow checks ran on it.
+Fix: fix the YAML so the workflow can be read.
+
 ## Runtime Errors
 
 ### wrangler-invalid

@@ -1,0 +1,166 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { parse } from "yaml";
+import type * as Browser from "../src/core/browser";
+import { verifyVirtualRepo, verifyVirtualWorkflows } from "../src/core/browser";
+import { matchShippedRules } from "../src/core/v2/verify/shipped-rules";
+import { loadV2Workspace, scanAstGrep } from "../src/io/index";
+import { archWith } from "./support/arch-estate";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
+const dirs: string[] = [];
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+function repo(files: Readonly<Record<string, string>>): string {
+  const root = mkdtempSync(join(tmpdir(), "pragma-browser-"));
+  dirs.push(root);
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  }
+  return root;
+}
+
+const BAD_SECRET = "export const bad = (presented: string, env: Env) => presented === env.WEBHOOK_SECRET;";
+const BAD_SQL = "export const q = (col: string) => db.all(`SELECT id FROM items ORDER BY ${col}`);";
+
+/** Shapes the rule files' own cases leave out: operand ends, precedence, tags and nesting. */
+const SHAPES = [
+  "const a = x === await cfg.secret;", "const a = x === cfg?.apiKey ? 1 : 2;", 'const a = x === "v1=" + cfg.secret;',
+  "const a = x === y + secret;", "const a = this.#secret === x;", "const a = !secret === x;", "const a = typeof secret === x;",
+  "const a = undefined === secret;", 'const a = secret === ("");', "const a = `sig` === secret;", "const a = secretary === x;",
+  "const a = x === fn(secret);", 'const a = x === cfg["secret"];', "const a = x === cfg.secret.trim();", "const a = p === q === c.secret;",
+  "const a = x === cfg.secret!;", "const a = cfg.secret! === x;", "const a = x === cfg.secret as string;", "if (x) secret === y\nfoo()",
+  "const a = foo(\n  1).secret\n  === x;", "const a = { k: secret === b, l: [apiKey !== c] };", "const a = (p: string) => p === secret;",
+  "const a = `${x.secret === y}`;", "// x.secret === y\nconst a = 'x.secret === y';",
+  "const a = db.sql`SELECT a FROM ${t}`;", "const a = Prisma.sql`SELECT a FROM ${t}`;", "const a = sql(`SELECT a FROM ${t}`);",
+  "const a = `x ${`SELECT a FROM ${t}`} y`;", "const a = `SELECT a FROM ${t.replace(/'/g, \"''\")}`;", "const a = `SELECT a FROM t`;",
+  "const a = `SELECT${c} FROM t`;", "const a = `SELECT a FROMAGE ${t}`;", "const a = `\n  update ${t}\n  set a = 1`;", "const a = `insert into ${t}`;",
+  "const a = `${ids.map((i) => { return `'${i}'`; })} GROUP BY ${c}`;",
+];
+
+const UNREVIEWED_TAG = `on:
+  push:
+    tags: ["v*"]
+jobs:
+  test: { runs-on: x, steps: [{ run: make }] }
+  release:
+    steps:
+      - run: ./scripts/deploy.sh
+        env: { TOKEN: "\${{ secrets.DEPLOY_TOKEN }}" }
+`;
+const HARDENED_TAG = UNREVIEWED_TAG.replace("  release:\n    steps:\n", "  release:\n    environment: production\n    steps:\n      - run: git merge-base --is-ancestor HEAD origin/main\n");
+const BRANCH_SECRET = `on:
+  push:
+    branches: ["**"]
+jobs:
+  build:
+    steps:
+      - run: ./build.sh
+        env: { KEY: "\${{ secrets.CACHE_KEY }}" }
+`;
+const workflow = (source: string) =>
+  verifyVirtualWorkflows({ ".github/workflows/w.yml": source }).map((f) => `${f.slug}:${f.line}`);
+
+describe("shipped ast-grep rules in memory", () => {
+  // admits: integration: two live matchers of one rule must agree, and only running the real ast-grep shows what the rule files match
+  test("report exactly what ast-grep reports", () => {
+    const cases = ["sec-empty-secret-compare", "sec-raw-sql-interpolation"].flatMap((id) => {
+      const spec = parse(readFileSync(join(REPO_ROOT, `rule-tests/${id}-test.yml`), "utf8")) as { valid: string[]; invalid: string[] };
+      return [...spec.valid, ...spec.invalid];
+    });
+    const files = Object.fromEntries([...cases, ...SHAPES].map((s, i) => [`apps/checks/src/case-${i}.ts`, s]));
+    const root = repo(archWith({
+      ...files,
+      "apps/checks/src/deep/er/a.ts": BAD_SECRET, "apps/checks/src/view.tsx": BAD_SECRET, "apps/checks/lib/a.ts": BAD_SECRET,
+      "apps/checks/src/test/a.ts": BAD_SECRET, "apps/agents/src/a.ts": BAD_SECRET,
+    }));
+    const ws = loadV2Workspace(root);
+    const key = (h: { file: string; line: number; ruleId: string }) => `${h.file}:${h.line}:${h.ruleId}`;
+    const sorted = (hits: ReturnType<typeof matchShippedRules>) => [...new Map(hits.map((h) => [key(h), h])).values()].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+    const native = sorted(scanAstGrep(root, ws));
+    expect(native.length).toBeGreaterThan(20);
+    expect(sorted(matchShippedRules(ws))).toEqual(native);
+  }, 60_000);
+
+  // admits: integration: the browser entry must feed the matcher into the override engine, and defer to a host that ran ast-grep
+  test("verifyVirtualRepo judges the matches, and a host's own hits replace them", () => {
+    const files = archWith({
+      "apps/checks/src/auth.ts": `// @pragma-allow arch-ast-rule-violation: legacy webhook\n${BAD_SECRET}`,
+      "apps/checks/src/db.ts": `\n${BAD_SQL}`,
+    });
+    const res = verifyVirtualRepo(files);
+    expect(res.errors.map((f) => [f.symbol, f.file, f.line])).toEqual([["sec-raw-sql-interpolation", "apps/checks/src/db.ts", 2]]);
+    expect(res.warnings.map((f) => f.symbol)).toEqual(["sec-empty-secret-compare"]);
+    expect(verifyVirtualRepo(files, { astGrepHits: [] }).findings).toEqual([]);
+  });
+});
+
+describe("GitHub Actions workflows in memory", () => {
+  // admits: algorithmic: a tag deploy needs both the environment gate and the ancestry check, on every deploying job
+  test("an unreviewed tag deploy is reported at its job", () => {
+    expect(workflow(UNREVIEWED_TAG)).toEqual(["ci-unreviewed-tag-deploy:6"]);
+    expect(workflow(HARDENED_TAG)).toEqual([]);
+    expect(workflow(HARDENED_TAG.replace("merge-base --is-ancestor", "log"))).toEqual(["ci-unreviewed-tag-deploy:6"]);
+    expect(workflow(UNREVIEWED_TAG.replace('push:\n    tags: ["v*"]', "push:\n    branches: [main]"))).toEqual([]);
+  });
+
+  // admits: algorithmic: which triggers let unreviewed code run, and which jobs a secret reaches, are decided from several fields together
+  test("a secret readable from any branch is reported, per job", () => {
+    const red = ["ci-unprotected-secret-workflow:5"];
+    const main = BRANCH_SECRET.replace('"**"', "main");
+    expect(workflow(BRANCH_SECRET)).toEqual(red);
+    expect(workflow(main)).toEqual([]);
+    expect(workflow(main.replace("jobs:", "  pull_request:\njobs:"))).toEqual(["ci-unprotected-secret-workflow:6"]);
+    expect(workflow(BRANCH_SECRET.replace("    steps:", "    environment: { name: ci }\n    steps:"))).toEqual([]);
+    expect(workflow(BRANCH_SECRET.replace("CACHE_KEY", "GITHUB_TOKEN"))).toEqual([]);
+    expect(workflow(BRANCH_SECRET.replace('branches: ["**"]', 'tags: ["v*"]'))).toEqual([]);
+    expect(workflow('on: push\nenv: { K: "${{ secrets.K }}" }\njobs:\n  a: { environment: prod }\n  b: { steps: [] }\n')).toEqual(["ci-unprotected-secret-workflow:5"]);
+    expect(workflow("on: pull_request\njobs:\n  call: { uses: ./x.yml, secrets: inherit }\n")).toEqual(["ci-unprotected-secret-workflow:3"]);
+  });
+
+  // admits: boundary-io: text typed into an editor is often half-written YAML, which must be a finding and never a pass or a throw
+  test("a workflow that cannot be read fails closed, and other files are ignored", () => {
+    for (const bad of ["on: [push\n  : :", "a: *missing", "- a list", ""]) expect(workflow(bad), bad).toEqual(["ci-workflow-unparseable:1"]);
+    expect(verifyVirtualWorkflows({ ".github/dependabot.yml": "- x", "docs/.github/workflows/a.yml": "- x" })).toEqual([]);
+  });
+});
+
+// admits: boundary-io: the bundle a browser loads must hold every check, and stay fast enough to run on each keystroke
+test("the browser bundle runs every disclosure check on an edited repository within 15 ms", async () => {
+  const built = await Bun.build({ entrypoints: [join(REPO_ROOT, "src/core/browser.ts")], target: "browser", external: ["node:*"] });
+  const code = await built.outputs[0]!.text();
+  expect(code).not.toMatch(/["']node:|\brequire\(|\bBun\.|\bprocess\./);
+  const bundle = (await import(join(repo({ "bundle.mjs": code }), "bundle.mjs"))) as typeof Browser;
+
+  const rpc = 'door: "srn:door:olympus-checks/rpc",';
+  const files = archWith({
+    "pragma.ts": [['id: "srn:obj:checks/run",', 'id: "srn:obj:checks/run", privateFields: ["salary"],']],
+    "apps/checks/pragma.ts": [
+      [rpc, `${rpc} admin: true, deprecated: { sunsetBefore: "2026-12-01" }, queryObject: CheckRun, sortableFields: ["salary"],`],
+      ["  doors: {", '  clients: { test: defineClient({ to: "srn:res:acme/service/acme", via: "https", dynamicHost: true, serviceIdentity: true }) },\n  doors: {'],
+    ],
+    "apps/checks/src/auth.ts": BAD_SECRET,
+    "apps/checks/src/db.ts": BAD_SQL,
+    ".github/workflows/release.yml": UNREVIEWED_TAG,
+    ".github/workflows/ci.yml": BRANCH_SECRET,
+  });
+  const nowMs = Date.parse("2026-12-29T00:00:00Z");
+  const check = () => [
+    ...bundle.verifyVirtualRepo(files, { nowMs }).errors.map((f) => (f.slug === "arch-ast-rule-violation" ? f.symbol : f.slug)),
+    ...bundle.verifyVirtualWorkflows(files).map((f) => f.slug),
+  ];
+  expect(check().sort()).toEqual([
+    "ci-unprotected-secret-workflow", "ci-unreviewed-tag-deploy", "sec-default-admin-inherited", "sec-deprecated-door-expired",
+    "sec-dynamic-host-credential", "sec-empty-secret-compare", "sec-private-field-queryable", "sec-raw-sql-interpolation",
+  ]);
+  // The fastest of several runs: a busy machine can only slow a run down.
+  const times = Array.from({ length: 20 }, () => {
+    const started = performance.now();
+    check();
+    return performance.now() - started;
+  });
+  expect(Math.min(...times)).toBeLessThan(15);
+}, 60_000);
