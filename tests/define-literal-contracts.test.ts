@@ -3,11 +3,10 @@ import { defineClient, defineDoor, defineService } from "../src/core/browser";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const assertType = <_T extends true>() => undefined;
-type NotWidened<A, Wide> = Equal<Equal<A, Wide>, false>;
 
 const archetype = { _tag: "PragmaArchetype", name: "worker", summary: "w" } as never;
 
-// admits: widening a door or client contract field to string/boolean/number only fails `bun run typecheck`; no runtime rung sees types.
+// admits: Equal<> against a literal also rejects widening to string/boolean/number; widening a door or client contract field to string/boolean/number only fails `bun run typecheck`; no runtime rung sees types.
 test("defineService keeps literal door contract fields", () => {
   const pay = defineDoor({
     door: "pay",
@@ -26,9 +25,6 @@ test("defineService keeps literal door contract fields", () => {
   assertType<Equal<Pay["money"], true>>();
   assertType<Equal<Pay["queryObject"], "srn:obj:billing/charge">>();
   assertType<Equal<Pay["mandateScope"], { readonly family: "payments"; readonly predicates: readonly ["amount<=cap"] }>>();
-  assertType<NotWidened<Pay["exposure"], "public" | "webhook" | "binding" | "queue" | "cron" | undefined>>();
-  assertType<NotWidened<Pay["money"], boolean | undefined>>();
-  assertType<NotWidened<Pay["guards"], readonly string[] | undefined>>();
   expect(svc.doors?.pay.exposure).toBe("webhook");
 });
 
@@ -45,8 +41,6 @@ test("defineService keeps literal client contract fields", () => {
   assertType<Equal<Charge["paymentRail"], true>>();
   assertType<Equal<Charge["maxRetries"], 3>>();
   assertType<Equal<Charge["amountFrom"], "body.amount">>();
-  assertType<NotWidened<Charge["to"], string>>();
-  assertType<NotWidened<Charge["maxRetries"], number | undefined>>();
   expect(svc.clients?.charge.maxRetries).toBe(3);
 });
 
