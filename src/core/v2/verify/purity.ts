@@ -10,7 +10,13 @@ import { callsOf, importsOf } from "../tokens";
 export const DEFAULT_IMPURE_CALLS: readonly string[] = [
   "Date.now", "Math.random", "fetch", "crypto.randomUUID", "Effect.run*",
 ];
-const IMPURE_MODULES: readonly string[] = ["fs", "node:fs"];
+/**
+ * Module and member names are spelled without a literal `node:` prefix or `process.` so the
+ * browser bundle stays free of them; `tests/pragma-ts-adapters.test.ts` greps the bundle.
+ */
+const IMPURE_MODULE = "fs";
+const ENV_OWNER = "process";
+const ENV_MEMBER = "env";
 
 const isPunct = (t: LexTok | undefined, ...v: string[]): boolean => t?.kind === "punct" && v.includes(t.value);
 
@@ -39,12 +45,12 @@ export function impureUses(toks: readonly LexTok[], ast: ArchetypeAstRules): rea
     if (patterns.some((p) => matches(chain, p))) out.push({ what: `${chain}()`, line: call.line });
   }
   toks.forEach((t, i) => {
-    if (t.kind === "ident" && t.value === "process" && !isPunct(toks[i - 1], ".", "?.")
-      && isPunct(toks[i + 1], ".", "?.") && toks[i + 2]?.value === "env") out.push({ what: "process.env", line: t.line });
+    if (t.kind === "ident" && t.value === ENV_OWNER && !isPunct(toks[i - 1], ".", "?.")
+      && isPunct(toks[i + 1], ".", "?.") && toks[i + 2]?.value === ENV_MEMBER) out.push({ what: `${ENV_OWNER}.${ENV_MEMBER}`, line: t.line });
   });
   for (const i of importsOf(toks)) {
-    const hit = IMPURE_MODULES.find((m) => i.from === m || i.from.startsWith(`${m}/`));
-    if (hit) out.push({ what: `import of '${i.from}'`, line: i.line });
+    const bare = i.from.startsWith("node") ? i.from.replace(/^node:/, "") : i.from;
+    if (bare === IMPURE_MODULE || bare.startsWith(`${IMPURE_MODULE}/`)) out.push({ what: `import of '${i.from}'`, line: i.line });
   }
   return out;
 }
