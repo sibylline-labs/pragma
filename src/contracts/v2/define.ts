@@ -35,10 +35,15 @@ export const defineTenant = <TName extends string>(
 export const defineObject = <TId extends string>(spec: Body<ObjectSpec<TId>>): ObjectSpec<TId> =>
   Object.freeze({ _tag: "PragmaObject", ...spec });
 
-export const defineDoor = (spec: Body<DoorSpec>): DoorSpec => Object.freeze({ _tag: "PragmaDoor", ...spec });
+/** The `const` parameter keeps literal `exposure`, `guards`, `money`, `mandateScope` and `queryObject` in the returned type. */
+export const defineDoor = <const TSpec extends Body<DoorSpec>>(
+  spec: TSpec,
+): Readonly<TSpec> & { readonly _tag: "PragmaDoor" } => Object.freeze({ _tag: "PragmaDoor" as const, ...spec });
 
-export const defineClient = (spec: Body<ClientSpec>): ClientSpec =>
-  Object.freeze({ _tag: "PragmaClient", ...spec });
+/** The `const` parameter keeps literal `to`, `paymentRail`, `maxRetries` and `amountFrom` in the returned type. */
+export const defineClient = <const TSpec extends Body<ClientSpec>>(
+  spec: TSpec,
+): Readonly<TSpec> & { readonly _tag: "PragmaClient" } => Object.freeze({ _tag: "PragmaClient" as const, ...spec });
 
 export const defineKey = (spec: Body<KeySpec>): KeySpec => Object.freeze({ _tag: "PragmaKey", ...spec });
 
@@ -49,8 +54,8 @@ export const defineDurableObject = <const TBinding extends string>(
 
 export const defineService = <
   TName extends string,
-  TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
-  TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+  const TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
+  const TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
   const TOwns extends OwnsSpec = OwnsSpec,
 >(
   name: TName,
