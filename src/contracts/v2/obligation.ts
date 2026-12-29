@@ -23,11 +23,12 @@ export const DST_MIN_SEEDS_CI = 250;
 export const DST_MIN_SEEDS_NIGHTLY = 10_000;
 
 /**
- * SHA-256 over the JSON array `[kind, service, subject]`. File paths and lines stay out,
- * so moving a declaration keeps its id and any regression seeds pinned to it.
+ * SHA-256 over `kind + "\n" + service + "\n" + subject`, the encoding the simulation runner
+ * recomputes. File paths and lines stay out, so moving a declaration keeps its id and any
+ * regression seeds pinned to it.
  */
 export function dstObligationId(kind: DstObligationKind, service: string, subject: string): string {
-  return sha256Hex(JSON.stringify([kind, service, subject]));
+  return sha256Hex(`${kind}\n${service}\n${subject}`);
 }
 
 export const V2DstObligationSchema = z
