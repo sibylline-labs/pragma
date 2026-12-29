@@ -43,3 +43,4 @@ tests/                    Unit, integration, Python parity, torture-test, and la
 3. `src/io/` performs all filesystem, subprocess, and git operations with explicit bounds.
 4. `src/cli/` connects parsed CLI options to `src/io/` and `src/core/`.
 5. Every file in `src/` stays at or below 300 lines (`tests/hygiene/repo-layout.test.ts`).
+6. Dependency direction: `@sibylline-labs/hera` depends on `@sibylline-labs/pragma`, so pragma is a Layer-0 package and never depends on hera, at runtime or in `devDependencies`. The published runtime dependencies are `zod` and `effect`. `effect` is used only by `scripts/action-run.ts` (the Action's HTTP client); `src/` and `./browser` stay free of I/O and of `effect`.

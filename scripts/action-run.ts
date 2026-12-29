@@ -8,6 +8,8 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { Effect } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import {
   assembleV1Graph,
   diffV1Graphs,
@@ -49,24 +51,39 @@ function parsePrEvent(eventPath: string | undefined): PrEventInfo | null {
   }
 }
 
+interface PrComment {
+  readonly id: number;
+  readonly body?: string;
+}
+
+const upsertPrCommentEffect = (repo: string, prNumber: number, token: string, body: string) =>
+  Effect.gen(function* () {
+    const baseUrl = `https://api.github.com/repos/${repo}`;
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest((req) =>
+        req.pipe(
+          HttpClientRequest.setHeaders({
+            accept: "application/vnd.github+json",
+            authorization: `Bearer ${token}`,
+            "user-agent": "@sibylline-labs/pragma",
+          }),
+        ),
+      ),
+      HttpClient.filterStatusOk,
+    );
+    const listRes = yield* client.get(`${baseUrl}/issues/${prNumber}/comments?per_page=100`);
+    const comments = (yield* listRes.json) as unknown as readonly PrComment[];
+    const existing = comments.find((c) => typeof c.body === "string" && c.body.includes(V1_DIFF_COMMENT_MARKER));
+    const request = existing
+      ? HttpClientRequest.patch(`${baseUrl}/issues/comments/${existing.id}`)
+      : HttpClientRequest.post(`${baseUrl}/issues/${prNumber}/comments`);
+    yield* client.execute(HttpClientRequest.bodyJsonUnsafe(request, { body }));
+  });
+
 async function upsertPrComment(repo: string, prNumber: number, token: string, body: string): Promise<void> {
-  const baseUrl = `https://api.github.com/repos/${repo}`;
-  const headers = {
-    accept: "application/vnd.github+json",
-    authorization: `Bearer ${token}`,
-    "content-type": "application/json",
-    "user-agent": "@sibylline-labs/pragma",
-  };
-  const listRes = await fetch(`${baseUrl}/issues/${prNumber}/comments?per_page=100`, { headers });
-  if (!listRes.ok) throw new Error(`GitHub list comments failed: HTTP ${listRes.status}`);
-  const comments = (await listRes.json()) as Array<{ id: number; body?: string }>;
-  const existing = comments.find((c) => typeof c.body === "string" && c.body.includes(V1_DIFF_COMMENT_MARKER));
-  const targetUrl = existing
-    ? `${baseUrl}/issues/comments/${existing.id}`
-    : `${baseUrl}/issues/${prNumber}/comments`;
-  const method = existing ? "PATCH" : "POST";
-  const saveRes = await fetch(targetUrl, { method, headers, body: JSON.stringify({ body }) });
-  if (!saveRes.ok) throw new Error(`GitHub ${method} comment failed: HTTP ${saveRes.status}`);
+  await Effect.runPromise(
+    upsertPrCommentEffect(repo, prNumber, token, body).pipe(Effect.provide(FetchHttpClient.layer)),
+  );
 }
 
 function writeGithubOutput(key: string, value: string): void {
