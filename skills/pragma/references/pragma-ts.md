@@ -86,7 +86,7 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.calls`: `allowArchetypes`, `forbidArchetypes`, `allowServices`.
 - `graph.custody`: `forbidTags`, `allowTags`.
 - `graph.mustTerminateOn: "queue"`, `graph.moneyDoor`.
-- `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`: checks on the service's TypeScript and JavaScript files. They look at one file at a time and do not follow values between variables or files. Python files are not checked.
+- `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time and do not follow values between variables or files. Python files are not checked.
 - `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The browser entry runs no ast-grep rules.
 - `dst`: simulation-test obligations each service of this kind owes.
 

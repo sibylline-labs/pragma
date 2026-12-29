@@ -68,6 +68,16 @@ export interface PrecedeRule {
   readonly message: string;
 }
 
+/**
+ * Every call to `call` may be handed only values rooted in a binding annotated `brand<...>`, and no
+ * `as brand<...>` or `<brand<...>>` cast may exist in the service's files.
+ */
+export interface MintedArgRule {
+  readonly call: string;
+  readonly brand: string;
+  readonly message: string;
+}
+
 /** None of the identifiers in `fields` may appear in the arguments of a call on `sinks`. */
 export interface SinkRule {
   readonly fields: readonly string[];
@@ -80,6 +90,7 @@ export interface ArchetypeAstRules {
   readonly requireWrapper?: readonly WrapperRule[];
   readonly mustPrecede?: readonly PrecedeRule[];
   readonly forbidSinkTags?: readonly SinkRule[];
+  readonly mintedArgs?: readonly MintedArgRule[];
   /**
    * ast-grep rule files run over the service's directory. A path starting
    * `@sibylline-labs/pragma/` names a rule shipped with this package; any other is relative to

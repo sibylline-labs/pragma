@@ -228,6 +228,10 @@ Fix: set `maxRetries: 0`.
 A client with `paymentRail: true` does not name a `#reserved` object state in `amountFrom`. No override applies.
 Fix: set `amountFrom` to a `#reserved` object state.
 
+### finance-amount-unminted
+A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `FinancialWorker`) is handed a literal, arithmetic, spread, cast or a value whose root binding the file does not annotate `Minted<...>`; or the service's files contain `as Minted<...>` or `<Minted<...>>x`, which claim a mint without performing it. The check reads one file at a time and does not follow values between variables or files. No override applies.
+Fix: pass the payment call a `Minted<...>` value from the mint, with no cast.
+
 ### finance-anchor-frozen
 An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its TTL. Checked only when observations are supplied. No override applies.
 Fix: refresh the anchor observation before relying on it.

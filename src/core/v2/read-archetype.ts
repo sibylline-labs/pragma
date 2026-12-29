@@ -2,7 +2,7 @@
 
 import type {
   ArchetypeAstRules, ArchetypeGraphRules, ArchetypeSpec, CallRules, CustodyRules, CustodyTag, KeyRules,
-  MoneyDoorRules, OverridePolicy, OwnershipRule, PrecedeRule, SinkRule, TenantSpec, VendorRule, WrapperRule,
+  MintedArgRule, MoneyDoorRules, OverridePolicy, OwnershipRule, PrecedeRule, SinkRule, TenantSpec, VendorRule, WrapperRule,
   ZoneArchetypeSpec,
 } from "../../contracts/v2/descriptors";
 import { DST_OBLIGATION_KINDS } from "../../contracts/v2/obligation";
@@ -28,11 +28,12 @@ const CALLS: FieldsOf<CallRules> = { allowArchetypes: true, forbidArchetypes: tr
 const CUSTODY: FieldsOf<CustodyRules> = { forbidTags: true, allowTags: true };
 const MONEY: FieldsOf<MoneyDoorRules> = { requireMandate: true, forbidOpen: true };
 const AST: FieldsOf<ArchetypeAstRules> = {
-  forbidImports: true, requireWrapper: true, mustPrecede: true, forbidSinkTags: true,
+  forbidImports: true, requireWrapper: true, mustPrecede: true, forbidSinkTags: true, mintedArgs: true,
   astGrepRules: true,
 };
 const WRAPPER: FieldsOf<WrapperRule> = { memberCall: true, via: true, message: true };
 const PRECEDE: FieldsOf<PrecedeRule> = { before: true, target: true, message: true };
+const MINTED: FieldsOf<MintedArgRule> = { call: true, brand: true, message: true };
 const SINK: FieldsOf<SinkRule> = { fields: true, sinks: true, message: true };
 const OVERRIDES: FieldsOf<OverridePolicy> = { mode: true };
 const ZONE: FieldsOf<Omit<ZoneArchetypeSpec, "name">> = {
@@ -114,6 +115,9 @@ function readAst(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, na
     })),
     mustPrecede: rules<PrecedeRule>("mustPrecede", PRECEDE)?.map((f) => ({
       before: text(f, "before"), target: text(f, "target"), message: text(f, "message"),
+    })),
+    mintedArgs: rules<MintedArgRule>("mintedArgs", MINTED)?.map((f) => ({
+      call: text(f, "call"), brand: text(f, "brand"), message: text(f, "message"),
     })),
     forbidSinkTags: rules<SinkRule>("forbidSinkTags", SINK)?.map((f) => ({
       fields: f.need("fields", f.strs("fields"), []), sinks: f.need("sinks", f.strs("sinks"), []), message: text(f, "message"),
