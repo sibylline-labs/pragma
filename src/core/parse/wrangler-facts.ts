@@ -29,7 +29,7 @@ export interface WranglerScopeBindings {
   readonly scope: string;
   /** Absent on configs built before exposure was read; treated as the top-level defaults. */
   readonly reach?: WranglerReach;
-  readonly services: readonly { binding: string; service: string }[];
+  readonly services: readonly { binding: string; service: string; entrypoint?: string }[];
   readonly r2_buckets: readonly { binding: string; bucket_name: string }[];
   readonly kv_namespaces: readonly { binding: string }[];
   readonly d1_databases: readonly { binding: string; database_name: string }[];

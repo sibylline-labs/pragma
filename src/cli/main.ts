@@ -4,10 +4,12 @@
  */
 
 import pkg from "../../package.json";
+import { PragmaCliError } from "../contracts/errors";
 import { SCHEMA_VERSION_V1 } from "../contracts/index";
 import { runV1CheckOrDiffCommand, runV1GraphCommand, runV1LintCommand } from "./commands";
+import { formatFailureBlock } from "./output";
 
-const USAGE = `pragma ${SCHEMA_VERSION_V1} (pkg ${pkg.version}) — typed state-machine architecture graphs and six static gates
+const USAGE = `pragma ${SCHEMA_VERSION_V1} (pkg ${pkg.version}) — typed architecture graphs, pragma.ts rules and static gates
 
 Usage:
   pragma lint [dir] [--cwd <dir>] [--json|--format text|json] [--strict] [--observations <file>] [--pin-cache <file>] [--only <dirs>] [--include-tests] [--github-annotations]
@@ -39,7 +41,8 @@ export function runPragmaV1Cli(argv: readonly string[]): number {
     process.stderr.write(`Unknown command: ${cmd}\n${USAGE}`);
     return 2;
   } catch (err) {
-    process.stderr.write(`pragma error: ${(err as Error).message}\n`);
+    if (err instanceof PragmaCliError) process.stderr.write(formatFailureBlock(err.failure));
+    else process.stderr.write(`pragma error: ${(err as Error).message}\n`);
     return 2;
   }
 }

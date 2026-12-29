@@ -1,12 +1,13 @@
 /**
  * Parses `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` text into structured
  * `ServiceWranglerConfig` facts. Strips UTF-8 BOM,
- * JSONC comments, and trailing commas without leaking values in parse errors.
+ * JSONC comments, and trailing commas without leaking values in parse errors. Zero I/O:
+ * the TOML reader is passed in, because no portable one exists in every runtime.
  */
 
-import { PragmaCliError } from "../contracts/errors";
-import { ConfigUnreadable, readCloudflareConfig } from "../core/parse/cf-config/index";
-import type { ServiceWranglerConfig, WranglerScopeBindings } from "../core/parse/wrangler-facts";
+import { PragmaCliError } from "../../contracts/errors";
+import { ConfigUnreadable, readCloudflareConfig } from "./cf-config/index";
+import type { ServiceWranglerConfig, WranglerScopeBindings } from "./wrangler-facts";
 
 export function stripJsonc(raw: string): string {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
@@ -60,7 +61,8 @@ function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeB
   const services = asArr(raw.services).flatMap((x) => {
     const binding = str(x.binding);
     const service = str(x.service);
-    return binding && service ? [{ binding, service }] : [];
+    const entrypoint = str(x.entrypoint);
+    return binding && service ? [{ binding, service, ...(entrypoint ? { entrypoint } : {}) }] : [];
   });
   const r2_buckets = asArr(raw.r2_buckets).flatMap((x) => {
     const binding = str(x.binding);
@@ -115,16 +117,26 @@ function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeB
   };
 }
 
+export type TomlParser = (text: string) => unknown;
+
 export function parseWranglerText(
   service: string,
   relFile: string,
   text: string,
+  parseToml?: TomlParser,
 ): ServiceWranglerConfig {
   let raw: unknown;
+  if (relFile.endsWith(".toml") && !parseToml) {
+    throw new PragmaCliError({
+      slug: "wrangler-invalid",
+      what: `cannot read ${relFile}: this runtime supplies no TOML parser`,
+      fix: "use cloudflare.config.ts or wrangler.jsonc, or pass a TOML parser",
+    });
+  }
   try {
     if (relFile.endsWith(".toml")) {
       const cleaned = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-      raw = Bun.TOML.parse(cleaned);
+      raw = parseToml!(cleaned);
     } else {
       raw = JSON.parse(stripJsonc(text));
     }
@@ -175,4 +187,16 @@ export function parseCloudflareConfigText(service: string, relFile: string, text
       fix: `write ${service}'s config value as a static literal`,
     });
   }
+}
+
+/** Reads any supported infra config by file name. */
+export function parseInfraConfigText(
+  service: string,
+  relFile: string,
+  text: string,
+  parseToml?: TomlParser,
+): ServiceWranglerConfig {
+  return /\.[cm]?ts$/.test(relFile)
+    ? parseCloudflareConfigText(service, relFile, text)
+    : parseWranglerText(service, relFile, text, parseToml);
 }

@@ -3,16 +3,17 @@
  * Every slug listed here maps 1:1 to a `### <slug>` heading in `docs/ERRORS.md`.
  */
 
+import { V2_FINDING_SLUGS, type V2NewSlug } from "./v2/findings";
 import { V1_FINDING_SLUGS, type V1FindingSlug } from "./vocab";
 
 /** Operator-facing runtime failures the CLI and adapters raise outside the six gates. */
 export const RUNTIME_SLUGS = ["wrangler-invalid", "verbose-fetch-set"] as const;
 export type RuntimeSlug = (typeof RUNTIME_SLUGS)[number];
 
-export type ErrorSlug = RuntimeSlug | V1FindingSlug;
+export type ErrorSlug = RuntimeSlug | V1FindingSlug | V2NewSlug;
 
 /** Every slug with a `### <slug>` heading in `docs/ERRORS.md` (1:1). */
-export const ALL_ERROR_SLUGS: readonly ErrorSlug[] = [...RUNTIME_SLUGS, ...V1_FINDING_SLUGS];
+export const ALL_ERROR_SLUGS: readonly ErrorSlug[] = [...RUNTIME_SLUGS, ...V1_FINDING_SLUGS, ...V2_FINDING_SLUGS];
 
 export interface PragmaFailure<TSlug extends ErrorSlug = ErrorSlug> {
   readonly slug: TSlug;

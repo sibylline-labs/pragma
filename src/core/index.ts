@@ -9,3 +9,4 @@ export * from "./parse/index";
 export * from "./graph/index";
 export * from "./verify/index";
 export * from "./render/index";
+export * from "./v2/index";

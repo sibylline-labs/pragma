@@ -5,7 +5,7 @@ Every finding and runtime slug emitted by `@sibylline-labs/pragma` (`pragma lint
 **Exit behavior:**
 - `pragma lint`: exits `1` on any `error`-tier finding; `0` when only `warn` findings are present.
 - `pragma check`: exits `1` on any `error`-tier base-to-head finding.
-- `pragma diff` / `pragma graph`: exit `0` once rendered.
+- `pragma diff` / `pragma graph`: exit `0` once rendered; exit `2` while a YAML manifest is present.
 - Any command exits `2` on a usage or runtime error (including the runtime slugs below).
 
 ## Gate Findings
@@ -38,6 +38,51 @@ Every finding and runtime slug emitted by `@sibylline-labs/pragma` (`pragma lint
 | `obj-state-orphaned` | G-Coherence | error | Non-terminal `minted` state has zero downstream consumers. Consume at a boundary or mark `terminal: true`. |
 | `derived-param-missing` | G-Coherence | error | Service participating in a `derived_from` object lacks a `reads` edge for a governed parameter SRN. Declare `@pragma:key` on its `Env`. |
 | `env-anchor-mismatch` | G-Coherence | error | Transition or edge mixes anchor environments or carries a non-matching env anchor (e.g. `dev` into `prod`). Bind matching env anchors only. |
+
+## Directory Rule Findings (`pragma.ts`)
+
+| Slug | Gate | Tier | Cause & Fix |
+|---|---|---|---|
+| `yaml-manifest-deprecated` | G-Manifest | error | A `pragma.yaml`, `eris.yaml` or `pragma.boundaries.yaml` is in the repository. YAML manifests are no longer read. `lint` and `check` report it as an error; `graph` and `diff` exit `2`. A base ref that still has one is accepted, so the change that removes it can be checked. No override applies. Delete the YAML manifest and declare the service with defineService in a pragma.ts beside it. |
+| `pragma-ts-unreadable` | G-Manifest | error | A `pragma.ts` descriptor holds something the static reader cannot take at face value: a spread, a computed key, a variable where a literal belongs, an unknown field, a missing required field or an unclosed bracket. The rule behind it was not checked, so this always fails. No override applies. Write the descriptor as a static literal using only documented fields. |
+| `pragma-ts-unresolved` | G-Manifest | error | A `pragma.ts` names an archetype, tenant, object, zone archetype or property pack that is not declared, or that has several declarations and none nearer than the others. No override applies. Declare the symbol in this pragma.ts or an ancestor directory's, or pass its property pack to the linter. |
+| `pragma-ts-duplicate` | G-Manifest | error | Two declarations share an archetype name, object id, service name or door SRN. No override applies. Keep one declaration and delete or rename the other. |
+| `source-unreadable` | G-Manifest | error / warn | A source file governed by a zone or by archetype source rules has an unclosed string, comment or bracket. An error inside a zone, a warning elsewhere. Fix the unbalanced string, comment or bracket so the file can be read statically. |
+| `arch-vendor-forbidden` | G-Archetype | error | A service reaches an external vendor (`vendors`, or a client to a non-Cloudflare `srn:res:`) its archetype does not allow. Move the integration into a service whose archetype allows that vendor. |
+| `arch-vendor-limit-exceeded` | G-Archetype | error | A service reaches more external vendors than its archetype's `vendors: { max }`. Split the service so each one reaches at most the allowed number of vendors. |
+| `arch-key-forbidden` | G-Archetype | error | A service holds a key whose category or name prefix its archetype forbids. Move the key to a service whose archetype allows it. |
+| `arch-ingest-must-queue` | G-Archetype | error | A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously. Publish to a queue client (`via: "queue:push"`) in place of a synchronous call. |
+| `arch-isolated-call` | G-Archetype | error | A service has a client to a service it lists in `isolatedFrom`. Remove the client or the `isolatedFrom` entry. |
+| `arch-call-denied` | G-Archetype | error | A client targets a service or archetype outside the archetype's `calls` rules. A target the repository does not declare never satisfies `allowArchetypes`. Route the call through a service this archetype may call. |
+| `arch-import-forbidden` | G-Archetype | error | A source file imports a module or symbol its service's archetype lists in `forbidImports`. Remove the import. |
+| `arch-ownership-conflict` | G-Ownership | error | Two services list the same object in `owns.objects`. No override applies. Leave the object in one service's `owns.objects`. |
+| `arch-ownership-violation` | G-Ownership | error | A service owns something its archetype's `owns` rule excludes, or mints a state of an object another service owns. Move the object into the service that owns its domain. |
+| `arch-tenant-required` | G-Ownership | error | The archetype requires a tenant and the service declares none. Declare `tenant` on the service. |
+| `arch-wrapper-required` | G-Ownership | error | A member of an owned Durable Object binding is called directly, without the wrapper the archetype's `requireWrapper` names. Calls through a renamed variable are not seen. Wrap the binding with the helper the archetype names. |
+| `arch-do-ownership-violation` | G-Ownership | error | A Worker config binds a Durable Object class that belongs to another Worker. Call a door of the service that owns the Durable Object. |
+| `arch-entrypoint-caller-denied` | G-Entrypoint | error | A Worker binds, or declares a client to, a door whose `allowedCallers` leaves it out. A Worker with no `pragma.ts` is judged by its directory name. No override applies. Remove the binding, or add the caller to the door's `allowedCallers`. |
+| `arch-entrypoint-undeclared` | G-Entrypoint | error | A Worker binds an entrypoint that no door of the target service declares, while the target restricts callers on another door. No override applies. Declare a door for the bound entrypoint, or bind a declared one. |
+| `arch-entrypoint-stale-caller` | G-Entrypoint | error | A door's `allowedCallers` names a service that no `pragma.ts` declares. Remove the caller from `allowedCallers`. |
+| `arch-order-violated` | G-Value | error | A call the archetype's `mustPrecede` rule names as `target` has no earlier `before` call in the same or an enclosing block. A `before` call inside a branch does not cover code after the branch. Make the required call earlier in the same or an enclosing block. |
+| `custody-scope-violation` | G-Custody | error | A service holds an object, key or Durable Object tagged with custody data its archetype excludes. No override applies. Move the tagged data into a service whose archetype may hold it. |
+| `custody-sink-violation` | G-Custody | error | A field listed in the archetype's `forbidSinkTags` is passed to one of the listed sinks. Drop or redact the field before the call. |
+| `finance-money-door-open` | G-Authority | error | A door with `money: true` declares `open`. No override applies. Remove `open` from the money door. |
+| `finance-mandate-required` | G-Authority | error | A door with `money: true` does not accept a `.../mandate#verified` state or declares no `mandateScope`. No override applies. Accept a verified mandate state and declare `mandateScope`. |
+| `finance-authority-widened` | G-Authority | error | Between base and head, a door's `mandateScope` lost its family, a predicate, `directRootOnly` or the whole scope. Compared only when `--base` is a git ref. No override applies. Restore the scope the base declares. |
+| `finance-retry-forbidden` | G-Value | error | A client with `paymentRail: true` does not set `maxRetries: 0`. No override applies. Set `maxRetries: 0`. |
+| `finance-amount-contract-missing` | G-Value | error | A client with `paymentRail: true` does not name a `#reserved` object state in `amountFrom`. No override applies. Set `amountFrom` to a `#reserved` object state. |
+| `finance-anchor-frozen` | G-Freshness | error | An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its TTL. Checked only when observations are supplied. No override applies. Refresh the anchor observation before relying on it. |
+| `finance-hal-door-missing` | G-Hal | error | A `defineHalHydrator` link targets a door no `pragma.ts` declares. No override applies. Point the link at a declared door. |
+| `finance-hal-guard-missing` | G-Hal | error | A `defineHalHydrator` link leaves out a guard of its target door. A door with a `mandateScope` also needs `mandate:<family>`. No override applies. Add the door's guards to the link's `requiredGuards`. |
+| `zone-import-forbidden` | G-Zone | error | A file inside a zone imports a module or symbol the zone archetype forbids. Remove the import, or move the code out of the zone. |
+| `zone-mint-forbidden` | G-Zone | error | A file inside a zone with `forbidMinting` calls `verifier` or `defineTransition`. Mint the state outside the zone. |
+| `zone-client-forbidden` | G-Zone | error | A file inside a zone with `forbidClients` declares an outbound client. Call out from code outside the zone. |
+| `zone-emit-disallowed` | G-Zone | error | A file inside a zone emits a state outside `mayEmit`, or one that is not a string literal. Emit only the literal states the zone allows. |
+| `zone-declaration-forbidden` | G-Zone | error | A `pragma.ts` at or below a zone's directory declares something other than a zone. Move the declaration to a pragma.ts outside the zone. |
+| `sec-dynamic-host-credential` | G-Custody | error | A client sets both `dynamicHost: true` and `serviceIdentity: true`, so the service's own credentials would go to a host taken from user input. No override applies. Drop `serviceIdentity`, or pin the client to a configured host. |
+| `sec-default-admin-inherited` | G-Authority | error | A door with `admin: true` has no guard of the form `<domain>:<permission>`. A bare `admin`, a `default:`, `global:` or `*:` prefix and an SRN do not count. Add a guard of the form `<domain>:<permission>`. |
+| `sec-deprecated-door-expired` | G-Archetype | error | The current date has reached a door's `deprecated.sunsetBefore`. Delete the door. |
+| `sec-private-field-queryable` | G-Custody | error | A door lists one of its `queryObject`'s `privateFields`, or a path inside one, in `filterableFields` or `sortableFields`. Filtering and sorting reveal a value the response hides. Remove the private field from the door's filterable and sortable fields. |
 
 ## Runtime Errors
 

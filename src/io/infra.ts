@@ -7,16 +7,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { buildServiceInfraFacts, type ServiceInfraFacts } from "../core/parse/infra";
-import { parseCloudflareConfigText, parseWranglerText } from "./wrangler";
+import { parseInfraConfigText } from "../core/parse/wrangler-doc";
 
 const INFRA_CONFIG_FILES = ["cloudflare.config.ts", "wrangler.json", "wrangler.jsonc", "wrangler.toml"] as const;
 
 /** Parse a `cloudflare.config.ts` or `wrangler.*` text string into pure `ServiceInfraFacts`. */
 export function parseV1InfraConfigText(service: string, relFile: string, text: string): ServiceInfraFacts {
-  const cfg = /\.[cm]?ts$/.test(relFile)
-    ? parseCloudflareConfigText(service, relFile, text)
-    : parseWranglerText(service, relFile, text);
-  return buildServiceInfraFacts(cfg);
+  return buildServiceInfraFacts(parseInfraConfigText(service, relFile, text, Bun.TOML.parse));
 }
 
 /** Discover and parse `cloudflare.config.ts` / `wrangler.*` for a service directory on disk. */

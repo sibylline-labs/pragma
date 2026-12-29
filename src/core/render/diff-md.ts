@@ -2,7 +2,7 @@
  * Pull-request Markdown diff renderer for pragma 1.0.0-alpha1 posture checks. Zero I/O.
  */
 
-import { formatAnchorFormula, type V1Finding } from "../../contracts/index";
+import { formatAnchorFormula, type ReportedFinding } from "../../contracts/index";
 import type { GraphV1Diff } from "../verify/posture";
 
 export const V1_DIFF_COMMENT_MARKER = "<!-- pragma-v1-architecture-diff -->";
@@ -13,11 +13,11 @@ function escCell(s: string): string {
 
 export function renderV1DiffMarkdown(
   diff: GraphV1Diff,
-  extraFindings: readonly V1Finding[] = [],
+  extraFindings: readonly ReportedFinding[] = [],
   mermaidDiff?: string,
 ): string {
   const seen = new Set<string>();
-  const combined: V1Finding[] = [];
+  const combined: ReportedFinding[] = [];
   for (const f of [...extraFindings, ...diff.findings]) {
     const key = `${f.gate}\0${f.slug}\0${f.file}\0${f.line}\0${f.symbol}\0${f.message}`;
     if (seen.has(key)) continue;

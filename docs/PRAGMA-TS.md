@@ -1,0 +1,151 @@
+# Directory Rules (`pragma.ts`)
+
+A `pragma.ts` file states the architecture of the directory it sits in: what a service may own, call, hold and expose. The file is ordinary TypeScript, so an editor completes and type-checks it. The linter reads it as text and never runs it.
+
+## Cascade
+
+```text
+pragma.ts                            estate, shared archetypes, tenants and objects
+apps/orders/pragma.ts                defineService: archetype, tenant, owns, doors, clients
+apps/orders/src/adapters/pragma.ts   defineZone: extra limits for this subtree
+```
+
+- A source file belongs to the service in the nearest directory above it, and to every zone above it. A nested zone adds limits and cannot remove any.
+- A symbol means the declaration in the nearest directory above, and failing that the only declaration of that name in the repository.
+- Archetype names, object ids, service names and door SRNs are unique across the repository.
+- Test files, dot directories, `node_modules` and build output are skipped.
+
+## Example
+
+```ts
+// pragma.ts
+import { defineArchetype, defineEstate, defineObject, defineTenant } from "@sibylline-labs/pragma";
+
+export const OrgTenant = defineTenant("OrgTenant", { keyPattern: "org:<ulid>", jurisdiction: "us", wrapper: "usNamespace" });
+
+export const DomainWorker = defineArchetype("DomainWorker", {
+  summary: "One domain and its tenant-scoped storage.",
+  graph: { owns: { maxDomains: 1, tenant: "required" }, vendors: "none" },
+  overrides: { mode: "warn-and-log" },
+});
+
+export const Article = defineObject({
+  id: "srn:obj:cms/article",
+  domain: "cms",
+  states: { draft: "entry", published: "minted" },
+  privateFields: ["reviewer"],
+});
+
+export default defineEstate({ name: "acme" });
+```
+
+```ts
+// apps/cms/pragma.ts
+import { defineDoor, defineService } from "@sibylline-labs/pragma";
+import { Article, DomainWorker, OrgTenant } from "../../pragma";
+
+export default defineService("acme-cms", {
+  archetype: DomainWorker,
+  tenant: OrgTenant,
+  owns: { objects: [Article] },
+  doors: {
+    list: defineDoor({
+      door: "srn:door:acme-cms/list",
+      entrypoint: "CmsEntrypoint",
+      accepts: ["srn:obj:acme/org#ctx"],
+      queryObject: Article,
+      filterableFields: ["title"],
+    }),
+  },
+});
+```
+
+## Descriptors
+
+| Call | Declares |
+|---|---|
+| `defineEstate` | The repository, with its property packs |
+| `defineArchetype` | A kind of service and its rules (below) |
+| `defineZoneArchetype`, `defineZone` | Limits on a subtree: `mayEmit`, `forbidMinting`, `forbidClients`, `forbidImports` |
+| `defineTenant` | A tenant key pattern, jurisdiction and wrapper function |
+| `defineObject` | A domain object: `domain`, `states`, `custody`, `privateFields` |
+| `defineService` | One deployable service |
+| `defineDoor` | An inbound boundary: `entrypoint`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
+| `defineClient` | An outbound call: `to`, `via`, `dynamicHost`, `serviceIdentity`, `paymentRail`, `maxRetries`, `amountFrom`, `anchor` |
+| `defineKey`, `defineDurableObject` | A held key and an owned Durable Object |
+| `defineHalHydrator` | Links offered to a client and the guards each needs. Also read from ordinary source files |
+| `definePropertyPack` | A named set of archetypes, zone archetypes and tenants |
+
+Write every value as a literal, or as the name of a declared symbol. Doors, clients, keys and Durable Objects are written inline or bound to a name in the same file. A spread, a computed key, a variable or an unknown field is `pragma-ts-unreadable`.
+
+### Archetype rules
+
+- `graph.vendors`: `"none"`, `{ max }` or `{ allow }`.
+- `graph.owns`: `"none"`, or `maxDomains`, `allowDomains`, `tenant`, `durableObjects`.
+- `graph.keys`: `allowCategories`, `forbidPrefixes`.
+- `graph.calls`: `allowArchetypes`, `forbidArchetypes`, `allowServices`.
+- `graph.custody`: `forbidTags`, `allowTags`.
+- `graph.mustTerminateOn: "queue"`, `graph.moneyDoor`.
+- `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`: checks on the service's TypeScript and JavaScript files. They look at one file at a time and do not follow values between variables or files. Python files are not checked.
+- `dst`: simulation-test obligations each service of this kind owes.
+
+### Property packs
+
+`packs: [Name]` in `defineEstate` refers to a `definePropertyPack` in the repository, or to a pack the host passes to `parseV2Workspace(files, { packs: { Name } })`. The linter does not load packs from `node_modules`; a pack it was not given is `pragma-ts-unresolved`.
+
+## Entrypoint callers
+
+`allowedCallers` on a door is checked against each Worker's `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}`, and against declared clients. A service binding selects the door whose `entrypoint` equals its `exportName` (`entrypoint` in wrangler). A binding without one reaches the door that declares no `entrypoint`.
+
+## Overrides
+
+```ts
+// @pragma-allow arch-wrapper-required: one-off backfill, reads every tenant
+const all = env.CmsTenant.get(id);
+```
+
+The comment applies to its own line and the line below it, and needs a reason. Where the archetype or zone sets `overrides: { mode: "warn-and-log" }`, the finding becomes a warning. Under `"deny"` it stays an error. Archetypes default to `warn-and-log` and zones to `deny`; some findings never accept an override ([ERRORS.md](ERRORS.md) says which). Every matched comment appears in `overrides[]` of `pragma lint --json`, with `honoured` true or false.
+
+## Simulation-test obligations
+
+`pragma lint --json` and `pragma check --json` list `obligations[]` when the repository has a `pragma.ts`:
+
+```json
+{
+  "schema": "pragma-dst-obligation@1",
+  "obligationId": "e91278a0f9d08f3969f15baef23ab77b1f09d1db51e4ab9f3781892c0d94ab23",
+  "kind": "value-conservation",
+  "service": "acme-orders",
+  "subject": "Order",
+  "minSeedsCi": 250,
+  "minSeedsNightly": 10000
+}
+```
+
+- `obligationId` is the lowercase hex SHA-256 of the UTF-8 JSON array `[kind, service, subject]` with no whitespace. Moving a file does not change it.
+- Kinds: `value-conservation`, `private-field-non-interference`, `mandate-concurrency-no-overspend`, `envoy-actor-turn-fencing`, `errand-idempotent-crash-recovery`, `custody-taint-and-injection-containment`.
+- An archetype's `dst` kinds yield one obligation per owned object (`subject` is the object's symbol), or one with the service name when it owns none. A zone archetype's yield one per zone.
+- A door whose `queryObject` has `privateFields` yields `private-field-non-interference` with subject `<Object>.privateFields`.
+
+Pragma emits obligations and does not run the tests.
+
+## In the browser
+
+```ts
+import { verifyVirtualRepo } from "@sibylline-labs/pragma/browser";
+
+const { errors, overrides, obligations } = verifyVirtualRepo({
+  "pragma.ts": "...",
+  "apps/cms/pragma.ts": "...",
+});
+```
+
+The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }` adds the base-to-head check, `{ packs }` supplies property packs, and `{ parseToml }` is needed only to read `wrangler.toml`.
+
+## Moving from a YAML manifest
+
+1. For each `pragma.yaml` or `eris.yaml` that names a `service:`, add a `pragma.ts` in the same directory with `defineService("<the same name>", { archetype })`.
+2. Declare the archetypes in the root `pragma.ts`.
+3. Delete every YAML manifest, `pragma.boundaries.yaml` included.
+
+`pragma graph` output does not change when the service names stay the same. The graph gates do not read `pragma.ts`; keep the [source declarations](PRAGMAS.md) they need. When `--base` is a commit that still has YAML manifests, base service names come from `package.json` or the directory, so a renamed service can show up in `pragma diff` for that one change.

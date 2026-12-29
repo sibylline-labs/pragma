@@ -1,7 +1,0 @@
-# This repository's own estate: `pragma lint` at the root reads it. Test fixtures under
-# tests/fixtures are estates of their own (`kind: root`), so they are not part of this one.
-service: pragma
-kind: root
-description: Typed state-machine architecture graphs and six static gates, as a CLI and GitHub Action.
-repo:
-  github: sibylline-labs/pragma

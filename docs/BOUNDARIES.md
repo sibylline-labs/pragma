@@ -1,6 +1,6 @@
 # Gates, Posture & Pins
 
-Pragma enforces six static gates over the graph it derives from code. Five run on a single snapshot (`pragma lint`); `G-Posture` compares a base graph with head (`pragma check`, `pragma diff`). No policy file is needed: the declarations in code are the policy.
+Pragma enforces six static gates over the graph it derives from code. Five run on a single snapshot (`pragma lint`); `G-Posture` compares a base graph with head (`pragma check`, `pragma diff`). The declarations in code are the policy. Rules about whole services and directories live in [`pragma.ts`](PRAGMA-TS.md) files.
 
 ## The Six Gates
 
@@ -19,7 +19,7 @@ Every slug and its fix is in [ERRORS.md](ERRORS.md).
 
 ```bash
 pragma lint .                                  # text findings; exit 1 on any error-tier finding
-pragma lint . --json                           # { ok, errors, warnings, findings, pin_statuses? }
+pragma lint . --json                           # { ok, errors, warnings, findings, overrides?, obligations?, pin_statuses? }
 pragma lint . --pin-cache pragma.pins.json --strict
 pragma lint . --observations pragma.observations.json
 
@@ -30,13 +30,15 @@ pragma graph --graph graph.json --format mermaid
 
 pragma check --base origin/main                # base ref (or saved graph JSON) vs the current directory
 pragma check base.json .                       # positional form: <base-graph.json> <head-dir>
-pragma check --base origin/main --json         # { status, ok, findings, blocking }
+pragma check --base origin/main --json         # { status, ok, findings, blocking, obligations? }
 pragma diff --base origin/main --format md     # md | text | json | mermaid | html; --out <file>
 ```
 
 Shared options: `--cwd <dir>` (or a positional directory), `--only <dir,dir>` to limit the scan, `--include-tests` to scan test files. `lint` also takes `--github-annotations` (on by default when `GITHUB_ACTIONS=true`). `pragma-v1` is an alias for `pragma`.
 
-Exit codes: `0` pass, `1` blocking findings (`lint`: any error-tier finding; `check`: any error-tier posture finding), `2` usage or runtime error. `pragma diff` and `pragma graph` exit `0` once they render.
+Exit codes: `0` pass, `1` blocking findings (`lint`: any error-tier finding; `check`: any error-tier posture finding, an unreadable `pragma.ts`, a YAML manifest or a widened mandate scope), `2` usage or runtime error. `pragma diff` and `pragma graph` exit `0` once they render, and `2` while a YAML manifest is present.
+
+`lint` also runs the directory rules in `pragma.ts` files. `--only` limits which of their findings are reported; the whole repository is still read, since rules cascade.
 
 ## G-Posture Against a Base
 

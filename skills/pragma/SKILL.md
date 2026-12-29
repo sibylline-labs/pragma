@@ -5,7 +5,8 @@ description: >-
   `1.0.0-alpha1` typed state-machine primitives (`defineObject`/`@pragma:obj`,
   `defineEnvelope`/`@pragma:wire`, `@pragma:key`, `defineDoor`, `defineClient`,
   `verifier`/`defineTransition`, Python `@door`/`@client`/`@verifier`),
-  resolving the six enforcement gates (`G-Boundary`, `G-Mint`, `G-Trust`,
+  directory-level `pragma.ts` files (`defineService`, `defineArchetype`,
+  `defineZone`, `// @pragma-allow`), resolving the six enforcement gates (`G-Boundary`, `G-Mint`, `G-Trust`,
   `G-Contract`, `G-Posture`, `G-Coherence`), checking cross-repo pins
   (`--strict`), or rendering architecture graphs and diffs with `pragma`.
 ---
@@ -53,6 +54,14 @@ Use `verifier` / `defineTransition` (or `defineDoor.mints`) with boolean `allOf`
 | `G-Posture` | Base -> head regression guard: no lost anchors, no same- or cross-object `minted -> entry` or partial-order state widening, no removed guards, no new unanchored paths, no unjustified `open` declarations | `posture-trust-lost`, `posture-state-widened`, `posture-guard-removed`, `posture-new-unanchored-path`, `posture-open-unjustified` (`posture-exposure-widened` is advisory warn) |
 | `G-Coherence` | No orphaned non-terminal minted states; all `derived_from` params read via `@pragma:key`; env-monotonicity on anchors | `obj-state-orphaned`, `derived-param-missing`, `env-anchor-mismatch` |
 
+## Directory Rules (`pragma.ts`)
+
+A `pragma.ts` declares a service (`defineService`), the archetype it must obey (`defineArchetype`) or limits on a subtree (`defineZone`). Rules cascade from the root to the service to every enclosing zone.
+
+- Write literals and declared symbols only. A spread, variable or unknown field fails as `pragma-ts-unreadable`.
+- Fix a finding by moving the code to the service that may do it. Use `// @pragma-allow <slug>: <reason>` on the line or the line above only for a real exception, and only where the archetype allows overrides.
+- Never add a `pragma.yaml`, `eris.yaml` or `pragma.boundaries.yaml`; they fail as `yaml-manifest-deprecated`.
+
 ## Verify Before Opening a PR
 
 Run `pragma` locally (no `tsc`, `mypy` or `ast-grep` required; `pragma-v1` and `pragma v1 <cmd>` are aliases):
@@ -71,5 +80,6 @@ In GitHub Actions use `sibylline-labs/pragma@v1` with `base-ref` and `fetch-dept
 | Need | File |
 |---|---|
 | Primitives (`srn:wire:`, anchors, probes), Python equivalents, service mapping | [`references/authoring.md`](references/authoring.md) |
+| `pragma.ts` descriptors, cascade, overrides, obligations, browser entry, moving from YAML | [`references/pragma-ts.md`](references/pragma-ts.md) |
 | Six gates, CLI, `G-Posture`, observations, cross-repo pins (`--strict`), Action | [`references/boundaries.md`](references/boundaries.md) |
 | Every finding and runtime slug, its gate, tier, and fix | [`references/findings.md`](references/findings.md) |

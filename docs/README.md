@@ -1,6 +1,7 @@
 # Pragma Documentation
 
 - [Authoring Reference](PRAGMAS.md) — `defineObject` / `@pragma:obj`, `defineEnvelope` / `@pragma:wire`, `@pragma:key`, `defineDoor`, `defineClient`, `verifier` / `defineTransition`, in TypeScript and Python.
+- [Directory Rules](PRAGMA-TS.md) — `pragma.ts` files: services, archetypes, zones, overrides, simulation-test obligations, the browser entry, and moving from YAML.
 - [Gates, Posture & Pins](BOUNDARIES.md) — the six gates, `pragma check` / `pragma diff` against a base, observations, and cross-repo pins (`--strict`).
 - [Architecture & Graph Schema](ARCHITECTURE.md) — pipeline, `graph-schema 1.0.0-alpha1` nodes and edges, SRN grammar, and renderers.
 - [Error Reference](ERRORS.md) — 1:1 reference for every finding and runtime slug.

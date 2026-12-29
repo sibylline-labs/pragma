@@ -88,8 +88,10 @@ class WorkerReader {
       const path = `worker.env.${binding}`;
       if (!isRecord(b) || typeof b.type !== "string") return this.refuse(path);
       const name = () => this.optional(b, "name", "string", path);
-      if (b.type === "worker") services.push({ binding, service: this.required(b, "worker", path) });
-      else if (b.type === "queue") producers.push({ binding, queue: name() });
+      if (b.type === "worker") {
+        const entrypoint = this.optional(b, "exportName", "string", path);
+        services.push({ binding, service: this.required(b, "worker", path), ...(entrypoint ? { entrypoint } : {}) });
+      } else if (b.type === "queue") producers.push({ binding, queue: name() });
       else if (b.type === "r2") r2_buckets.push({ binding, bucket_name: name() });
       else if (b.type === "kv") kv_namespaces.push({ binding });
       else if (b.type === "d1") d1_databases.push({ binding, database_name: name() });

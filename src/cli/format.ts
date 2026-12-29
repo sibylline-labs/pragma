@@ -4,10 +4,10 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { V1EdgePinStatus, V1Finding } from "../contracts/index";
+import type { ReportedFinding, V1EdgePinStatus } from "../contracts/index";
 
 export function formatV1FindingsText(
-  findings: readonly V1Finding[],
+  findings: readonly ReportedFinding[],
   pinStatuses: readonly V1EdgePinStatus[] = [],
 ): string {
   const lines: string[] = [];
@@ -40,7 +40,7 @@ export function emitV1Output(content: string, outPath: string | undefined): void
   }
 }
 
-export function formatGithubAnnotations(findings: readonly V1Finding[]): string {
+export function formatGithubAnnotations(findings: readonly ReportedFinding[]): string {
   return findings
     .map((f) => {
       const level = f.tier === "error" ? "error" : "warning";

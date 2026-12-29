@@ -4,8 +4,8 @@
  * Zero I/O.
  */
 
-import { parse as parseYaml } from "yaml";
 import { configSrn, parseSrn, secretSrn, svcSrn, type V1Finding } from "../../contracts/index";
+import { readFlatFields } from "./flat-fields";
 import type { LexTok } from "./lex";
 import type { ServiceInfraFacts } from "./infra";
 import type { ParsedReadDecl } from "./ir";
@@ -55,32 +55,28 @@ export function extractTsKeyReads(file: SourceFileInput): ParsedReadDecl[] {
       .map((l) => l.replace(/^\s*\*\s?/, ""));
     const markerIdx = bodyLines.findIndex((l) => KEY_MARKER_RE.test(l));
     if (markerIdx < 0) continue;
-    try {
-      const yamlObj = parseYaml(bodyLines.slice(markerIdx + 1).join("\n")) as Record<string, unknown> | null;
-      if (!yamlObj || typeof yamlObj !== "object") continue;
-      const explicitSrn = typeof yamlObj.srn === "string" ? yamlObj.srn : undefined;
-      const owner = typeof yamlObj.owner === "string" ? yamlObj.owner : file.service;
-      const type = typeof yamlObj.type === "string" ? yamlObj.type : "plain";
-      const required = typeof yamlObj.required === "boolean" ? yamlObj.required : undefined;
-      let target: string | null = null;
-      if (explicitSrn) {
-        const p = parseSrn(explicitSrn);
-        if (p && (p.kind === "secret" || p.kind === "flag" || p.kind === "config")) target = explicitSrn;
-      }
-      if (!target && keyName) target = type === "secret" ? secretSrn(owner, keyName) : configSrn(owner, keyName);
-      if (target) {
-        reads.push({
-          from: svcSrn(file.service),
-          to: target,
-          service: file.service,
-          file: file.path,
-          line: propLine,
-          symbol: keyName || target,
-          ...(required !== undefined ? { required } : {}),
-        });
-      }
-    } catch {
-      /* ignore malformed yaml in non-key docblocks */
+    const fields = readFlatFields(bodyLines.slice(markerIdx + 1));
+    if (fields.size === 0) continue;
+    const explicitSrn = fields.get("srn");
+    const ownerField = fields.get("owner");
+    const owner = typeof ownerField === "string" ? ownerField : file.service;
+    const required = fields.get("required");
+    let target: string | null = null;
+    if (typeof explicitSrn === "string") {
+      const p = parseSrn(explicitSrn);
+      if (p && (p.kind === "secret" || p.kind === "flag" || p.kind === "config")) target = explicitSrn;
+    }
+    if (!target && keyName) target = fields.get("type") === "secret" ? secretSrn(owner, keyName) : configSrn(owner, keyName);
+    if (target) {
+      reads.push({
+        from: svcSrn(file.service),
+        to: target,
+        service: file.service,
+        file: file.path,
+        line: propLine,
+        symbol: keyName || target,
+        ...(typeof required === "boolean" ? { required } : {}),
+      });
     }
   }
   return reads;

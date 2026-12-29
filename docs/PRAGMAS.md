@@ -188,7 +188,7 @@ class BillingClient(Protocol):
 
 The workspace walker assigns each source file to a service:
 
-- A directory with a `pragma.yaml` or `eris.yaml` naming `service:` is that service (a manifest with `kind: root` names no service).
+- A directory whose `pragma.ts` calls `defineService("<name>", ...)` is that service. See [Directory Rules](PRAGMA-TS.md).
 - Otherwise a directory holding `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` is a service named after its `package.json` name, `pyproject.toml` `[project] name`, or directory.
 - Otherwise `apps/<x>`, `services/<x>` and `packages/<x>` with a `package.json` or `pyproject.toml` are services.
 
