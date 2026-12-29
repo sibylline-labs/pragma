@@ -59,7 +59,7 @@
     "test": "bun test ./tests",
     "lint:rules": "ast-grep scan && ast-grep test --skip-snapshot-tests",
     "scrub": "bun scripts/scrub-check.ts",
-    "ci": "bun run typecheck && bun run lint:rules && bun run test && bun run scrub"
+    "ci": "bun scripts/ci.ts"
   },
   "dependencies": {
     "zod": "^3.23.0"
