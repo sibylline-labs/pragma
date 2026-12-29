@@ -14,6 +14,6 @@
     "isolatedModules": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["bin/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
+  "include": ["bin/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "packages/lab/src/**/*.ts"],
   "exclude": ["node_modules", "dist", "tests/fixtures/**"]
 }
