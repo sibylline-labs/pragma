@@ -61,8 +61,8 @@ export interface DstEvidenceSpec {
 }
 
 export interface DstEvidenceFields {
-  readonly negativeMutants?: readonly string[];
-  readonly projectionModule?: string;
+  readonly negativeMutants?: readonly string[] | undefined;
+  readonly projectionModule?: string | undefined;
 }
 
 export function makeDstObligation(
