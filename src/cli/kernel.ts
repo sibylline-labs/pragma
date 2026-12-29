@@ -1,7 +1,7 @@
 /** Connects the `pragma.ts` kernel to the CLI commands and the GitHub Action. */
 
 import { PragmaCliError } from "../contracts/errors";
-import type { V1Observations } from "../contracts/index";
+import type { GraphV1, V1Observations } from "../contracts/index";
 import type { AstGrepHit } from "../core/v2/verify/ast-grep";
 import { checkV2Change, verifyV2, type V2Workspace, type VerifyV2Result } from "../core/index";
 import { isWithin } from "../core/v2/paths";
@@ -22,9 +22,9 @@ function limitTo(result: VerifyV2Result, onlyDirs: readonly string[] | undefined
 
 export function lintKernel(
   ws: V2Workspace,
-  opts: { readonly observations?: V1Observations; readonly onlyDirs?: readonly string[]; readonly astGrepHits?: readonly AstGrepHit[] },
+  opts: { readonly observations?: V1Observations; readonly onlyDirs?: readonly string[]; readonly astGrepHits?: readonly AstGrepHit[]; readonly graph?: GraphV1 },
 ): VerifyV2Result {
-  return limitTo(verifyV2(ws, { observations: opts.observations, astGrepHits: opts.astGrepHits }), opts.onlyDirs);
+  return limitTo(verifyV2(ws, { observations: opts.observations, astGrepHits: opts.astGrepHits, graph: opts.graph }), opts.onlyDirs);
 }
 
 export function checkKernel(head: V2Workspace, base: V2Workspace | null, onlyDirs?: readonly string[]): VerifyV2Result {

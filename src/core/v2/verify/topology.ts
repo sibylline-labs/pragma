@@ -1,14 +1,11 @@
 /** G-Archetype: vendors, keys, queue hand-off and service-to-service calls an archetype allows. */
 
 import type { ParsedClient } from "../ir";
-import type { ServiceFacts, VerifyContext } from "./context";
+import { asClient, type ServiceFacts, type VerifyContext } from "./context";
+import { vendorOf } from "./source-facts";
 
-/** An external resource such as `srn:res:stripe/service/stripe`, without its scheme. */
-function vendorOf(to: string): string | null {
-  if (!to.startsWith("srn:res:")) return null;
-  const res = to.slice("srn:res:".length);
-  return res.startsWith("cloudflare/") ? null : res;
-}
+/** Declared clients, then the source calls no declaration covers. */
+export const clientsOf = (f: ServiceFacts): readonly ParsedClient[] => [...f.service.clients, ...f.undeclared.calls.map(asClient)];
 
 export function targetServiceOf(to: string): string | null {
   if (to.startsWith("srn:svc:")) return to.slice("srn:svc:".length);
@@ -18,11 +15,12 @@ export function targetServiceOf(to: string): string | null {
 
 const bare = (vendor: string): string => vendor.replace(/^srn:res:/, "");
 
-function verifyVendors(ctx: VerifyContext, { service, archetype, mode }: ServiceFacts): void {
+function verifyVendors(ctx: VerifyContext, facts: ServiceFacts): void {
+  const { service, archetype, mode } = facts;
   const rule = archetype?.graph?.vendors;
   if (rule === undefined) return;
   const reached = new Map<string, { file: string; line: number }>(service.vendors.map((v) => [bare(v), service]));
-  for (const c of service.clients) {
+  for (const c of clientsOf(facts)) {
     const vendor = vendorOf(c.to);
     if (vendor) reached.set(vendor, c);
   }
@@ -45,11 +43,13 @@ function verifyVendors(ctx: VerifyContext, { service, archetype, mode }: Service
   }
 }
 
-function verifyKeys(ctx: VerifyContext, { service, archetype, mode }: ServiceFacts): void {
+function verifyKeys(ctx: VerifyContext, { service, archetype, mode, undeclared }: ServiceFacts): void {
   const rule = archetype?.graph?.keys;
   if (!rule) return;
-  for (const k of service.keys) {
-    const badCategory = rule.allowCategories && !rule.allowCategories.includes(k.category);
+  // Source alone gives a key no category, so only its name prefix can be judged.
+  const held = [...service.keys, ...undeclared.keys.map((k) => ({ ...k, category: null }))];
+  for (const k of held) {
+    const badCategory = k.category !== null && rule.allowCategories && !rule.allowCategories.includes(k.category);
     const badPrefix = rule.forbidPrefixes?.find((p) => k.name.startsWith(p));
     if (!badCategory && badPrefix === undefined) continue;
     const why = badCategory ? `category '${k.category}' is not allowed` : `prefix '${badPrefix}' is forbidden`;
@@ -62,19 +62,22 @@ function verifyKeys(ctx: VerifyContext, { service, archetype, mode }: ServiceFac
 
 const isQueue = (c: ParsedClient): boolean => c.via === "queue:push" || c.to.startsWith("srn:res:cloudflare/queue/");
 
-function verifyQueueHandoff(ctx: VerifyContext, { service, archetype, mode }: ServiceFacts): void {
+function verifyQueueHandoff(ctx: VerifyContext, facts: ServiceFacts): void {
+  const { service, archetype, mode } = facts;
   if (archetype?.graph?.mustTerminateOn !== "queue") return;
+  const clients = clientsOf(facts);
   const report = (message: string, at: { file: string; line: number }, symbol: string) =>
     ctx.emit({ gate: "G-Archetype", slug: "arch-ingest-must-queue", service: service.name, symbol, message }, at, mode);
-  if (!service.clients.some(isQueue)) report(`${archetype.name} '${service.name}' must publish to a queue`, service, service.name);
-  for (const c of service.clients) {
+  if (!clients.some(isQueue)) report(`${archetype.name} '${service.name}' must publish to a queue`, service, service.name);
+  for (const c of clients) {
     if (!isQueue(c) && targetServiceOf(c.to)) report(`${archetype.name} '${service.name}' may not call '${c.to}' synchronously`, c, c.key);
   }
 }
 
-function verifyCalls(ctx: VerifyContext, { service, archetype, mode }: ServiceFacts): void {
+function verifyCalls(ctx: VerifyContext, facts: ServiceFacts): void {
+  const { service, archetype, mode } = facts;
   const rule = archetype?.graph?.calls;
-  for (const c of service.clients) {
+  for (const c of clientsOf(facts)) {
     const target = targetServiceOf(c.to);
     if (!target) continue;
     if (service.isolatedFrom.includes(target)) {

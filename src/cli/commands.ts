@@ -57,6 +57,7 @@ export function runV1LintCommand(rest: readonly string[]): number {
       format: { type: "string", default: "text" },
       observations: { type: "string" },
       "pin-cache": { type: "string" },
+      graph: { type: "string" },
       strict: { type: "boolean", default: false },
       only: { type: "string" },
       "include-tests": { type: "boolean", default: false },
@@ -68,7 +69,7 @@ export function runV1LintCommand(rest: readonly string[]): number {
   });
   if (values.help) {
     process.stdout.write(
-      "Usage: pragma lint [dir] [--cwd <dir>] [--json|--format text|json] [--strict] [--observations <file>] [--pin-cache <file>] [--only <dirs>] [--include-tests] [--github-annotations]\n",
+      "Usage: pragma lint [dir] [--cwd <dir>] [--json|--format text|json] [--strict] [--observations <file>] [--pin-cache <file>] [--graph <file>] [--only <dirs>] [--include-tests] [--github-annotations]\n",
     );
     return 0;
   }
@@ -84,8 +85,14 @@ export function runV1LintCommand(rest: readonly string[]): number {
   const assembled = assembleV1Graph(ws, { observations: obs });
   const graphResult = verifyV1(ws, assembled, { observations: obs, pinCache, strict: values.strict });
   const kernelWs = loadV2Workspace(dir, { includeTests: values["include-tests"] });
+  // A narrowed walk would read a service's source in part, and its declarations would look stale.
+  const sourceGraph = values.graph
+    ? loadV1GraphFile(values.graph)
+    : values.only
+      ? assembleV1Graph(loadV1Workspace(dir, { includeTests: values["include-tests"] }), { observations: obs }).graph
+      : assembled.graph;
   const kernel = lintKernel(kernelWs, {
-    observations: obs, onlyDirs: parseOnlyDirs(values.only), astGrepHits: scanAstGrep(dir, kernelWs),
+    observations: obs, onlyDirs: parseOnlyDirs(values.only), astGrepHits: scanAstGrep(dir, kernelWs), graph: sourceGraph,
   });
   const result = {
     findings: [...kernel.findings, ...graphResult.findings],

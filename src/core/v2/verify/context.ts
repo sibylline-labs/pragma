@@ -1,10 +1,11 @@
 /** Shared state of one verification run: resolved declarations and the override engine. */
 
 import { compareCodepoints } from "../../../contracts/errors";
-import type { V1Observations } from "../../../contracts/index";
+import type { GraphV1, V1Observations } from "../../../contracts/index";
 import type { OverrideMode } from "../../../contracts/v2/descriptors";
 import { V2_FIXES, type V2Finding, type V2FindingSlug, type V2GateName, type V2OverrideRecord } from "../../../contracts/v2/findings";
-import type { Located, ParsedDoor, ParsedObject, ParsedService, ParsedZone, V2Workspace } from "../ir";
+import type { Located, ParsedClient, ParsedDoor, ParsedObject, ParsedService, ParsedZone, V2Workspace } from "../ir";
+import { sourceFactsOf, undeclaredOf, type ServiceSourceFacts, type SourceCall } from "./source-facts";
 import { Resolver, type Archetype, type ZoneArchetype } from "../resolve";
 
 const SHARED_FIXES = {
@@ -20,6 +21,15 @@ export interface ServiceFacts {
   readonly objects: readonly ParsedObject[];
   /** An unresolved archetype refuses overrides, since its policy is unknown. */
   readonly mode: OverrideMode;
+  /** What the source reaches, or null when the run was given no graph. */
+  readonly source: ServiceSourceFacts | null;
+  /** Source calls and keys with no declaration; the archetype rules judge them too. */
+  readonly undeclared: ServiceSourceFacts;
+}
+
+/** A source call, shaped as the client the archetype rules judge. */
+export function asClient(c: SourceCall): ParsedClient {
+  return { key: c.to, to: c.to, file: c.file, line: c.line, ...(c.via ? { via: c.via } : {}) };
 }
 
 export interface ZoneFacts {
@@ -50,11 +60,15 @@ export class VerifyContext {
     readonly ws: V2Workspace,
     readonly observations: V1Observations | undefined,
     readonly nowMs: number,
+    graph?: GraphV1,
   ) {
+    const sourceFacts = graph ? sourceFactsOf(graph) : null;
     this.resolver = new Resolver(ws);
     this.services = ws.services.map((service) => {
       const archetype = this.resolver.archetypeOf(service);
+      const source = sourceFacts ? (sourceFacts.get(service.name) ?? { calls: [], keys: [] }) : null;
       return {
+        source, undeclared: undeclaredOf(service, source ?? undefined),
         service, archetype, hasTenant: this.resolver.hasTenant(service),
         objects: service.objectRefs.flatMap((ref) => this.resolver.object(ref, service, service.name) ?? []),
         mode: archetype ? (archetype.overrides?.mode ?? "warn-and-log") : "deny",

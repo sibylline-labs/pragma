@@ -148,6 +148,14 @@ Fix: move the key to a service whose archetype allows it.
 A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously.
 Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call.
 
+### arch-declaration-missing
+`pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.
+Fix: declare the vendor, client or key in the service's defineService, or remove it from the source.
+
+### arch-declaration-stale
+A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. A service with `planned` set is skipped.
+Fix: delete the declaration, or restore the source that uses it.
+
 ### arch-isolated-call
 A service has a client to a service it lists in `isolatedFrom`.
 Fix: remove the client or the `isolatedFrom` entry.
