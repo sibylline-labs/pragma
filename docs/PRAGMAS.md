@@ -136,6 +136,17 @@ export const verifySession = verifier({
 
 `anchor` is a leaf `{ srn, probe?, observed?, env?, observed_at?, ttl_seconds?, stale?, deploy_sha? }` or a boolean formula of `allOf` / `anyOf`. Leaves are `srn:secret:` or `srn:res:` SRNs, and every external `srn:res:` leaf needs a non-empty `probe` (`anchor-unprobed`) in one of four forms: `deploy:<substrate>/<resource>`, `infra:<check>`, `https://<url>` (loopback `http://` allowed for dev/test) or `eth_call:<chain>:<addr>:<calldata>[:<expectedPrefix>]` (`anchor-probe-invalid`). A leaf may also carry freshness metadata `observed_at` (ISO-8601), `ttl_seconds`, `stale` and `deploy_sha` (40-hex). A transition with `anchor: null` is `mint-unanchored`. A door may also mint directly with `mints` and `anchor`.
 
+## Relation to `pragma.ts` (`define.ts`)
+
+Two families of `define*` names exist, read by the same name-based scanner:
+
+| Family | Names | Where they run | What they produce |
+|---|---|---|---|
+| Graph primitives (above) | `defineObject`, `defineEnvelope`, `defineDoor`, `defineClient`, `verifier`, `defineTransition` | Anywhere in service source | `obj`, `wire`, `door`, `calls` edges and `transitions[]` in the graph |
+| Directory descriptors | `defineEstate`, `defineService`, `defineZone`, `defineArchetype`, `defineDoor`, `defineClient`, `defineKey`, `defineDurableObject` | A directory's `pragma.ts` | A typed service, zone or estate descriptor |
+
+`defineEnvelope`, `defineTransition` and `verifier` belong only to the graph family: `src/contracts/v2/define.ts` does not export them, so they never type a `pragma.ts` descriptor. `defineDoor` and `defineClient` appear in both: in a `pragma.ts` they type a service's `doors` and `clients`, and the returned value keeps its literal fields (`exposure`, `guards`, `money`, `mandateScope`, `queryObject`; `to`, `paymentRail`, `maxRetries`, `amountFrom`) so a consumer reading `defineService(...)` sees `"webhook"`, not `string`. At runtime each is an identity function that tags and freezes its argument; the scanner reads the call statically and never runs it.
+
 ## Python (FastAPI / Pydantic)
 
 Python uses the same SRNs and gates. Annotations are `#` comments; primitives work as decorators or calls.
