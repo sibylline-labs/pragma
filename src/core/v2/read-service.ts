@@ -11,12 +11,12 @@ import { defined, type DescriptorReader, type Fields, type FieldsOf } from "./re
 
 const OBJECT: FieldsOf<ObjectSpec> = { id: true, domain: true, states: true, custody: true, privateFields: true };
 const DOOR: FieldsOf<DoorSpec> = {
-  door: true, entrypoint: true, exposure: true, accepts: true, returns: true, allowedCallers: true, guards: true,
-  open: true, money: true, admin: true, deprecated: true, queryObject: true, filterableFields: true,
+  door: true, entrypoint: true, exposure: true, via: true, from: true, accepts: true, returns: true, envelope: true,
+  allowedCallers: true, guards: true, open: true, impactFloor: true, money: true, admin: true, deprecated: true, queryObject: true, filterableFields: true,
   sortableFields: true, mandateScope: true, anchor: true,
 };
 const CLIENT: FieldsOf<ClientSpec> = {
-  to: true, via: true, entrypoint: true, dynamicHost: true, serviceIdentity: true, paymentRail: true,
+  to: true, via: true, from: true, in: true, out: true, envelope: true, guards: true, open: true, pin: true, entrypoint: true, dynamicHost: true, serviceIdentity: true, paymentRail: true,
   maxRetries: true, amountFrom: true, anchor: true,
 };
 const KEY: FieldsOf<KeySpec> = { name: true, category: true, custody: true };
@@ -58,6 +58,11 @@ export function readObject(r: DescriptorReader, call: PrimitiveCallSite): Parsed
   };
 }
 
+function readOpen<T extends { open?: OpenSpec }>(f: Fields<T>): OpenSpec | undefined {
+  const o = f.nested<OpenSpec>("open" as Exclude<keyof T, "_tag"> & string, OPEN);
+  return o && { because: o.need("because", o.str("because"), "") };
+}
+
 function readDeprecated(r: DescriptorReader, d: Fields<DoorSpec>, key: string): DeprecationSpec | undefined {
   const dep = d.nested<DeprecationSpec>("deprecated", DEPRECATED);
   if (!dep) return undefined;
@@ -72,7 +77,6 @@ function readDoor(r: DescriptorReader, key: string, expr: StaticExpr): ParsedDoo
   const call = r.call(expr, "defineDoor", key);
   if (!call) return null;
   const d = r.fields<DoorSpec>(call.args[0], key, call.line, DOOR);
-  const open = d.nested<OpenSpec>("open", OPEN);
   const mandate = d.nested<MandateScopeSpec>("mandateScope", MANDATE);
   const query = d.raw("queryObject");
   const queryObject = query && (r.ref(query, key) ?? undefined);
@@ -83,10 +87,14 @@ function readDoor(r: DescriptorReader, key: string, expr: StaticExpr): ParsedDoo
     ...defined({
       entrypoint: d.str("entrypoint"),
       exposure: d.oneOf("exposure", ["public", "webhook", "binding", "queue", "cron"]),
+      via: d.oneOf("via", ["https", "ws"]),
+      from: d.str("from"),
       returns: d.strs("returns"),
+      envelope: d.str("envelope"),
       allowedCallers: d.strs("allowedCallers"),
       guards: d.strs("guards"),
-      open: open && { because: open.need("because", open.str("because"), "") },
+      open: readOpen(d),
+      impactFloor: d.oneOf("impactFloor", ["U0", "U1", "U2", "U3"]),
       money: d.bool("money"),
       admin: d.bool("admin"),
       deprecated: readDeprecated(r, d, key),
@@ -112,6 +120,13 @@ function readClient(r: DescriptorReader, key: string, expr: StaticExpr): ParsedC
     to: c.need("to", c.str("to"), ""),
     ...defined({
       via: c.oneOf("via", ["binding", "https", "queue:push", "ws"]),
+      from: c.str("from"),
+      in: c.strs("in"),
+      out: c.strs("out"),
+      envelope: c.str("envelope"),
+      guards: c.strs("guards"),
+      open: readOpen(c),
+      pin: c.str("pin"),
       entrypoint: c.str("entrypoint"),
       dynamicHost: c.bool("dynamicHost"),
       serviceIdentity: c.bool("serviceIdentity"),
@@ -171,10 +186,4 @@ export function readService(r: DescriptorReader, call: PrimitiveCallSite, dir: s
     isolatedFrom: s.strs("isolatedFrom") ?? [],
     ...defined({ planned: s.str("planned") }),
   };
-}
-
-/** The literal name of the first `defineService` in a file, for file-to-service mapping. */
-export function serviceNameOf(calls: readonly PrimitiveCallSite[]): string | null {
-  const first = calls.find((c) => c.callee === "defineService")?.args[0];
-  return first?.t === "str" && first.v.trim() !== "" ? first.v : null;
 }

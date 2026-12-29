@@ -6,7 +6,7 @@ import { lexTs, type LexTok } from "../parse/lex";
 import type { AllowComment, ParsedEstate, ParsedHydrator, ParsedPack, ParsedZone, PragmaFile, Ref } from "./ir";
 import { dirName } from "./paths";
 import { readArchetype, readTenant, readZoneArchetype } from "./read-archetype";
-import { readObject, readService, serviceNameOf } from "./read-service";
+import { readObject, readService } from "./read-service";
 import { defined, DescriptorReader, type FieldsOf } from "./reader";
 
 const DEFINE_CALLS: ReadonlySet<string> = new Set([
@@ -19,12 +19,6 @@ const PACK: FieldsOf<PropertyPackSpec> = { name: true, archetypes: true, zoneArc
 const ZONE: FieldsOf<ZoneSpec> = { name: true, archetype: true, mayEmit: true };
 const HYDRATOR: FieldsOf<HalHydratorSpec> = { name: true, candidates: true };
 const CANDIDATE: FieldsOf<HalCandidateSpec> = { rel: true, door: true, requiredGuards: true };
-
-/** The service a `pragma.ts` declares, or null when it declares none or cannot be read. */
-export function readDeclaredServiceName(source: string): string | null {
-  const toks = lexTs(source);
-  return toks ? serviceNameOf(findPrimitiveCalls(toks, new Set(["defineService"]))) : null;
-}
 
 const ALLOW_RE = /(?:^|\s)\/\/\s*@pragma-allow\s+([a-z0-9-]+)\s*:\s*(\S.*)$/;
 

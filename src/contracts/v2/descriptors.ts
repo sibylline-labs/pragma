@@ -4,7 +4,10 @@
  * a declared rule is never silently ignored.
  */
 
+import type { ClientSpec, DoorSpec } from "./boundaries";
 import type { DstEvidenceSpec, DstObligationKind } from "./obligation";
+
+export type { AnchorSpec, ClientSpec, DeprecationSpec, DoorSpec, MandateScopeSpec, OpenSpec } from "./boundaries";
 
 /** `warn-and-log` lets `// @pragma-allow` downgrade a finding; `deny` refuses it. */
 export type OverrideMode = "warn-and-log" | "deny";
@@ -154,68 +157,6 @@ export interface ObjectSpec<TId extends string = string> {
   readonly custody?: readonly CustodyTag[];
   /** Fields a caller must not be able to infer through filters, sorts or pagination. */
   readonly privateFields?: readonly string[];
-}
-
-export interface MandateScopeSpec {
-  readonly family: string;
-  readonly predicates: readonly string[];
-  readonly directRootOnly?: boolean;
-}
-
-export interface AnchorSpec {
-  readonly srn: string;
-  readonly probe: string;
-  readonly ttlSeconds?: number;
-  readonly onStale?: "warn" | "freeze";
-}
-
-export interface OpenSpec {
-  readonly because: string;
-}
-
-export interface DeprecationSpec {
-  /** ISO date (`YYYY-MM-DD`) or date-time from which the door must be gone. */
-  readonly sunsetBefore: string;
-  readonly replacement?: string;
-}
-
-export interface DoorSpec {
-  readonly _tag: "PragmaDoor";
-  readonly door: string;
-  /** Named Worker entrypoint a service binding selects with `exportName`. */
-  readonly entrypoint?: string;
-  readonly exposure?: "public" | "webhook" | "binding" | "queue" | "cron";
-  readonly accepts: readonly string[];
-  readonly returns?: readonly string[];
-  /** Services allowed to bind this door. Absent means unrestricted. */
-  readonly allowedCallers?: readonly string[];
-  readonly guards?: readonly string[];
-  readonly open?: OpenSpec;
-  readonly money?: boolean;
-  /** Requires an explicit `<domain>:<permission>` guard. */
-  readonly admin?: boolean;
-  readonly deprecated?: DeprecationSpec;
-  /** The object this door filters and sorts over. */
-  readonly queryObject?: ObjectSpec | string;
-  readonly filterableFields?: readonly string[];
-  readonly sortableFields?: readonly string[];
-  readonly mandateScope?: MandateScopeSpec;
-  readonly anchor?: AnchorSpec;
-}
-
-export interface ClientSpec {
-  readonly _tag: "PragmaClient";
-  readonly to: string;
-  readonly via?: "binding" | "https" | "queue:push" | "ws";
-  readonly entrypoint?: string;
-  /** The host comes from user input. */
-  readonly dynamicHost?: boolean;
-  /** Calls carry this service's own credentials. Never together with `dynamicHost`. */
-  readonly serviceIdentity?: boolean;
-  readonly paymentRail?: boolean;
-  readonly maxRetries?: number;
-  readonly amountFrom?: string;
-  readonly anchor?: AnchorSpec;
 }
 
 export type KeyCategory = "auth" | "routing" | "domain" | "vendor" | "pci" | "signing";

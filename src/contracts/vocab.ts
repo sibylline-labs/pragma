@@ -99,7 +99,8 @@ export const V1_EDGE_TYPES = ["calls", "reads"] as const;
 export const V1EdgeTypeSchema = z.enum(V1_EDGE_TYPES);
 export type V1EdgeType = z.infer<typeof V1EdgeTypeSchema>;
 
-export const V1_PROVENANCES = ["derived", "authored"] as const;
+/** `authored`: a primitive in source. `declared`: a `defineService` in a `pragma.ts`. `derived`: inferred. */
+export const V1_PROVENANCES = ["derived", "authored", "declared"] as const;
 export const V1ProvenanceSchema = z.enum(V1_PROVENANCES);
 export type V1Provenance = z.infer<typeof V1ProvenanceSchema>;
 

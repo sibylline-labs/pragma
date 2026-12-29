@@ -150,7 +150,7 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
     if (doorNode) {
       const decl: V1Declaration = { path: d.file, line: d.line, symbol: d.symbol, primitive: d.primitive };
       nodes.set(d.door, {
-        ...doorNode, provenance: "authored",
+        ...doorNode, provenance: d.declared ? "declared" : "authored",
         ...(derivedExposure ? { exposure: derivedExposure } : {}), via: derivedVia,
         accepts: sortUnique([...(doorNode.accepts ?? []), ...d.accepts]),
         ...(d.returns !== undefined ? { returns: sortUnique([...(doorNode.returns ?? []), ...d.returns]) } : {}),
@@ -184,7 +184,7 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
         ...(d.envelope ? { envelope: d.envelope } : {}),
         ...(d.guards !== undefined ? { guards: sortUnique(d.guards) } : {}),
         ...(d.open ? { open: d.open } : {}), trust_anchors: null,
-        declarations: [{ path: d.file, line: d.line, symbol: d.symbol, primitive: d.primitive }], provenance: "derived",
+        declarations: [{ path: d.file, line: d.line, symbol: d.symbol, primitive: d.primitive }], provenance: d.declared ? "declared" : "derived",
       });
     }
   }
@@ -249,7 +249,7 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
       ...(envelope ? { envelope } : {}), ...(guards !== undefined ? { guards } : {}),
       ...(open ? { open } : {}), ...(pin ? { pin } : {}), trust_anchors: null,
       declarations: sortDecls(group.map((c) => ({ path: c.file, line: c.line, symbol: c.symbol, primitive: c.primitive }))),
-      provenance: authoredVias.length > 0 ? "authored" : "derived",
+      provenance: group.every((c) => c.declared) ? "declared" : authoredVias.length > 0 ? "authored" : "derived",
     });
   }
 

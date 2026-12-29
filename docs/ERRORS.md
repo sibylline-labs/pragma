@@ -153,7 +153,7 @@ Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous c
 Fix: declare the vendor, client or key in the service's defineService, or remove it from the source.
 
 ### arch-declaration-stale
-A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. A service with `planned` set is skipped.
+A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. A service that declares no client in source is judged by its declared clients, so only a vendor that no client names is stale. A service with `planned` set is skipped.
 Fix: delete the declaration, or restore the source that uses it.
 
 ### arch-isolated-call

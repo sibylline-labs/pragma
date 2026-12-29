@@ -226,7 +226,7 @@ export function verifyContractWithPins(
   const workspaceServices = new Set(workspace.services);
   const declaredDoors = new Map<string, V1Node>();
   for (const n of assembled.graph.nodes) {
-    if (n.kind === "door" && n.provenance === "authored") declaredDoors.set(n.id, n);
+    if (n.kind === "door" && n.provenance !== "derived") declaredDoors.set(n.id, n);
   }
 
   const callEdges = assembled.graph.edges.filter((e): e is V1CallEdge => e.type === "calls");

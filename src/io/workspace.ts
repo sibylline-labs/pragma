@@ -13,8 +13,10 @@ import {
   type ServiceInfraFacts,
   type SourceFileInput,
 } from "../core/parse/index";
+import type { ParsedService } from "../core/v2/ir";
 import { isTestRelPath, PRAGMA_FILE, SKIP_DIRS, toPosix } from "../core/v2/paths";
-import { readDeclaredServiceName } from "../core/v2/read-file";
+import { projectDeclaredServices } from "../core/v2/project";
+import { readPragmaFile } from "../core/v2/read-file";
 import { loadV1ServiceInfraFromDir } from "./infra";
 
 const INFRA_NAMES = new Set(["cloudflare.config.ts", "wrangler.json", "wrangler.jsonc", "wrangler.toml"]);
@@ -148,6 +150,7 @@ export interface LoadV1WorkspaceOptions {
 export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = {}): ParsedWorkspaceV1 {
   const absRoot = resolve(rootDir);
   const services: DiscoveredService[] = [];
+  const declaredServices: ParsedService[] = [];
   const infraByService = new Map<string, ServiceInfraFacts>();
   const pkgEntrypoints = new Map<string, string>();
   const tsPathAliases: { prefix: string; targetDir: string }[] = [];
@@ -178,7 +181,10 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
     }
 
     const hasPragmaFile = entries.some((e) => e.isFile() && e.name === PRAGMA_FILE);
-    const declared = hasPragmaFile ? readDeclaredServiceName(readFileSync(join(dir, PRAGMA_FILE), "utf8")) : null;
+    const pragmaRel = relDir ? `${relDir}/${PRAGMA_FILE}` : PRAGMA_FILE;
+    const inPragmaFile = hasPragmaFile ? readPragmaFile(pragmaRel, readFileSync(join(dir, PRAGMA_FILE), "utf8")).services : [];
+    const declared = inPragmaFile.find((s) => s.name.trim() !== "")?.name ?? null;
+    if (fileAllowed(pragmaRel) && (opts.includeTests || !isTestRelPath(pragmaRel))) declaredServices.push(...inPragmaFile);
     const hasInfra = entries.some((e) => e.isFile() && INFRA_NAMES.has(e.name));
 
     if (declared) {
@@ -204,8 +210,7 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
         continue;
       }
       if (!e.isFile()) continue;
-      // `pragma.ts` descriptors belong to the kernel in src/core/v2/. The graph gates would
-      // misread them: they carry no message types and no state consumers.
+      // `pragma.ts` is read by the kernel in src/core/v2/ and projected below, never scanned as source.
       if (INFRA_NAMES.has(e.name) || e.name === PRAGMA_FILE) continue;
       if (e.name.endsWith(".d.ts") && e.name !== "env.d.ts") continue;
       const rel = toPosix(relative(absRoot, abs));
@@ -231,7 +236,7 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
     if (rootInfra) infraByService.set(rootInfra.service, rootInfra);
   }
 
-  return parseV1Sources(sources, {
+  const parsed = parseV1Sources(sources, {
     source: opts.sourceName ?? basename(absRoot),
     infraByService,
     typeIndexOptions: {
@@ -241,4 +246,5 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
     },
     pyExtractor: opts.pyExtractor,
   });
+  return projectDeclaredServices(parsed, declaredServices);
 }

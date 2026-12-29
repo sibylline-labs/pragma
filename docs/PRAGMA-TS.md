@@ -70,8 +70,8 @@ export default defineService("acme-cms", {
 | `defineTenant` | A tenant key pattern, jurisdiction and wrapper function |
 | `defineObject` | A domain object: `domain`, `states`, `custody`, `privateFields` |
 | `defineService` | One deployable service |
-| `defineDoor` | An inbound boundary: `entrypoint`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
-| `defineClient` | An outbound call: `to`, `via`, `dynamicHost`, `serviceIdentity`, `paymentRail`, `maxRetries`, `amountFrom`, `anchor` |
+| `defineDoor` | An inbound boundary: `exposure`, `via`, `from`, `accepts`, `returns`, `envelope`, `open`, `impactFloor`, `entrypoint`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
+| `defineClient` | An outbound call: `to`, `via`, `from`, `in`, `out`, `envelope`, `guards`, `open`, `pin`, `dynamicHost`, `serviceIdentity`, `paymentRail`, `maxRetries`, `amountFrom`, `anchor` |
 | `defineKey`, `defineDurableObject` | A held key and an owned Durable Object. The returned type keeps the `binding` name as a literal, and `defineService` keeps it in `owns` |
 | `defineHalHydrator` | Links offered to a client and the guards each needs. Also read from ordinary source files. The returned type keeps each `rel` and guard name as a literal |
 | `definePropertyPack` | A named set of archetypes, zone archetypes and tenants |
@@ -166,16 +166,35 @@ const { errors, overrides, obligations } = verifyVirtualRepo({
 
 The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }` adds the base-to-head check, `{ packs }` supplies property packs, and `{ parseToml }` is needed only to read `wrangler.toml`.
 
+## Doors and clients in the graph
+
+`pragma graph`, `lint`, `check` and `diff` add the doors and clients of each `defineService` to `GraphV1`, with `provenance: "declared"`. A service can state its boundaries in `pragma.ts` alone, with no [source declaration](PRAGMAS.md) beside it, and callers of its doors are checked as usual.
+
+| Field | In the graph |
+|---|---|
+| door `exposure`, `via` | As written. Left out, they come from the Worker config, as for a source door |
+| door `from` | The queue a `queue` door consumes, or the schedule of a `cron` door. A `cron` door without one runs from `srn:res:cloudflare/cron/<service>` |
+| door `accepts`, `returns`, `envelope`, `open`, `impactFloor` | The same fields of the door node |
+| client `to`, `via` | The call's target and transport: a door, service, queue or `srn:res:` vendor |
+| client `from` | The door the call is made from. Left out, the call starts at the service |
+| client `in`, `out`, `envelope`, `open`, `pin` | The same fields of the call. A client of a door or queue needs `in`, and `envelope` when the door has one, or `G-Contract` reports the gap |
+| `guards` | Guards that are SRNs. Permission names such as `billing:write` are judged by the directory rules only |
+
+- An object or wire SRN without `@<version>` takes the version the repository declares for it. When several are declared it stays unversioned, and a versioned caller is a `contract-version-mismatch`.
+- A door or call that source also declares appears once, as source states it. A client to `srn:svc:x` and a source call to one of `x`'s doors are the same call.
+- A service with `planned` set adds nothing.
+- `defineObject`, `defineTransition`, `verifier` and a door's `mints` are not read from `pragma.ts`; keep those in source.
+
 ## Moving from a YAML manifest
 
 1. For each `pragma.yaml` or `eris.yaml` that names a `service:`, add a `pragma.ts` in the same directory with `defineService("<the same name>", { archetype })`.
 2. Declare the archetypes in the root `pragma.ts`.
 3. Delete every YAML manifest, `pragma.boundaries.yaml` included.
 
-`pragma graph` output does not change when the service names stay the same. The graph gates do not read `pragma.ts`; keep the [source declarations](PRAGMAS.md) they need. When `--base` is a commit that still has YAML manifests, base service names come from `package.json` or the directory, so a renamed service can show up in `pragma diff` for that one change.
+`pragma graph` output does not change when the service names stay the same. When `--base` is a commit that still has YAML manifests, base service names come from `package.json` or the directory, so a renamed service can show up in `pragma diff` for that one change.
 
 ## Source reconciliation
 
-`pragma lint` also reads each service's source and compares what it reaches with what its `pragma.ts` declares. A vendor, client or key used in source and not declared is `arch-declaration-missing`; a declaration with nothing left in source is `arch-declaration-stale`. Keys are compared only where the archetype sets `graph.keys`. An undeclared source use is judged by the archetype like a declared one, so `isolatedFrom` and `graph.calls` cover source clients as well. A declared `srn:svc:x` client covers source calls to any door of `x`, and a service with `planned` set is skipped.
+`pragma lint` also reads each service's source and compares what it reaches with what its `pragma.ts` declares. A vendor, client or key used in source and not declared is `arch-declaration-missing`; a declaration with nothing left in source is `arch-declaration-stale`. For a service that still has a client in source, source is what each declaration is compared with. A service with none is judged by its declared clients, so only a vendor that no client names is stale. Keys are compared only where the archetype sets `graph.keys`. An undeclared source use is judged by the archetype like a declared one, so `isolatedFrom` and `graph.calls` cover source clients as well. A declared `srn:svc:x` client covers source calls to any door of `x`, and a service with `planned` set is skipped.
 
 `pragma lint . --graph <file>` judges a saved `GraphV1` in place of the graph read from source. The browser entry takes the same graph as `verifyVirtualRepo(files, { graph })`, so it stays free of I/O.
