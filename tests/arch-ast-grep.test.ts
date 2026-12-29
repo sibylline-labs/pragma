@@ -33,9 +33,10 @@ function pragma(env: NodeJS.ProcessEnv, ...args: string[]) {
 
 const lint = (root: string) => pragma(process.env, "lint", root, "--json");
 const findings = (out: string): string[] =>
-  (JSON.parse(out).findings as { service: string; slug: string; file: string; line: number }[])
-    // The estate declares services that have no source, so the reconciliation finding is not what these tests are about.
-    .filter((f) => f.slug !== "arch-declaration-stale")
+  (JSON.parse(out).findings as { service?: string; slug: string; file: string; line: number }[])
+    // The estate names its calls but not what they send, and has no verifier. The reconciliation finding and
+    // the graph gates' findings (which carry no `service`) are therefore not what these tests are about.
+    .filter((f) => f.service !== undefined && f.slug !== "arch-declaration-stale")
     .map((f) => `${f.service}:${f.slug}:${f.file}:${f.line}`);
 
 describe("archetype ast-grep rules", () => {
