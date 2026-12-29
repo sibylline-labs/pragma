@@ -5,7 +5,7 @@
  */
 
 import type {
-  ArchetypeSpec, ClientSpec, DoorSpec, DurableObjectSpec, EstateSpec, HalHydratorSpec, KeySpec,
+  ArchetypeSpec, ClientSpec, DoorSpec, DurableObjectSpec, EstateSpec, HalCandidateSpec, HalHydratorSpec, KeySpec,
   ObjectSpec, PropertyPackSpec, ServiceSpec, TenantSpec, ZoneArchetypeSpec, ZoneSpec,
 } from "./descriptors";
 
@@ -56,5 +56,7 @@ export const defineService = <
 
 export const defineZone = (spec: Body<ZoneSpec>): ZoneSpec => Object.freeze({ _tag: "PragmaZone", ...spec });
 
-export const defineHalHydrator = (spec: Body<HalHydratorSpec>): HalHydratorSpec =>
-  Object.freeze({ _tag: "PragmaHalHydrator", ...spec });
+/** The `const` parameter keeps each candidate's literal `rel` and guard names in the returned type. */
+export const defineHalHydrator = <const TCandidates extends readonly HalCandidateSpec[]>(
+  spec: Body<HalHydratorSpec<TCandidates>>,
+): HalHydratorSpec<TCandidates> => Object.freeze({ _tag: "PragmaHalHydrator", ...spec });

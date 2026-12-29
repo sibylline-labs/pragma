@@ -73,7 +73,7 @@ export default defineService("acme-cms", {
 | `defineDoor` | An inbound boundary: `entrypoint`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
 | `defineClient` | An outbound call: `to`, `via`, `dynamicHost`, `serviceIdentity`, `paymentRail`, `maxRetries`, `amountFrom`, `anchor` |
 | `defineKey`, `defineDurableObject` | A held key and an owned Durable Object |
-| `defineHalHydrator` | Links offered to a client and the guards each needs. Also read from ordinary source files |
+| `defineHalHydrator` | Links offered to a client and the guards each needs. Also read from ordinary source files. The returned type keeps each `rel` and guard name as a literal |
 | `definePropertyPack` | A named set of archetypes, zone archetypes and tenants |
 
 Write every value as a literal, or as the name of a declared symbol. Doors, clients, keys and Durable Objects are written inline or bound to a name in the same file. A spread, a computed key, a variable or an unknown field is `pragma-ts-unreadable`.
