@@ -10,6 +10,14 @@ Architecture diagrams rot the week after they are drawn, and trust boundaries er
 
 Pragma reads the boundaries your code already declares — typed objects and their states, wire envelopes, config keys, inbound doors, outbound clients and verifier transitions — with bounded pure-AST scanning. It assembles a deterministic `1.0.0-alpha1` graph (`srn:` nodes joined by `calls` and `reads` edges), runs six gates over it (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`), and posts a Mermaid architecture diff on pull requests.
 
+## Try It
+
+```bash
+bunx @sibylline-labs/pragma-lab
+```
+
+The [Compromise Lab](packages/lab/README.md) models nine bugs from security disclosures that six teams published in late 2026. It runs each one through Pragma's checks before and after the fix, and says plainly where static analysis stops helping. It needs no account and makes no network calls.
+
 ## Install
 
 Requires [Bun](https://bun.sh/) (`>= 1.2`).

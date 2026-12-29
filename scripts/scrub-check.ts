@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 const SELF = "scripts/scrub-check.ts";
 const PATTERN_FILES = new Set([SELF]);
 const CONTACT_FILES = new Set(["README.md", "CONTRIBUTING.md", "SECURITY.md"]);
-const LICENCE_FILES = new Set(["LICENSE", "NOTICE"]);
+const LICENCE_FILES = new Set(["LICENSE", "NOTICE", "packages/lab/LICENSE"]);
 const PUBLIC_HOSTS = new Set(["api.sibylline.group", "dash.sibylline.group"]);
 const CONTACT_ADDRESSES = new Set(["security@sibylline.group", "support@sibylline.group"]);
 const SKIP = new Set(["bun.lock"]);
@@ -24,6 +24,11 @@ const HISTORICAL_COMMIT_RULE_EXEMPTIONS: ReadonlyMap<string, ReadonlySet<string>
   // kept immutable so downstream commit pins do not break.
   ["75b60de0c1b32aabb0650367cdc1768692c0d06f", new Set(["register-label"])],
 ]);
+
+/** Public commits in other projects that the docs and the lab cite. */
+const CITED_PUBLIC_COMMITS = [
+  "44b60151b095cd20d679dbb2dfa7c055c4519211", // PostHog/posthog
+];
 
 export type KnownShas = ReadonlySet<string>;
 
@@ -175,7 +180,7 @@ function git(...args: string[]): string {
 }
 
 function knownShas(): Set<string> {
-  const known = new Set(git("rev-list", "HEAD").split("\n").filter(Boolean));
+  const known = new Set([...CITED_PUBLIC_COMMITS, ...git("rev-list", "HEAD").split("\n").filter(Boolean)]);
   const scanPins = (file: string) => {
     if (!existsSync(file)) return;
     for (const m of readFileSync(file, "utf8").matchAll(/\buses:\s*\S+@([0-9a-f]{40})\b/g)) known.add(m[1]!);

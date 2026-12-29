@@ -27,7 +27,9 @@ src/
   cli/                    Command router (lint, graph, check, diff, inspect, add, scaffold) and output formatters
 rules/                    Repository self-lint ast-grep rules (severity: error)
 rule-tests/               Unit tests for rules/
-scripts/                  GitHub Action runner (action-run.ts) and public hygiene gate (scrub-check.ts)
+scripts/                  GitHub Action runner (action-run.ts), public hygiene gate (scrub-check.ts) and lab bundler (build-lab.ts)
+packages/lab/             `@sibylline-labs/pragma-lab`: a CLI that runs models of public security disclosures through
+                          `src/core/browser.ts`. Bundled to one file; never part of the `@sibylline-labs/pragma` package
 skills/pragma/            Bundled agent skill
 docs/                     User and developer documentation
 tests/                    Unit, integration, Python parity, torture-test, and layout hygiene tests

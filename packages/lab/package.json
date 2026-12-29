@@ -1,0 +1,38 @@
+{
+  "name": "@sibylline-labs/pragma-lab",
+  "version": "2.0.0-alpha8",
+  "description": "Runnable lab that models the late-2026 security disclosures from Lightdash, PostHog, Yotpo, Drupal, 1Password and Redis, checks each with Pragma, and says where static analysis ends",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sibylline-labs/pragma.git",
+    "directory": "packages/lab"
+  },
+  "homepage": "https://github.com/sibylline-labs/pragma/tree/main/packages/lab#readme",
+  "bugs": {
+    "url": "https://github.com/sibylline-labs/pragma/issues"
+  },
+  "keywords": [
+    "github-actions",
+    "linter",
+    "pragma",
+    "security",
+    "static-analysis",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "pragma-lab": "dist/bin.js"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

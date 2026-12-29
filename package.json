@@ -1,6 +1,6 @@
 {
   "name": "@sibylline-labs/pragma",
-  "version": "2.0.0-alpha7",
+  "version": "2.0.0-alpha8",
   "description": "Typed state-machine architecture graphs and six static enforcement gates (boundary, mint, trust, contract, posture, coherence) for TypeScript and Python monorepos.",
   "license": "MIT",
   "type": "module",
@@ -58,6 +58,7 @@
     "typecheck": "bunx tsc --noEmit && bunx tsc --noEmit -p tsconfig.consumer.json",
     "test": "bun test ./tests",
     "lint:rules": "ast-grep scan && ast-grep test --skip-snapshot-tests",
+    "build:lab": "bun scripts/build-lab.ts",
     "scrub": "bun scripts/scrub-check.ts",
     "ci": "bun scripts/ci.ts"
   },
