@@ -36,6 +36,7 @@ export const V2_FIXES = {
   "finance-mandate-required": "accept a verified mandate state and declare `mandateScope`",
   "finance-retry-forbidden": "set `maxRetries: 0`",
   "finance-amount-contract-missing": "set `amountFrom` to a `#reserved` object state",
+  "finance-amount-unminted": "pass the payment call a `Minted<...>` value from the mint, with no cast",
   "finance-anchor-frozen": "refresh the anchor observation before relying on it",
   "finance-authority-widened": "restore the scope the base declares",
   "finance-hal-door-missing": "point the link at a declared door",

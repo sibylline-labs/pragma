@@ -15,7 +15,7 @@ const MONEY_DOOR = (extra = "") => `
 
 export const FINANCE_ESTATE: Readonly<Record<string, string>> = {
   "pragma.ts": `
-export const Payment = defineObject({ id: "srn:obj:payments/payment", domain: "payments", states: { raw: "entry", settled: "minted" } });
+export const Payment = defineObject({ id: "srn:obj:payments/payment", domain: "payments", states: { raw: "entry", reserved: "minted", settled: "minted" } });
 export const Card = defineObject({ id: "srn:obj:vault/card", domain: "vault", states: { raw: "entry", vaulted: "minted" }, custody: ["pci"] });
 export default defineEstate({ name: "fluid", packs: [ArchPropertyPack, FinancePropertyPack] });
 `,
@@ -26,6 +26,21 @@ export default defineService("pay-ledger", {
   owns: { objects: [Payment], ${durable("LedgerTenant")} },
   doors: {${MONEY_DOOR()}
   },
+  clients: {
+    rail: defineClient({ to: "srn:res:payments/service/rail", via: "https", paymentRail: true, maxRetries: 0, amountFrom: "srn:obj:payments/payment#reserved" }),
+  },
+});
+`,
+  "apps/ledger/src/execute.ts": `
+export async function charge(hold: Minted<SpendHold, "reserved">) {
+  await writeReconcileKey(hold.key);
+  return executePaymentRail({ amountMinor: hold.amountMinor });
+}
+`,
+  "apps/ledger/src/links.ts": `
+export const LedgerLinks = defineHalHydrator({
+  name: "LedgerLinks",
+  candidates: [{ rel: "charge", door: "srn:door:pay-ledger/charge", requiredGuards: ["payments:charge", "mandate:payments"] }],
 });
 `,
   "apps/ledger/src/store.ts": `

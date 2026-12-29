@@ -4,7 +4,7 @@ import { findPrimitiveCalls, objMember, type StaticExpr } from "../../parse/expr
 import type { LexTok } from "../../parse/lex";
 import type { ParsedZone, SourceUnit } from "../ir";
 import { isWithin } from "../paths";
-import { callsOf, importsOf, mentions, unprecededCalls, unwrappedCalls } from "../tokens";
+import { brandedBindings, callsOf, forgedCasts, importsOf, mentions, unbrandedCallArgs, unprecededCalls, unwrappedCalls } from "../tokens";
 import type { ServiceFacts, VerifyContext, ZoneFacts } from "./context";
 
 const MINT_CALLS = new Set(["verifier", "defineTransition"]);
@@ -37,6 +37,15 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
   for (const rule of ast?.mustPrecede ?? []) {
     for (const line of unprecededCalls(toks, rule.before, rule.target)) {
       ctx.emit({ ...base, gate: "G-Value", slug: "arch-order-violated", symbol: rule.target, message: `${rule.message} ('${rule.target}' without an earlier '${rule.before}')` }, at(line), mode);
+    }
+  }
+  for (const rule of ast?.mintedArgs ?? []) {
+    const bound = brandedBindings(toks, rule.brand);
+    for (const line of unbrandedCallArgs(toks, rule.call, bound)) {
+      ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.call, message: `${rule.message} ('${rule.call}' argument is not rooted in a '${rule.brand}' binding)` }, at(line), mode);
+    }
+    for (const line of forgedCasts(toks, rule.brand)) {
+      ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.brand, message: `${rule.message} (cast to '${rule.brand}' forges a mint)` }, at(line), mode);
     }
   }
   if (ast?.forbidSinkTags?.length) {

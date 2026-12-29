@@ -36,6 +36,8 @@ export const FinancialWorker = defineArchetype("FinancialWorker", {
   },
   ast: {
     requireWrapper: [DO_LOOKUP],
+    mustPrecede: [{ before: "writeReconcileKey", target: "executePaymentRail", message: "Persist a reconcile key before moving money" }],
+    mintedArgs: [{ call: "executePaymentRail", brand: "Minted", message: "The payment amount must be a minted, reserved value" }],
     forbidSinkTags: [CUSTODY_SINKS],
     astGrepRules: ["@sibylline-labs/pragma/rules/finance-no-custody-cast.yml"],
   },
