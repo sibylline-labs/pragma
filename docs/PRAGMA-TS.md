@@ -102,6 +102,19 @@ export default defineEstate({ name: "olympus", packs: [ArchPropertyPack] });
 
 It provides `EdgeGateway`, `OrgPlane`, `DomainWorker`, `IngestWorker` and `Bff` archetypes, the `LiquidZone` zone archetype and the `OrgTenant` tenant. `OrgPlane` and `DomainWorker` attach two ast-grep rules: `sec-empty-secret-compare` (no `==`/`===` on secrets; use a constant-time helper that fails closed) and `sec-raw-sql-interpolation` (no `${}` inside SQL template strings). The second reads upper-case `SELECT`, `ORDER BY` and `GROUP BY`, so lower-case SQL of those forms is not caught. Import the data from `@sibylline-labs/pragma/arch`.
 
+`FinancePropertyPack` (`@sibylline-labs/pragma/finance`) ships and resolves the same way; list it beside the architecture pack:
+
+```ts
+export default defineEstate({ name: "fluid", packs: [ArchPropertyPack, FinancePropertyPack] });
+```
+
+It provides two archetypes and one zone archetype, all with `overrides: { mode: "deny" }`, so `// @pragma-allow` is refused on every finding they produce:
+
+- `FinancialWorker` and `PciVaultWorker`: every door with `money: true` must accept a `#verified` mandate and declare `mandateScope`, and may not declare `open` (`finance-mandate-required`, `finance-money-door-open`). On a change, a money door may not lose a predicate, relax `directRootOnly` or drop its scope (`finance-authority-widened`, checked against `--base`). Each owns at most one domain, requires a tenant and Durable Objects it owns, and owes a `value-conservation` obligation per owned object.
+- Custody: a `FinancialWorker` may hold no `pci`, `secret` or `cookie` object, key or Durable Object; a `PciVaultWorker` may hold `pci` and `secret` but never `cookie` (`custody-scope-violation`). In both, a call on `Demeter`, `LlmPrompt`, `BusEnvelope` or `LogfireSpan` may not mention a field in `CUSTODY_FIELDS` (`pan`, `cardNumber`, `cvv`, `cvc`, `expiry`, `secret`, `clientSecret`, `cookie`, `setCookie`), however many lines the call spans (`custody-sink-violation`).
+- Cast ban: a `FinancialWorker` also runs the `finance-no-custody-cast` ast-grep rule, which reports `as any`, `as CustodyTagged` and the `<any>x` forms as `arch-ast-rule-violation`. A `PciVaultWorker` does not run it, so the vault is the one place a custody-tagged value may be cast. Like every ast-grep rule it needs `ast-grep` on `PATH` and does not run in the browser entry.
+- `LiquidAdapter` zone: code under a `defineZone({ archetype: LiquidAdapter })` directory may emit only `srn:obj:errands/offer#raw` and `srn:obj:errands/checkout-step#proposed`, may not call `verifier`, `defineTransition` or `defineClient`, and may not import them or `@olympus/core/do` (`zone-*`).
+
 ## Entrypoint callers
 
 `allowedCallers` on a door is checked against each Worker's `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}`, and against declared clients. A service binding selects the door whose `entrypoint` equals its `exportName` (`entrypoint` in wrangler). A binding without one reaches the door that declares no `entrypoint`.

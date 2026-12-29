@@ -1,0 +1,30 @@
+# A cast to `any` or `CustodyTagged` hides a custody-tagged value from the type checker and from the
+# sink guard, so it is how a card number or cookie reaches a log line. Only a PciVaultWorker may cast.
+id: finance-no-custody-cast
+language: typescript
+severity: error
+message: Do not cast to `any` or `CustodyTagged`; only a PciVaultWorker may reinterpret custody-tagged data.
+note: Keep the value typed, or move the code into the PciVaultWorker that owns the custody-tagged object.
+files:
+  - src/**/*.ts
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/test/**"
+  - "**/tests/**"
+rule:
+  any:
+    - kind: as_expression
+      has:
+        regex: ^(?:any|CustodyTagged)$
+        any:
+          - kind: predefined_type
+          - kind: type_identifier
+    - kind: type_assertion
+      has:
+        kind: type_arguments
+        has:
+          regex: ^(?:any|CustodyTagged)$
+          any:
+            - kind: predefined_type
+            - kind: type_identifier

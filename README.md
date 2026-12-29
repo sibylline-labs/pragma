@@ -121,6 +121,7 @@ import { GraphV1Schema } from "@sibylline-labs/pragma/contracts";               
 import { loadV1Workspace } from "@sibylline-labs/pragma/io";                          // filesystem and git adapters
 import { verifyVirtualRepo } from "@sibylline-labs/pragma/browser";                   // pragma.ts rules over an in-memory repository
 import { ArchPropertyPack } from "@sibylline-labs/pragma/arch";                      // standard architecture archetypes (data only)
+import { FinancePropertyPack } from "@sibylline-labs/pragma/finance";                // money-door, PCI custody and LiquidAdapter archetypes (data only)
 ```
 
 `./v1`, `./v1/contracts` and `./v1/io` are aliases of the same three entrypoints.
