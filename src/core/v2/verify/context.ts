@@ -5,7 +5,7 @@ import type { GraphV1, V1Observations } from "../../../contracts/index";
 import type { OverrideMode } from "../../../contracts/v2/descriptors";
 import { V2_FIXES, type V2Finding, type V2FindingSlug, type V2GateName, type V2OverrideRecord } from "../../../contracts/v2/findings";
 import type { Located, ParsedClient, ParsedDoor, ParsedObject, ParsedService, ParsedZone, V2Workspace } from "../ir";
-import { sourceFactsOf, undeclaredOf, type ServiceSourceFacts, type SourceCall } from "./source-facts";
+import { NO_SOURCE_FACTS, sourceFactsOf, undeclaredOf, type ServiceSourceFacts, type SourceCall } from "./source-facts";
 import { Resolver, type Archetype, type ZoneArchetype } from "../resolve";
 
 const SHARED_FIXES = {
@@ -24,7 +24,7 @@ export interface ServiceFacts {
   /** What the source reaches, or null when the run was given no graph. */
   readonly source: ServiceSourceFacts | null;
   /** Source calls and keys with no declaration; the archetype rules judge them too. */
-  readonly undeclared: ServiceSourceFacts;
+  readonly undeclared: Pick<ServiceSourceFacts, "calls" | "keys">;
 }
 
 /** A source call, shaped as the client the archetype rules judge. */
@@ -66,7 +66,7 @@ export class VerifyContext {
     this.resolver = new Resolver(ws);
     this.services = ws.services.map((service) => {
       const archetype = this.resolver.archetypeOf(service);
-      const source = sourceFacts ? (sourceFacts.get(service.name) ?? { calls: [], keys: [] }) : null;
+      const source = sourceFacts ? (sourceFacts.get(service.name) ?? NO_SOURCE_FACTS) : null;
       return {
         source, undeclared: undeclaredOf(service, source ?? undefined),
         service, archetype, hasTenant: this.resolver.hasTenant(service),

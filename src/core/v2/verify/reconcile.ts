@@ -14,7 +14,7 @@ function reconcile(ctx: VerifyContext, facts: ServiceFacts): void {
   for (const c of undeclared.calls) {
     emit("arch-declaration-missing", c.to, `'${service.name}' source reaches ${kindOf(c.to)} '${c.to}' but its pragma.ts does not declare it`, c);
   }
-  const reached = new Set(source.calls.map((c) => reachKey(c.to)));
+  const { reached } = source;
   for (const v of service.vendors) {
     if (!reached.has(`srn:res:${v.replace(/^srn:res:/, "")}`)) {
       emit("arch-declaration-stale", v, `'${service.name}' declares vendor '${v}' but no source reaches it`, service);

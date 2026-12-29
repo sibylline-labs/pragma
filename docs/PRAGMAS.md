@@ -143,7 +143,7 @@ Two families of `define*` names exist, read by the same name-based scanner:
 | Family | Names | Where they run | What they produce |
 |---|---|---|---|
 | Graph primitives (above) | `defineObject`, `defineEnvelope`, `defineDoor`, `defineClient`, `verifier`, `defineTransition` | Anywhere in service source | `obj`, `wire`, `door`, `calls` edges and `transitions[]` in the graph |
-| Directory descriptors | `defineEstate`, `defineService`, `defineZone`, `defineArchetype`, `defineDoor`, `defineClient`, `defineKey`, `defineDurableObject` | A directory's `pragma.ts` | A typed service, zone or estate descriptor |
+| Directory descriptors | `defineEstate`, `defineService`, `defineZone`, `defineArchetype`, `defineDoor`, `defineClient`, `defineKey`, `defineDurableObject` | A directory's `pragma.ts` | A typed service, zone or estate descriptor. A service's doors and clients also join the graph ([fields](PRAGMA-TS.md#doors-and-clients-in-the-graph)) |
 
 `defineEnvelope`, `defineTransition` and `verifier` belong only to the graph family: `src/contracts/v2/define.ts` does not export them, so they never type a `pragma.ts` descriptor. `defineDoor` and `defineClient` appear in both: in a `pragma.ts` they type a service's `doors` and `clients`, and the returned value keeps its literal fields (`exposure`, `guards`, `money`, `mandateScope`, `queryObject`; `to`, `paymentRail`, `maxRetries`, `amountFrom`) so a consumer reading `defineService(...)` sees `"webhook"`, not `string`. At runtime each is an identity function that tags and freezes its argument; the scanner reads the call statically and never runs it.
 

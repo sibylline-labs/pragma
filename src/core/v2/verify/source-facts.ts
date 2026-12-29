@@ -19,7 +19,11 @@ export interface SourceKey {
 export interface ServiceSourceFacts {
   readonly calls: readonly SourceCall[];
   readonly keys: readonly SourceKey[];
+  /** `reachKey`s the service calls, from itself or one of its doors. */
+  readonly reached: ReadonlySet<string>;
 }
+
+export const NO_SOURCE_FACTS: ServiceSourceFacts = { calls: [], keys: [], reached: new Set() };
 
 const SVC = "srn:svc:";
 const CLIENT_VIAS: readonly string[] = ["binding", "https", "queue:push", "ws"];
@@ -41,8 +45,17 @@ export function vendorOf(to: string): string | null {
 export function sourceFactsOf(graph: GraphV1): ReadonlyMap<string, ServiceSourceFacts> {
   const calls = new Map<string, SourceCall[]>();
   const keys = new Map<string, SourceKey[]>();
+  const inSource = new Map<string, Set<string>>();
+  const inPragma = new Map<string, Set<string>>();
   const push = <T>(m: Map<string, T[]>, k: string, v: T): void => void (m.get(k)?.push(v) ?? m.set(k, [v]));
   for (const e of graph.edges) {
+    const caller = e.type === "calls" && (e.from.startsWith(SVC) || e.from.startsWith("srn:door:")) ? reachKey(e.from).slice(SVC.length) : null;
+    if (caller !== null) {
+      const reach = e.provenance === "declared" ? inPragma : inSource;
+      reach.set(caller, (reach.get(caller) ?? new Set()).add(reachKey(e.to)));
+      // The projection of a declaration is not evidence of what source does.
+      if (e.provenance === "declared") continue;
+    }
     if (!e.from.startsWith(SVC)) continue;
     const service = e.from.slice(SVC.length);
     const at = e.declarations[0] ?? { path: "", line: 1 };
@@ -53,7 +66,10 @@ export function sourceFactsOf(graph: GraphV1): ReadonlyMap<string, ServiceSource
     }
   }
   const out = new Map<string, ServiceSourceFacts>();
-  for (const name of new Set([...calls.keys(), ...keys.keys()])) out.set(name, { calls: calls.get(name) ?? [], keys: keys.get(name) ?? [] });
+  for (const name of new Set([...inSource.keys(), ...inPragma.keys(), ...keys.keys()])) {
+    // A service that declares no client in source has its pragma.ts as the only declaration to go by.
+    out.set(name, { calls: calls.get(name) ?? [], keys: keys.get(name) ?? [], reached: inSource.get(name) ?? inPragma.get(name) ?? new Set() });
+  }
   return out;
 }
 
@@ -65,8 +81,8 @@ export function declaredReach(service: ParsedService): ReadonlySet<string> {
 }
 
 /** Source calls and keys with no declaration, so the archetype rules judge them as they judge declared ones. */
-export function undeclaredOf(service: ParsedService, facts: ServiceSourceFacts | undefined): ServiceSourceFacts {
-  if (!facts || service.planned !== undefined) return { calls: [], keys: [] };
+export function undeclaredOf(service: ParsedService, facts: ServiceSourceFacts | undefined): Pick<ServiceSourceFacts, "calls" | "keys"> {
+  if (!facts || service.planned !== undefined) return NO_SOURCE_FACTS;
   const reach = declaredReach(service);
   const declaredKeys = new Set(service.keys.map((k) => k.name));
   const seen = new Set<string>();

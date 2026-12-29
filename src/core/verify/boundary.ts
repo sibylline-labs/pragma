@@ -68,7 +68,7 @@ export function verifyBoundary(workspace: ParsedWorkspaceV1, assembled: Assemble
           message: `Door '${door.door}' declares exposure='${door.authoredExposure}' but ${infra.exposure.because}`,
           fix: `Expose a route/domain in ${infra.configFile} or update the door exposure`,
         });
-      } else if (door.authoredExposure === derived) {
+      } else if (door.authoredExposure === derived && !door.declared) {
         findings.push({
           gate: "G-Boundary",
           slug: "via-config-mismatch",
@@ -118,7 +118,7 @@ export function verifyBoundary(workspace: ParsedWorkspaceV1, assembled: Assemble
           message: `Client '${client.symbol}' declares via='binding' to '${client.to}' but ${infra.configFile} has no matching service binding`,
           fix: `Add a service binding to '${targetSvc ?? client.to}' in ${infra.configFile} or use via='https'`,
         });
-      } else {
+      } else if (!client.declared) {
         findings.push({
           gate: "G-Boundary",
           slug: "via-config-mismatch",

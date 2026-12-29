@@ -59,6 +59,8 @@ export interface ParsedDoorMint {
 }
 
 export interface ParsedDoorDecl {
+  /** Set when a `pragma.ts` declares it and no source primitive does. */
+  readonly declared?: true;
   readonly door: string;
   readonly service: string;
   readonly file: string;
@@ -78,6 +80,8 @@ export interface ParsedDoorDecl {
 }
 
 export interface ParsedClientDecl {
+  /** Set when a `pragma.ts` declares it and no source primitive does. */
+  readonly declared?: true;
   readonly from: string;
   readonly to: string;
   readonly service: string;
