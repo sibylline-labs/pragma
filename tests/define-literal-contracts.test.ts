@@ -28,6 +28,7 @@ test("defineService keeps literal door contract fields", () => {
   expect(svc.doors?.pay.exposure).toBe("webhook");
 });
 
+// admits: same type-only failure mode for client `to`/`paymentRail`/`maxRetries`/`amountFrom`; only `bun run typecheck` sees it.
 test("defineService keeps literal client contract fields", () => {
   const charge = defineClient({
     to: "srn:svc:ledger",
@@ -44,6 +45,7 @@ test("defineService keeps literal client contract fields", () => {
   expect(svc.clients?.charge.maxRetries).toBe(3);
 });
 
+// admits: inline `_tag`-carrying doors/clients bypass defineDoor, so `const` on defineService itself must keep their literals; only `bun run typecheck` sees it.
 test("inline door and client literals survive defineService", () => {
   const svc = defineService("inline", {
     archetype,
