@@ -4,8 +4,8 @@
  */
 
 import {
-  baseObjectSrn, cronResSrn, doorSrn, isSrnKind, isValidProbeSpec, isValidSrn, srnOwner, srnVersionOf, stripSrnVersion, svcSrn,
-  V1_FIELD_BOUNDS, V1AnchorSrnSchema, V1TtlSecondsSchema, type TrustAnchorLeaf, type V1OpenReason,
+  baseObjectSrn, combineAllOf, cronResSrn, doorSrn, isSrnKind, isValidProbeSpec, isValidSrn, srnOwner, srnVersionOf, stripSrnVersion, svcSrn,
+  V1_FIELD_BOUNDS, V1AnchorSrnSchema, V1TtlSecondsSchema, type TrustAnchorExpr, type TrustAnchorLeaf, type V1OpenReason,
 } from "../../contracts/index";
 import type { AnchorSpec, OpenSpec } from "../../contracts/v2/descriptors";
 import type { ParsedClientDecl, ParsedDoorDecl, ParsedWorkspaceV1 } from "../parse/ir";
@@ -108,9 +108,9 @@ const sameTarget = (a: string, b: string): boolean =>
   a === b || (srnOwner(a) === srnOwner(b) && ((isSrnKind(a, "svc") && isSrnKind(b, "door")) || (isSrnKind(a, "door") && isSrnKind(b, "svc"))));
 
 /** Source wins a boundary declared twice, but only `pragma.ts` can declare an anchor, so that carries over. */
-function merge<T extends { readonly anchor?: TrustAnchorLeaf }>(source: readonly T[], declared: readonly T[], same: (a: T, b: T) => boolean): T[] {
+function merge<T extends { readonly anchor?: TrustAnchorExpr }>(source: readonly T[], declared: readonly T[], same: (a: T, b: T) => boolean): T[] {
   const anchored = source.map((x) => {
-    const anchor = declared.find((d) => d.anchor && same(d, x))?.anchor;
+    const anchor = combineAllOf(declared.filter((d) => same(d, x)).map((d) => d.anchor));
     return anchor ? { ...x, anchor } : x;
   });
   return [...anchored, ...declared.filter((d) => !source.some((x) => same(d, x)))];

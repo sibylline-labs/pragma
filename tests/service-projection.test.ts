@@ -158,7 +158,17 @@ describe("declared anchors in GraphV1", () => {
     expect(g.anchors(MAIL_EDGE)).toEqual(mail);
   });
 
-  // admits: boundary: a probe nothing can run would otherwise silence trust-unanchored-path
+  // admits: algorithmic: a source call to the service covers two declared door calls, and keeping one anchor drops the other
+  test("one source client keeps the anchor of every declared client it replaces", () => {
+    const two = service("jobs", `clients: {
+      read: defineClient({ to: "srn:door:vault/read", ${anchor("srn:res:acme/read")} }),
+      write: defineClient({ to: "srn:door:vault/write", ${anchor("srn:res:acme/write")} }),
+    },`);
+    const g = project({ ...SHARED, "apps/jobs/pragma.ts": two, "apps/jobs/src/x.ts": `defineClient({ to: "srn:svc:vault" });` });
+    expect(g.anchors("calls:srn:svc:jobs->srn:svc:vault")).toMatchObject({ allOf: [{ srn: "srn:res:acme/read" }, { srn: "srn:res:acme/write" }] });
+  });
+
+  // admits: boundary-io: a probe nothing can run would otherwise silence trust-unanchored-path
   test("an anchor with an unrunnable probe anchors nothing", () => {
     const g = project({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED.replace("deploy:mailer/service/mailer", "trust me") });
     expect(g.anchors(MAIL_EDGE)).toBeNull();
