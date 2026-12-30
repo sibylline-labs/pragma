@@ -56,12 +56,14 @@ export function sourceFactsOf(graph: GraphV1): ReadonlyMap<string, ServiceSource
       // The projection of a declaration is not evidence of what source does.
       if (e.provenance === "declared") continue;
     }
-    if (!e.from.startsWith(SVC)) continue;
-    const service = e.from.slice(SVC.length);
+    // A client written from a door is the door's service calling out.
+    const fromDoor = e.type === "calls" && e.from.startsWith("srn:door:");
+    if (!e.from.startsWith(SVC) && !fromDoor) continue;
+    const service = reachKey(e.from).slice(SVC.length);
     const at = e.declarations[0] ?? { path: "", line: 1 };
     if (e.type === "reads") {
       push(keys, service, { name: e.to.slice(e.to.lastIndexOf("/") + 1), file: at.path, line: at.line });
-    } else if (reachKey(e.to) !== e.from) {
+    } else if (reachKey(e.to) !== reachKey(e.from)) {
       push(calls, service, { to: e.to, ...(CLIENT_VIAS.includes(e.via) ? { via: e.via as ParsedClient["via"] } : {}), file: at.path, line: at.line });
     }
   }
