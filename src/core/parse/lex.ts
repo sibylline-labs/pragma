@@ -6,6 +6,10 @@
  * Returns null when a string, template literal or block comment is still open at end
  * of file, or a bracket never closes, so a caller can fail closed instead of reading half
  * a module.
+ *
+ * JSX is read by element state: a tag's `/` is punctuation, and text between tags is skipped
+ * so an apostrophe in it cannot open a string. When that reading leaves an element open
+ * (the source was plain TypeScript with a generic arrow, say), it is read again without JSX.
  */
 
 export type LexKind = "ident" | "string" | "template" | "number" | "punct" | "regex";
@@ -51,11 +55,29 @@ const decodeJsEscape = (source: string, k: number): { readonly ch: string; reado
 };
 
 export function lexTs(source: string): LexTok[] | null {
-  return lexFrom(source, 0, 1, 0)?.toks ?? null;
+  return (lexFrom(source, 0, 1, 0, true) ?? lexFrom(source, 0, 1, 0, false))?.toks ?? null;
+}
+
+interface JsxFrame {
+  /** `tag`: inside `<…>`; `kids`: between an opening and its closing tag. */
+  phase: "tag" | "kids";
+  /** Bracket depth the element sits at, so braces inside it are told apart from its own `>`. */
+  readonly depth: number;
+  closing: boolean;
+}
+
+/** True when the `<` at `at` opens a JSX element rather than a comparison or a generic arrow. */
+function opensJsxElement(source: string, at: number): boolean {
+  const m = /^<(?:[A-Za-z_$][\w$.:-]*)?\s*/.exec(source.slice(at, at + 200));
+  if (!m) return false;
+  const rest = source.slice(at + m[0].length, at + 200);
+  if (/^extends\b/.test(rest) && m[0].length > 1) return false;
+  if (rest.startsWith(">")) return !/^>\s*\(/.test(rest);
+  return /^[/{A-Za-z_$]/.test(rest);
 }
 
 /** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
-function lexFrom(source: string, from: number, fromLine: number, nesting: number): { readonly toks: LexTok[]; readonly end: number } | null {
+function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsxOn: boolean): { readonly toks: LexTok[]; readonly end: number } | null {
   if (nesting > MAX_TEMPLATE_NESTING) return null;
   const toks: LexTok[] = [];
   const n = source.length;
@@ -63,6 +85,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
   let line = fromLine;
   let regexAllowed = true;
   let depth = 0;
+  const frames: JsxFrame[] = [];
 
   const advance = (to: number): void => {
     for (let k = i; k < to; k++) if (source.charCodeAt(k) === 10) line++;
@@ -71,6 +94,21 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
 
   while (i < n) {
     const ch = source[i]!;
+    const top = frames[frames.length - 1];
+    if (top?.phase === "kids" && depth === top.depth && ch !== "{") {
+      const next = source[i + 1];
+      if (ch === "<" && next === "/") top.phase = "tag", top.closing = true;
+      else if (ch === "<" && next !== undefined && /[A-Za-z_$>]/.test(next)) frames.push({ phase: "tag", depth, closing: false });
+      else {
+        if (ch === "\n") line++;
+        i++;
+        continue;
+      }
+      toks.push({ kind: "punct", value: "<", line });
+      i++;
+      regexAllowed = false;
+      continue;
+    }
     if (ch === "\n") {
       line++;
       i++;
@@ -127,7 +165,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
           continue;
         }
         if (source[k] === "$" && source[k + 1] === "{") {
-          const sub = lexFrom(source, k + 2, at, nesting + 1);
+          const sub = lexFrom(source, k + 2, at, nesting + 1, jsxOn);
           if (!sub) return null;
           subs.push(sub.toks);
           for (let j = k; j < sub.end; j++) if (source.charCodeAt(j) === 10) at++;
@@ -145,7 +183,8 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
       regexAllowed = false;
       continue;
     }
-    if (ch === "/" && regexAllowed) {
+    const inTag = top?.phase === "tag" && depth === top.depth;
+    if (ch === "/" && regexAllowed && !inTag) {
       let k = i + 1;
       let inClass = false;
       while (k < n) {
@@ -180,7 +219,23 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
       regexAllowed = REGEX_AFTER_WORD.has(word);
       continue;
     }
-    if (ch === "}" && depth === 0 && nesting > 0) return { toks, end: i };
+    if (ch === "}" && depth === 0 && nesting > 0) return frames.length === 0 ? { toks, end: i } : null;
+    if (jsxOn && ch === "<" && regexAllowed && opensJsxElement(source, i)) {
+      frames.push({ phase: "tag", depth, closing: false });
+      toks.push({ kind: "punct", value: "<", line: startLine });
+      i++;
+      regexAllowed = false;
+      continue;
+    }
+    if (inTag && ch === ">") {
+      const selfClosed = !top.closing && toks[toks.length - 1]?.value === "/";
+      toks.push({ kind: "punct", value: ">", line: startLine });
+      i++;
+      if (top.closing || selfClosed) frames.pop();
+      else top.phase = "kids";
+      regexAllowed = false;
+      continue;
+    }
     const p3 = PUNCT3.find((p) => source.startsWith(p, i));
     const p2 = p3 === undefined ? PUNCT2.find((p) => source.startsWith(p, i)) : undefined;
     const p = p3 ?? p2 ?? ch;
@@ -190,7 +245,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     i += p.length;
     regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
   }
-  return depth === 0 && nesting === 0 ? { toks, end: n } : null;
+  return depth === 0 && nesting === 0 && frames.length === 0 ? { toks, end: n } : null;
 }
 
 /** A string literal token's value: a quoted string, or a template literal with no substitution. */
