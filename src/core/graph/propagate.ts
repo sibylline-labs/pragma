@@ -20,6 +20,11 @@ import {
   type V1Transition,
 } from "../../contracts/index";
 
+/** A service or door SRN: the only kinds whose `srnOwner` names a service (a `res:` owner is the platform). */
+function isServiceSideSrn(srn: string): boolean {
+  return srn.startsWith("srn:svc:") || srn.startsWith("srn:door:");
+}
+
 /** Compute derived `TrustAnchorExpr | null` for every minted object state via fixed-point walk. */
 export function computeStateAnchors(
   transitions: readonly V1Transition[],
@@ -160,9 +165,12 @@ export function propagateCallAnchors(
         continue;
       }
       if (edge.trust_anchors !== null) continue;
+      if (!isServiceSideSrn(edge.from)) continue;
       const fromSvc = srnOwner(edge.from);
       if (!fromSvc || servicesWithExternalDoor.has(fromSvc)) continue;
-      const incoming = [...callEdges.values()].filter((e) => srnOwner(e.to) === fromSvc && e.to !== edge.to);
+      const incoming = [...callEdges.values()].filter(
+        (e) => isServiceSideSrn(e.to) && srnOwner(e.to) === fromSvc && e.to !== edge.to,
+      );
       if (incoming.length > 0 && incoming.every((e) => e.trust_anchors !== null)) {
         const inherited = combineAnyOf(incoming.map((e) => e.trust_anchors));
         if (inherited) {
