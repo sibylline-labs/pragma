@@ -20,6 +20,9 @@ function graph(edges: readonly unknown[]): GraphV1 {
 const call = (from: string, to: string, via = "https") => ({
   id: `calls:srn:svc:${from}->${to}`, type: "calls", from: `srn:svc:${from}`, to, via, declarations: [{ path: `apps/${from}/src/x.ts`, line: 7 }],
 });
+const doorCall = (service: string, to: string, via = "https") => ({
+  id: `calls:srn:door:${service}/x->${to}`, type: "calls", from: `srn:door:${service}/x`, to, via, declarations: [{ path: `apps/${service}/src/door.ts`, line: 11 }],
+});
 const read = (from: string, name: string) => ({
   id: `reads:srn:svc:${from}->srn:secret:${from}/${name}`, type: "reads", from: `srn:svc:${from}`, to: `srn:secret:${from}/${name}`,
   declarations: [{ path: `apps/${from}/src/env.ts`, line: 3 }],
@@ -66,5 +69,24 @@ describe("source reconciliation", () => {
     const planned = { "apps/p/pragma.ts": svc("p", "Plane", `planned: "later", vendors: ["idp/service/login"]`) };
     expect(lint(planned, graph([]))).toEqual([]);
     expect(lint(files, undefined)).toEqual([]);
+  });
+  // admits: algorithmic: a source client written from a door was skipped, so isolatedFrom never judged a door reaching a forbidden service
+  test("a source client from a door is judged by isolatedFrom against the door's service", () => {
+    const files = { "apps/a/pragma.ts": svc("a", "Plane", `isolatedFrom: ["b"]`), "apps/b/pragma.ts": svc("b", "Open") };
+    const out = lint(files, graph([doorCall("a", "srn:door:b/rpc", "binding")]));
+    expect(out).toContain("arch-isolated-call|srn:door:b/rpc|apps/a/src/door.ts:11");
+  });
+
+  // admits: algorithmic: an undeclared vendor called from a door raised no arch-declaration-missing and no vendor rule
+  test("an undeclared vendor called from a door is reported and judged by the archetype", () => {
+    const out = lint({ "apps/a/pragma.ts": svc("a", "Plane") }, graph([doorCall("a", "srn:res:stripe/service/pay")]));
+    expect(out).toContain("arch-declaration-missing|srn:res:stripe/service/pay|apps/a/src/door.ts:11");
+    expect(out).toContain("arch-vendor-forbidden|stripe/service/pay|apps/a/src/door.ts:11");
+  });
+
+  // admits: algorithmic: a door calling its own service is not an outbound call and must stay unreported
+  test("a door calling its own service is not an undeclared call", () => {
+    const files = { "apps/a/pragma.ts": svc("a", "Plane") };
+    expect(lint(files, graph([doorCall("a", "srn:door:a/other", "binding")]))).toEqual([]);
   });
 });
