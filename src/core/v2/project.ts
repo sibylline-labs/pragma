@@ -4,10 +4,10 @@
  */
 
 import {
-  baseObjectSrn, cronResSrn, doorSrn, isSrnKind, isValidSrn, srnOwner, srnVersionOf, stripSrnVersion, svcSrn, V1_FIELD_BOUNDS,
-  type V1OpenReason,
+  baseObjectSrn, combineAllOf, cronResSrn, doorSrn, isSrnKind, isValidProbeSpec, isValidSrn, srnOwner, srnVersionOf, stripSrnVersion, svcSrn,
+  V1_FIELD_BOUNDS, V1AnchorSrnSchema, V1TtlSecondsSchema, type TrustAnchorExpr, type TrustAnchorLeaf, type V1OpenReason,
 } from "../../contracts/index";
-import type { OpenSpec } from "../../contracts/v2/descriptors";
+import type { AnchorSpec, OpenSpec } from "../../contracts/v2/descriptors";
 import type { ParsedClientDecl, ParsedDoorDecl, ParsedWorkspaceV1 } from "../parse/ir";
 import { normalizeCronTarget, normalizeQueueTarget } from "../parse/primitive-helpers";
 import type { ParsedClient, ParsedDoor, ParsedService } from "./ir";
@@ -52,6 +52,13 @@ const envelopeOf = (srn: string | undefined, versioned: Versioned): string | und
 const openOf = (open: OpenSpec | undefined): V1OpenReason | undefined =>
   open && open.because.trim() !== "" && open.because.length <= V1_FIELD_BOUNDS.because ? open : undefined;
 
+/** An anchor the graph cannot hold, or whose probe cannot run, anchors nothing. The `pragma.ts` gates report it. */
+function anchorOf(a: AnchorSpec | undefined): TrustAnchorLeaf | undefined {
+  if (!a || !V1AnchorSrnSchema.safeParse(a.srn).success || !isValidProbeSpec(a.probe)) return undefined;
+  const ttl = V1TtlSecondsSchema.safeParse(a.ttlSeconds);
+  return { srn: a.srn, probe: a.probe, ...(ttl.success ? { ttl_seconds: ttl.data } : {}) };
+}
+
 function doorSourceOf(d: ParsedDoor, service: string): string | undefined {
   const from = d.exposure === "cron" ? normalizeCronTarget(d.from ?? cronResSrn(service))
     : d.exposure === "queue" && d.from ? normalizeQueueTarget(d.from)
@@ -74,6 +81,7 @@ function projectDoor(d: ParsedDoor, service: string, versioned: Versioned): Pars
       guards: graphGuards(d.guards),
       open: openOf(d.open),
       impact_floor: d.impactFloor,
+      anchor: anchorOf(d.anchor),
     }),
   };
 }
@@ -90,6 +98,7 @@ function projectClient(c: ParsedClient, service: string, versioned: Versioned): 
       guards: graphGuards(c.guards),
       open: openOf(c.open),
       pin: c.pin,
+      anchor: anchorOf(c.anchor),
     }),
   };
 }
@@ -98,15 +107,23 @@ function projectClient(c: ParsedClient, service: string, versioned: Versioned): 
 const sameTarget = (a: string, b: string): boolean =>
   a === b || (srnOwner(a) === srnOwner(b) && ((isSrnKind(a, "svc") && isSrnKind(b, "door")) || (isSrnKind(a, "door") && isSrnKind(b, "svc"))));
 
+/** Source wins a boundary declared twice, but only `pragma.ts` can declare an anchor, so that carries over. */
+function merge<T extends { readonly anchor?: TrustAnchorExpr }>(source: readonly T[], declared: readonly T[], same: (a: T, b: T) => boolean): T[] {
+  const anchored = source.map((x) => {
+    const anchor = combineAllOf(declared.filter((d) => same(d, x)).map((d) => d.anchor));
+    return anchor ? { ...x, anchor } : x;
+  });
+  return [...anchored, ...declared.filter((d) => !source.some((x) => same(d, x)))];
+}
+
 /** A service marked `planned` has no source yet, so its boundaries stay out of the graph. */
 export function projectDeclaredServices(ws: ParsedWorkspaceV1, services: readonly ParsedService[]): ParsedWorkspaceV1 {
   const live = services.filter((s) => s.planned === undefined);
   if (live.length === 0) return ws;
   const versioned = versionsOf(ws);
-  const sourceDoors = new Set(ws.doors.map((d) => d.door));
-  const doors = live.flatMap((s) => s.doors.flatMap((d) => projectDoor(d, s.name, versioned) ?? []))
-    .filter((d) => !sourceDoors.has(d.door));
-  const clients = live.flatMap((s) => s.clients.flatMap((c) => projectClient(c, s.name, versioned) ?? []))
-    .filter((c) => !ws.clients.some((x) => x.service === c.service && sameTarget(x.to, c.to)));
-  return { ...ws, doors: [...ws.doors, ...doors], clients: [...ws.clients, ...clients] };
+  const doors = live.flatMap((s) => s.doors.flatMap((d) => projectDoor(d, s.name, versioned) ?? []));
+  const clients = live.flatMap((s) => s.clients.flatMap((c) => projectClient(c, s.name, versioned) ?? []));
+  const sameDoor = (a: ParsedDoorDecl, b: ParsedDoorDecl): boolean => a.door === b.door;
+  const sameCall = (a: ParsedClientDecl, b: ParsedClientDecl): boolean => a.service === b.service && sameTarget(a.to, b.to);
+  return { ...ws, doors: merge(ws.doors, doors, sameDoor), clients: merge(ws.clients, clients, sameCall) };
 }
