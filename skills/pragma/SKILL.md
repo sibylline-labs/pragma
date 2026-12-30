@@ -59,7 +59,7 @@ Use `verifier` / `defineTransition` (or `defineDoor.mints`) with boolean `allOf`
 A `pragma.ts` declares a service (`defineService`), the archetype it must obey (`defineArchetype`) or limits on a subtree (`defineZone`). Rules cascade from the root to the service to every enclosing zone.
 
 - Write literals and declared symbols only. A spread, variable or unknown field fails as `pragma-ts-unreadable`.
-- Fix a finding by moving the code to the service that may do it. Use `// @pragma-allow <slug>: <reason>` on the line or the line above only for a real exception, and only where the archetype allows overrides.
+- Fix a finding by moving the code to the service that may do it. Use `// @pragma-allow <slug>: <reason>` (`# @pragma-allow …` in `.py` files) on the line or the line above only for a real exception, and only where the archetype allows overrides.
 - Never add a `pragma.yaml`, `eris.yaml` or `pragma.boundaries.yaml`; they fail as `yaml-manifest-deprecated`.
 
 ## Verify Before Opening a PR

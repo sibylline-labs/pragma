@@ -3,6 +3,7 @@
 import type { EstateSpec, HalCandidateSpec, HalHydratorSpec, PropertyPackSpec, ZoneSpec } from "../../contracts/v2/descriptors";
 import { findPrimitiveCalls, type PrimitiveCallSite } from "../parse/expr-eval";
 import { lexTs, type LexTok } from "../parse/lex";
+import { lexPy } from "../parse/py-lex";
 import type { AllowComment, ParsedEstate, ParsedHydrator, ParsedPack, ParsedZone, PragmaFile, Ref } from "./ir";
 import { dirName } from "./paths";
 import { readArchetype, readTenant, readZoneArchetype } from "./read-archetype";
@@ -21,10 +22,23 @@ const HYDRATOR: FieldsOf<HalHydratorSpec> = { name: true, candidates: true };
 const CANDIDATE: FieldsOf<HalCandidateSpec> = { rel: true, door: true, requiredGuards: true };
 
 const ALLOW_RE = /(?:^|\s)\/\/\s*@pragma-allow\s+([a-z0-9-]+)\s*:\s*(\S.*)$/;
+const PY_ALLOW_RE = /^#\s*@pragma-allow\s+([a-z0-9-]+)\s*:\s*(\S.*)$/;
 
-/** `// @pragma-allow <slug>: <reason>` comments. One without a reason does not count. */
+/**
+ * `// @pragma-allow <slug>: <reason>` comments, and `# @pragma-allow <slug>: <reason>` in `.py`
+ * files. One without a reason does not count; a marker inside a Python string is not a comment.
+ */
 export function readAllows(source: string, file: string): AllowComment[] {
   if (!source.includes("@pragma-allow")) return [];
+  if (file.endsWith(".py")) {
+    const lex = lexPy(source);
+    if (!lex) return [];
+    const lines = new Map([...lex.comments, ...lex.inlineComments]);
+    return [...lines].sort((a, b) => a[0] - b[0]).flatMap(([line, text]) => {
+      const m = PY_ALLOW_RE.exec(text.trim());
+      return m ? [{ slug: m[1]!, reason: m[2]!.trim(), file, line }] : [];
+    });
+  }
   return source.split(/\r?\n/).flatMap((text, i) => {
     const m = ALLOW_RE.exec(text);
     return m ? [{ slug: m[1]!, reason: m[2]!.trim(), file, line: i + 1 }] : [];
