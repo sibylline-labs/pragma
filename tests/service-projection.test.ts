@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assembleV1Graph, diffV1Graphs, verifyV1, verifyV2 } from "../src/core/index";
+import type { V1Observations } from "../src/contracts/index";
 import { loadV1Workspace, loadV2Workspace } from "../src/io/index";
 
 const dirs: string[] = [];
@@ -10,13 +11,18 @@ afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 type Files = Readonly<Record<string, string>>;
 
-function read(files: Files) {
+function tree(files: Files): string {
   const root = mkdtempSync(join(tmpdir(), "projection-"));
   dirs.push(root);
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     writeFileSync(join(root, rel), text);
   }
+  return root;
+}
+
+function read(files: Files) {
+  const root = tree(files);
   const ws = loadV1Workspace(root, { sourceName: "acme" });
   const assembled = assembleV1Graph(ws);
   const kernel = verifyV2(loadV2Workspace(root), { graph: assembled.graph, nowMs: 0 });
@@ -104,5 +110,58 @@ describe("defineService doors and clients in GraphV1", () => {
     expect(two.slugs).toContain("contract-version-mismatch|defineClient");
     const planned = read({ ...SHARED, "apps/jobs/pragma.ts": service("jobs", `planned: "next quarter", ${DOORS}`) });
     expect(planned.graph.nodes.filter((n) => n.kind === "door" && n.owner === "jobs" && n.provenance === "declared")).toEqual([]);
+  });
+});
+
+const anchor = (srn: string) => `anchor: { srn: "${srn}", probe: "deploy:${srn.slice("srn:res:".length)}", ttlSeconds: 180, onStale: "freeze" }`;
+const ANCHORED = service("jobs", `vendors: ["mailer/service/mailer"], doors: {
+  sweep: defineDoor({ door: "srn:door:jobs/sweep", exposure: "cron", accepts: ["srn:obj:acme/tick#due"], ${anchor("srn:res:acme/schedule")} }),
+}, clients: {
+  mailer: defineClient({ to: "srn:res:mailer/service/mailer", via: "https", ${anchor("srn:res:mailer/service/mailer")} }),
+},`);
+const CRON_EDGE = "calls:srn:res:cloudflare/cron/jobs->srn:door:jobs/sweep";
+const MAIL_EDGE = "calls:srn:svc:jobs->srn:res:mailer/service/mailer";
+
+describe("declared anchors in GraphV1", () => {
+  const project = (files: Files, observations?: V1Observations) => {
+    const { graph } = assembleV1Graph(loadV1Workspace(tree(files), { sourceName: "acme" }), { observations });
+    return {
+      node: (id: string) => graph.nodes.find((n) => n.id === id),
+      anchors: (id: string) => graph.edges.flatMap((e) => (e.id === id && e.type === "calls" ? [e.trust_anchors] : []))[0],
+    };
+  };
+  const mail = { srn: "srn:res:mailer/service/mailer", probe: "deploy:mailer/service/mailer", ttl_seconds: 180 };
+  const schedule = { srn: "srn:res:acme/schedule", probe: "deploy:acme/schedule", ttl_seconds: 180 };
+
+  // admits: integration: the anchor was parsed and then dropped, so the resource had no probe and the call no anchor
+  test("a client and a door anchor describe their resource and anchor the edge they draw", () => {
+    const g = project({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED });
+    expect(g.node(mail.srn)).toMatchObject({ probe: mail.probe, ttl_seconds: 180 });
+    expect(g.node(schedule.srn)).toMatchObject({ probe: schedule.probe, ttl_seconds: 180 });
+    expect(g.anchors(MAIL_EDGE)).toEqual(mail);
+    expect(g.anchors(CRON_EDGE)).toEqual(schedule);
+  });
+
+  // admits: algorithmic: observations must reach both the node and the edge leaf, or a stale anchor reads as unobserved
+  test("observations overlay the node and the edge", () => {
+    const seen = { observed: true, observed_at: "2026-01-01T00:00:00Z", stale: false, deploy_sha: "a".repeat(40), env: "prod" };
+    const g = project({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED }, { anchors: [{ srn: mail.srn, ...seen }, { srn: schedule.srn, ...seen }], service_envs: {} });
+    expect(g.node(mail.srn)).toMatchObject(seen);
+    expect(g.node(schedule.srn)).toMatchObject(seen);
+    expect(g.anchors(MAIL_EDGE)).toEqual({ ...mail, ...seen });
+    expect(g.anchors(CRON_EDGE)).toEqual({ ...schedule, ...seen });
+  });
+
+  // admits: algorithmic: the source declaration wins the dedupe and source cannot express an anchor, so it would be lost
+  test("a client also declared in source keeps the pragma.ts anchor", () => {
+    const g = project({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED, "apps/jobs/src/x.ts": `defineClient({ to: "srn:res:mailer/service/mailer" });` });
+    expect(g.anchors(MAIL_EDGE)).toEqual(mail);
+  });
+
+  // admits: boundary: a probe nothing can run would otherwise silence trust-unanchored-path
+  test("an anchor with an unrunnable probe anchors nothing", () => {
+    const g = project({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED.replace("deploy:mailer/service/mailer", "trust me") });
+    expect(g.anchors(MAIL_EDGE)).toBeNull();
+    expect(g.node(mail.srn)?.probe).toBeUndefined();
   });
 });

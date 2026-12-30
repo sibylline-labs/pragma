@@ -5,6 +5,7 @@
 
 import type {
   TrustAnchorExpr,
+  TrustAnchorLeaf,
   V1DoorExposure,
   V1EnvelopeRefusal,
   V1Finding,
@@ -77,6 +78,8 @@ export interface ParsedDoorDecl {
   readonly open?: V1OpenReason;
   readonly impact_floor?: V1ImpactFloor;
   readonly mints?: readonly ParsedDoorMint[];
+  /** Declared by a `pragma.ts`; lands on the edge this door draws from its queue or schedule. */
+  readonly anchor?: TrustAnchorLeaf;
 }
 
 export interface ParsedClientDecl {
@@ -97,6 +100,8 @@ export interface ParsedClientDecl {
   readonly guards?: readonly string[];
   readonly open?: V1OpenReason;
   readonly pin?: string;
+  /** Declared by a `pragma.ts`. */
+  readonly anchor?: TrustAnchorLeaf;
 }
 
 export interface ParsedReadDecl {

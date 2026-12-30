@@ -12,7 +12,6 @@ import {
   collectAnchorLeaves,
   displayNameOfSrn,
   GraphV1Schema,
-  freshnessOf,
   isCronResSrn,
   isQueueResSrn,
   normalizeAnchorExpr,
@@ -39,6 +38,7 @@ import {
 import { deriveClientVia } from "../parse/infra";
 import type { ParsedClientDecl, ParsedWorkspaceV1 } from "../parse/ir";
 import { ensureNode, mergeGuards, mergeRefusals, sortDecls, sortUnique } from "./assemble-helpers";
+import { applyLeafToNode, declaredAnchors, seedDeclaredAnchors } from "./declared-anchors";
 import { computeStateAnchors, propagateCallAnchors } from "./propagate";
 
 export interface AssembleOptions {
@@ -189,19 +189,10 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
     }
   }
 
-  for (const t of transitions) {
-    for (const leaf of collectAnchorLeaves(t.anchor)) {
-      const n = ensureNode(nodes, leaf.srn, "derived");
-      if (n && n.kind === "res") {
-        nodes.set(leaf.srn, {
-          ...n, ...(leaf.probe ? { probe: leaf.probe } : {}),
-          ...(leaf.observed !== undefined ? { observed: leaf.observed } : {}),
-          ...(leaf.env ? { env: leaf.env } : {}),
-          ...freshnessOf(leaf, n),
-        });
-      }
-    }
-  }
+  // Declared first: where a transition names the same resource, the transition's values win.
+  const declared = declaredAnchors(workspace, obsMap);
+  for (const { leaf } of declared) applyLeafToNode(nodes, leaf);
+  for (const t of transitions) for (const leaf of collectAnchorLeaves(t.anchor)) applyLeafToNode(nodes, leaf);
 
   const buckets = new Map<string, ParsedClientDecl[]>();
   for (const c of workspace.clients) {
@@ -255,6 +246,7 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
 
   const stateAnchors = computeStateAnchors(transitions, nodes);
   propagateCallAnchors(callEdges, nodes, stateAnchors);
+  seedDeclaredAnchors(callEdges, declared);
 
   const graph = GraphV1Schema.parse({
     schema_version: SCHEMA_VERSION_V1,
