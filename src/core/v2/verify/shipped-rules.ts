@@ -126,12 +126,16 @@ function isSelect(text: string): boolean {
   return false;
 }
 
-/** Tagged `sql` and `Prisma.sql` templates bind their substitutions as parameters. */
+/**
+ * Tagged `sql` and `Prisma.sql` templates bind their substitutions as parameters, with or without
+ * a single-name type argument as in sql<Row>`...`.
+ */
 function isBoundTemplate(toks: readonly LexTok[], i: number): boolean {
-  const tag = toks[i - 1];
-  if (tag?.kind !== "ident" || tag.value !== "sql") return false;
-  if (!isMember(toks[i - 2])) return true;
-  return isPunct(toks[i - 2], ".") && toks[i - 3]?.kind === "ident" && toks[i - 3]!.value === "Prisma" && !isMember(toks[i - 4]);
+  const typed = isPunct(toks[i - 1], ">") && toks[i - 2]?.kind === "ident" && isPunct(toks[i - 3], "<");
+  const tag = i - (typed ? 4 : 1);
+  if (toks[tag]?.kind !== "ident" || toks[tag]!.value !== "sql") return false;
+  if (!isMember(toks[tag - 1])) return true;
+  return isPunct(toks[tag - 1], ".") && toks[tag - 2]?.kind === "ident" && toks[tag - 2]!.value === "Prisma" && !isMember(toks[tag - 3]);
 }
 
 function rawSqlTemplates(toks: readonly LexTok[]): readonly number[] {

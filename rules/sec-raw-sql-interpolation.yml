@@ -21,8 +21,27 @@ rule:
     - has:
         kind: template_substitution
     - not:
-        inside:
-          kind: call_expression
-          has:
-            field: function
-            regex: ^(?:sql|Prisma\.sql)$
+        any:
+          - inside:
+              kind: call_expression
+              has:
+                field: function
+                regex: ^(?:sql|Prisma\.sql)$
+          # A type argument makes the tag parse as `(sql < Row) > template`, so read the comparison.
+          - inside:
+              field: right
+              kind: binary_expression
+              all:
+                - has:
+                    field: operator
+                    regex: ^>$
+                - has:
+                    field: left
+                    kind: binary_expression
+                    all:
+                      - has:
+                          field: operator
+                          regex: ^<$
+                      - has:
+                          field: left
+                          regex: ^(?:sql|Prisma\.sql)$
