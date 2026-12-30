@@ -35,7 +35,7 @@ const SHAPES = [
   "const a = x === cfg.secret!;", "const a = cfg.secret! === x;", "const a = x === cfg.secret as string;", "if (x) secret === y\nfoo()",
   "const a = foo(\n  1).secret\n  === x;", "const a = { k: secret === b, l: [apiKey !== c] };", "const a = (p: string) => p === secret;",
   "const a = `${x.secret === y}`;", "// x.secret === y\nconst a = 'x.secret === y';",
-  "const a = db.sql`SELECT a FROM ${t}`;", "const a = Prisma.sql`SELECT a FROM ${t}`;", "const a = sql(`SELECT a FROM ${t}`);",
+  "const a = db.sql`SELECT a FROM ${t}`;", "const a = Prisma.sql`SELECT a FROM ${t}`;", "const a = sql(`SELECT a FROM ${t}`);", "const a = sql<Row>`SELECT a FROM ${t}`;", "const a = Prisma.sql<Row>`SELECT a FROM ${t}`;", "const a = sql<Row>(`SELECT a FROM ${t}`);",
   "const a = `x ${`SELECT a FROM ${t}`} y`;", "const a = `SELECT a FROM ${t.replace(/'/g, \"''\")}`;", "const a = `SELECT a FROM t`;",
   "const a = `SELECT${c} FROM t`;", "const a = `SELECT a FROMAGE ${t}`;", "const a = `\n  update ${t}\n  set a = 1`;", "const a = `insert into ${t}`;",
   "const a = `${ids.map((i) => { return `'${i}'`; })} GROUP BY ${c}`;",

@@ -7,9 +7,14 @@ valid:
   - const msg = `hello ${userName}`;
   - const fix = `Expose a route in ${configFile} or update the door exposure`;
   - const q = sql`SELECT id FROM items WHERE name = ${term}`;
+  - const q = sql<Row>`SELECT id FROM items WHERE name = ${term}`;
+  - const q = Prisma.sql<Row>`SELECT id FROM items WHERE name = ${term}`;
 invalid:
   - db.exec(`delete from ${tableName} where id = 1`);
   - db.query(`SELECT ${userColumn} FROM property_definitions WHERE name = $1`, [term]);
   - db.exec(`DELETE FROM ${tableName} WHERE id = 1`);
   - db.exec(`UPDATE ${tableName} SET active = 1 WHERE id = $1`, [id]);
   - db.all(`SELECT id FROM users ORDER BY ${sortCol}`);
+  - const q = sql(`SELECT id FROM items WHERE name = ${term}`);
+  - const q = sql<Row>(`SELECT id FROM items WHERE name = ${term}`);
+  - const q = db.sql<Row>`SELECT id FROM items WHERE name = ${term}`;

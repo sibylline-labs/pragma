@@ -102,7 +102,7 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 export default defineEstate({ name: "olympus", packs: [ArchPropertyPack] });
 ```
 
-It provides `EdgeGateway`, `OrgPlane`, `DomainWorker`, `IngestWorker` and `Bff` archetypes, the `LiquidZone` zone archetype and the `OrgTenant` tenant. `OrgPlane` and `DomainWorker` attach two ast-grep rules: `sec-empty-secret-compare` (no `==`/`===` on secrets; use a constant-time helper that fails closed) and `sec-raw-sql-interpolation` (no `${}` inside SQL template strings). The second reads upper-case `SELECT`, `ORDER BY` and `GROUP BY`, so lower-case SQL of those forms is not caught. Import the data from `@sibylline-labs/pragma/arch`.
+It provides `EdgeGateway`, `OrgPlane`, `DomainWorker`, `IngestWorker` and `Bff` archetypes, the `LiquidZone` zone archetype and the `OrgTenant` tenant. `OrgPlane` and `DomainWorker` attach two ast-grep rules: `sec-empty-secret-compare` (no `==`/`===` on secrets; use a constant-time helper that fails closed) and `sec-raw-sql-interpolation` (no `${}` inside SQL template strings). The second reads upper-case `SELECT`, `ORDER BY` and `GROUP BY`, so lower-case SQL of those forms is not caught. Tagged `sql` and `Prisma.sql` templates are exempt, including one with a single-name type argument such as sql<Row>`...`, because they bind substitutions as parameters; `sql(...)` called with an interpolated template is still reported. Import the data from `@sibylline-labs/pragma/arch`.
 
 `FinancePropertyPack` (`@sibylline-labs/pragma/finance`) ships and resolves the same way; list it beside the architecture pack:
 
