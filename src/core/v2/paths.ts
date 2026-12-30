@@ -30,7 +30,7 @@ export function isTestRelPath(relPath: string): boolean {
   );
 }
 
-export type RepoFileKind = "pragma" | "yaml-manifest" | "infra" | "source";
+export type RepoFileKind = "pragma" | "yaml-manifest" | "infra" | "source" | "python";
 
 /** What the kernel reads a file as, or null when it does not read it. */
 export function classifyRepoFile(path: string, includeTests = false): RepoFileKind | null {
@@ -41,5 +41,6 @@ export function classifyRepoFile(path: string, includeTests = false): RepoFileKi
   if (name === PRAGMA_FILE) return "pragma";
   if (YAML_MANIFESTS.has(name)) return "yaml-manifest";
   if ((INFRA_FILES as readonly string[]).includes(name)) return "infra";
+  if (name.endsWith(".py")) return "python";
   return SOURCE_RE.test(name) && !/\.d\.[cm]?ts$/.test(name) ? "source" : null;
 }

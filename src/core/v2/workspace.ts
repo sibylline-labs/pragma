@@ -31,7 +31,7 @@ function enclosingZones(zones: readonly ParsedZone[], path: string): readonly Pa
 }
 
 export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: ParseV2Options = {}): V2Workspace {
-  const groups: Record<RepoFileKind, { path: string; source: string }[]> = { pragma: [], "yaml-manifest": [], infra: [], source: [] };
+  const groups: Record<RepoFileKind, { path: string; source: string }[]> = { pragma: [], "yaml-manifest": [], infra: [], source: [], python: [] };
   for (const raw of Object.keys(files).sort()) {
     const path = toPosix(raw).replace(/^(?:\.?\/)+/, "");
     const kind = classifyRepoFile(path, opts.includeTests);
@@ -64,6 +64,9 @@ export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: 
       infraProblems.push({ file: path, line: 1, symbol: caller, what: err.message, service: caller });
     }
   }
+
+  // Python sources are read for override comments only.
+  for (const { path, source } of pragmaFiles.length > 0 ? groups.python : []) allows.push(...readAllows(source, path));
 
   const sources: SourceUnit[] = [];
   const sourceProblems: ReadProblem[] = [];

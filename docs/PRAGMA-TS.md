@@ -169,7 +169,7 @@ The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }
 Archetypes that list `sec-empty-secret-compare` or `sec-raw-sql-interpolation` in `ast.astGrepRules` have them checked here too, with the same findings `pragma lint` gets from ast-grep. Three differences:
 
 - Any other rule file is not run. Compare `astGrepPlan(parseV2Workspace(files))` with `IN_MEMORY_AST_GREP_RULES` to list the rules that were left out.
-- `// ast-grep-ignore` comments have no effect. Use `// @pragma-allow arch-ast-rule-violation: <reason>`.
+- `// ast-grep-ignore` comments have no effect. Use `// @pragma-allow arch-ast-rule-violation: <reason>`. In a `.py` file the comment is `# @pragma-allow arch-ast-rule-violation: <reason>`; a marker inside a string is not a comment.
 - `{ astGrepHits }` replaces the built-in matching with hits from a host that ran ast-grep.
 
 ### GitHub Actions workflows
