@@ -165,7 +165,7 @@ export class Evaluator {
       if (s.t === "return") return { kind: "return", value: this.eval(s.e, scope) };
       if (s.t === "break") return { kind: "break" };
       if (s.t === "block") flow = this.run(s.body, new Scope(scope));
-      else if (s.t === "if") flow = this.run(this.truthy(this.eval(s.test, scope), s.line) ? s.yes : s.no, new Scope(scope));
+      else if (s.t === "if") flow = this.run(this.truthy(s.test, scope, s.line) ? s.yes : s.no, new Scope(scope));
       else if (s.t === "switch") flow = this.runSwitch(s, scope);
       else if (s.t !== "const") throw new ConfigUnreadable(`line ${s.line}: ${s.t === "unsupported" ? s.what : `\`${s.t}\``} is outside the static subset`);
       if (flow !== null) return flow;
@@ -189,8 +189,28 @@ export class Evaluator {
     return v;
   }
 
-  private truthy(v: unknown, line: number): boolean {
-    return Boolean(this.known(v, line));
+  private truthy(test: Expr, scope: Scope, line: number): boolean {
+    const t = this.truth(test, scope);
+    if (t === OPAQUE) throw new ConfigUnreadable(`line ${line}: a branch depends on a value that is not static`);
+    return t;
+  }
+
+  /** A condition's truthiness. A known operand decides `&&`, `||` and `!` whatever an opaque one reads. */
+  private truth(e: Expr, scope: Scope): boolean | typeof OPAQUE {
+    if (e.t === "not") {
+      const v = this.truth(e.e, scope);
+      return v === OPAQUE ? OPAQUE : !v;
+    }
+    if (e.t === "bin" && (e.op === "&&" || e.op === "||")) {
+      const decides = e.op === "||";
+      const l = this.truth(e.l, scope);
+      if (l === decides) return decides;
+      const r = this.truth(e.r, scope);
+      if (r === decides) return decides;
+      return l === OPAQUE || r === OPAQUE ? OPAQUE : !decides;
+    }
+    const v = this.eval(e, scope);
+    return v === OPAQUE ? OPAQUE : Boolean(v);
   }
 
   private eval(e: Expr, scope: Scope): unknown {
@@ -215,11 +235,11 @@ export class Evaluator {
         return this.property(obj, this.eval(e.key, scope));
       }
       case "cond": {
-        const test = this.eval(e.test, scope);
+        const test = this.truth(e.test, scope);
         return test === OPAQUE ? OPAQUE : this.eval(test ? e.yes : e.no, scope);
       }
       case "not": {
-        const v = this.eval(e.e, scope);
+        const v = this.truth(e.e, scope);
         return v === OPAQUE ? OPAQUE : !v;
       }
       case "bin":

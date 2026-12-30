@@ -133,6 +133,11 @@ class Parser extends ExprParser {
       } else this.c.pos++;
     }
     const from = this.c.toks[this.c.pos++]?.value ?? "";
+    // An import attribute (`with { type: "cf-worker" }`, or the older `assert`) tags the module; it binds nothing.
+    if ((this.c.isIdent("with") || this.c.isIdent("assert")) && this.c.isPunct("{", 1) && !this.startsLine()) {
+      this.c.pos++;
+      this.expr();
+    }
     if (!typeOnly) out.push({ t: "import", from, names, line });
   }
 
