@@ -49,6 +49,8 @@ export class Scopes {
   private readonly pair = new Map<number, number>();
   /** The innermost `{` around each token, or -1. */
   private readonly brace: number[] = [];
+  /** Body spans of named function/method declarations, keyed by name token index. */
+  private readonly bodies = new Map<number, Span>();
 
   constructor(readonly toks: readonly LexTok[]) {
     this.pairBrackets();
@@ -76,6 +78,11 @@ export class Scopes {
   /** The bracket that closes or opens the one at `i`; the end of file when there is none. */
   match(i: number): number {
     return this.pair.get(i) ?? this.toks.length;
+  }
+
+  /** Body span of a named `function` or method declaration whose name sits at token `at`. */
+  fnBody(at: number): Span | undefined {
+    return this.bodies.get(at);
   }
 
   /** The comma-separated parts between two brackets. */
@@ -202,7 +209,9 @@ export class Scopes {
     const arrow = punct(toks[body], "=>");
     const named = toks[before]?.kind === "string" || punct(toks[before], "]", "*") || (word(toks[before]) && !CONTROL.has(toks[before]!.value));
     if (!arrow && !(named && punct(toks[body], "{"))) return;
-    const scope = { from: open + 1, to: this.bodyEnd(arrow ? body + 1 : body) };
+    const end = this.bodyEnd(arrow ? body + 1 : body);
+    if (!arrow && word(toks[before])) this.bodies.set(before, { from: body, to: end });
+    const scope = { from: open + 1, to: end };
     this.readBindings(open + 1, close, "param", scope, false);
   }
 

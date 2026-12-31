@@ -2,7 +2,7 @@
 
 import type { GraphV1 } from "../../../contracts/index";
 import type { ParsedClient, ParsedService, V2Workspace } from "../ir";
-import { wiredClientsOf } from "../source-scan";
+import { wiredClientsOf, type WiredFactoryBinding } from "../source-scan";
 
 export interface SourceCall {
   readonly to: string;
@@ -22,9 +22,11 @@ export interface ServiceSourceFacts {
   readonly keys: readonly SourceKey[];
   /** `reachKey`s the service calls, from itself or one of its doors. */
   readonly reached: ReadonlySet<string>;
+  /** Bindings resolved inside `createWorker` client factories. */
+  readonly factories: readonly WiredFactoryBinding[];
 }
 
-export const NO_SOURCE_FACTS: ServiceSourceFacts = { calls: [], keys: [], reached: new Set() };
+export const NO_SOURCE_FACTS: ServiceSourceFacts = { calls: [], keys: [], reached: new Set(), factories: [] };
 
 const SVC = "srn:svc:";
 const CLIENT_VIAS: readonly string[] = ["binding", "https", "queue:push", "ws"];
@@ -75,7 +77,7 @@ export function sourceFactsOf(graph: GraphV1, ws: V2Workspace): ReadonlyMap<stri
     const v1 = inSource.get(name);
     // A service with neither a v1 client nor `createWorker` has its pragma.ts as the only declaration to go by.
     const reached = v1 || hera?.wired ? new Set([...(v1 ?? []), ...[...(hera?.used ?? [])].map(reachKey)]) : inPragma.get(name) ?? new Set<string>();
-    out.set(name, { calls: [...(calls.get(name) ?? []), ...(hera?.calls ?? [])], keys: keys.get(name) ?? [], reached });
+    out.set(name, { calls: [...(calls.get(name) ?? []), ...(hera?.calls ?? [])], keys: keys.get(name) ?? [], reached, factories: hera?.factories ?? [] });
   }
   return out;
 }
