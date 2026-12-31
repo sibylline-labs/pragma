@@ -22,6 +22,7 @@ export const V2_FIXES = {
   "arch-ingest-must-queue": "publish to a queue client (`via: \"queue:push\"`) in place of a synchronous call",
   "arch-declaration-missing": "declare the vendor, client or key in the service's defineService, or remove it from the source",
   "arch-declaration-stale": "delete the declaration, or restore the source that uses it",
+  "arch-client-binding-mismatch": "wire the client factory to the binding that targets the declared client, or update defineService",
   "arch-isolated-call": "remove the client or the `isolatedFrom` entry",
   "arch-call-denied": "route the call through a service this archetype may call",
   "arch-ast-rule-violation": "rewrite the flagged code the way the rule's message says",

@@ -212,3 +212,7 @@ Each finding has a `slug`, `file`, `line`, `message` and `fix`:
 3. Delete every YAML manifest, `pragma.boundaries.yaml` included.
 
 `pragma graph` output does not change when the service names stay the same. When `--base` is a commit that still has YAML manifests, base service names come from `package.json` or the directory, so a renamed service can show up in `pragma diff` for that one change.
+
+## Source reconciliation
+
+`pragma lint` also compares what each service's source reaches with its `pragma.ts` declarations (`arch-declaration-missing`, `arch-declaration-stale`). For `Hera.createWorker` services, a client counts as used when a handler reads `clients.<key>`, and each client factory key is checked against its own declared `service.clients.<key>.to` target (`arch-client-binding-mismatch` catches swapped declared bindings as well as binding names that cannot be verified without a Worker config). A service with `planned` set is skipped.
