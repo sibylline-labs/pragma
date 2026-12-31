@@ -78,7 +78,7 @@ export function extractTsPrimitives(
   const reads = extractTsKeyReads(file);
   const findings: V1Finding[] = [];
 
-  const toks = lexTs(file.source);
+  const toks = lexTs(file.source, file.path);
   if (!toks) return { objects, envelopes, transitions, doors, clients, reads, findings: [unreadableSource(file)] };
 
   const calls = findPrimitiveCalls(toks, PRIMITIVES);
@@ -89,15 +89,10 @@ export function extractTsPrimitives(
     const cfg = c.args[0];
 
     if (c.callee === "defineObject") {
-      const id = strVal(objMember(cfg, "id"));
+      const id = srnVal(objMember(cfg, "id"));
       const parsed = id ? parseSrn(id) : null;
       if (!id || !parsed || parsed.kind !== "obj") continue;
-      const derivedExpr = objMember(cfg, "derived_from");
-      const derivedFrom = derivedExpr?.t === "str"
-        ? [derivedExpr.v]
-        : derivedExpr?.t === "arr"
-          ? derivedExpr.items.flatMap((x) => (x.t === "str" ? [x.v] : []))
-          : undefined;
+      const derivedFrom = readSrnList(objMember(cfg, "derived_from"), file.path, idx);
       const order = parseOrder(objMember(cfg, "order"));
       const alias = strVal(objMember(cfg, "alias"));
       const version = strVal(objMember(cfg, "version"));
@@ -109,7 +104,7 @@ export function extractTsPrimitives(
         ...(version ? { version } : {}),
       });
     } else if (c.callee === "defineEnvelope") {
-      const id = strVal(objMember(cfg, "id"));
+      const id = srnVal(objMember(cfg, "id"));
       if (id && isSrnKind(id, "wire")) {
         const refusals = parseRefusals(objMember(cfg, "refusals"));
         envelopes.push({
@@ -129,7 +124,7 @@ export function extractTsPrimitives(
         ...(env ? { env } : {}), primitive: c.callee,
       });
     } else if (c.callee === "defineDoor" || c.callee === "doorRouter" || c.callee === "queueDoor") {
-      const router = c.callee === "doorRouter" ? readRouterBinding(c, file.path, idx, findings) : null;
+      const router = c.callee === "doorRouter" ? readRouterBinding(c, file, idx, findings) : null;
       if (router) routers.push(router);
       const door = doorSrnOf(objMember(cfg, "door"), file.service);
       if (!door) continue;

@@ -23,7 +23,7 @@ Where a field takes an SRN, TypeScript source may name it through a declared con
 | `cronResSrn("tick")`, and `svcSrn`, `doorSrn`, `resSrn`, `queueResSrn`, `objSrn`, `wireSrn`, `secretSrn`, `flagSrn`, `configSrn` | The SRN those string literals form |
 | `OPAQUE_HTTP_RAW_SRN` | `srn:obj:http/raw@1` |
 | `type Verified = StateOf<typeof Session, "verified">` | A type in that state, with no `@pragma:obj` tag |
-| `type Result<T> = EnvelopeOf<typeof ApiResultEnvelope, T>` | A type in that envelope, with no `@pragma:wire` tag |
+| `type Result<T> = EnvelopeOf<typeof ApiResultEnvelope, T>` | A type in that envelope, with no `@pragma:wire` tag; a payload named in place of `T` is read too |
 
 The constant may live in another scanned file. An argument that is not a string literal is not read.
 

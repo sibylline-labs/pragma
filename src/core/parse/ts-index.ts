@@ -9,7 +9,7 @@ import { findPrimitiveCalls, objMember } from "./expr-eval";
 import { readTypeArgs } from "./fn-sig";
 import { lexTs, type LexTok } from "./lex";
 import type { FileImport, FileReExport, LocalExportAlias } from "./module-edges";
-import { doorSrnOf } from "./srn-expr";
+import { doorSrnOf, srnVal } from "./srn-expr";
 import { TokenCursor } from "./static-value";
 import { extractJsDocs, extractModuleEdges, parseObjTag, parseWireTag } from "./ts-types";
 import type { SourceFileInput, TypeIndexEntry } from "./type-index";
@@ -21,11 +21,16 @@ export interface DescriptorAlias {
   readonly descriptor: string;
   /** Set for `StateOf`; absent for `EnvelopeOf`. */
   readonly state?: string;
+  /** The payload of an `EnvelopeOf` alias that has no type parameters of its own. */
+  readonly payload?: string;
+  readonly generic?: boolean;
 }
 
 export interface TsFileTypeTable {
   readonly decls: Map<string, TypeIndexEntry>;
   readonly aliases: readonly DescriptorAlias[];
+  readonly types: Map<string, TypeIndexEntry>;
+  readonly doors: ReadonlyMap<string, string | null>;
   readonly imports: readonly FileImport[];
   readonly reExports: readonly FileReExport[];
   readonly localExports: readonly LocalExportAlias[];
@@ -38,7 +43,8 @@ const TYPE_CONTINUES = new Set(["|", "&", "[", "extends"]);
 function readDescriptorAlias(toks: readonly LexTok[], nameAt: number, imports: readonly FileImport[]): DescriptorAlias | null {
   const { value: symbol, line } = toks[nameAt]!;
   const c = new TokenCursor(toks, nameAt + 1);
-  if (c.isPunct("<") && !c.skipAngles()) return null;
+  const generic = c.isPunct("<");
+  if (generic && !c.skipAngles()) return null;
   if (!c.isPunct("=") || !c.isIdent(undefined, 1)) return null;
   c.pos++;
   while (c.isPunct(".", 1) && c.isIdent(undefined, 2)) c.pos += 2;
@@ -49,7 +55,7 @@ function readDescriptorAlias(toks: readonly LexTok[], nameAt: number, imports: r
   if (TYPE_CONTINUES.has(c.peek()?.value ?? "")) return null;
   const descriptor = /^typeof ([\w$.]+)$/.exec(target ?? "")?.[1];
   if (!descriptor) return null;
-  if (helper === "EnvelopeOf") return { symbol, line, descriptor };
+  if (helper === "EnvelopeOf") return { symbol, line, descriptor, ...(generic ? { generic } : second ? { payload: second } : {}) };
   const state = /^"([^"]+)"$/.exec(second ?? "")?.[1];
   return helper === "StateOf" && state ? { symbol, line, descriptor, state } : null;
 }
@@ -57,9 +63,11 @@ function readDescriptorAlias(toks: readonly LexTok[], nameAt: number, imports: r
 export function indexTsFile(file: SourceFileInput): TsFileTypeTable {
   const decls = new Map<string, TypeIndexEntry>();
   const aliases: DescriptorAlias[] = [];
+  const types = new Map<string, TypeIndexEntry>();
+  const doors = new Map<string, string | null>();
   const jsDocs = extractJsDocs(file.source);
-  const toks = lexTs(file.source);
-  if (!toks) return { decls, aliases, imports: [], reExports: [], localExports: [] };
+  const toks = lexTs(file.source, file.path);
+  if (!toks) return { decls, aliases, types, doors, imports: [], reExports: [], localExports: [] };
   const edges = extractModuleEdges(toks);
 
   let depth = 0;
@@ -103,19 +111,18 @@ export function indexTsFile(file: SourceFileInput): TsFileTypeTable {
     if (call.callee === "defineDoor") {
       // `door: defineDoor(...)` is an object member, not a name another call can refer to.
       const door = toks[call.startPos - 1]?.value === "=" ? doorSrnOf(objMember(call.args[0], "door"), file.service) : null;
-      if (door && !decls.has(call.symbol)) decls.set(call.symbol, { kind: "door", srn: door, file: file.path, line: call.line, symbol: call.symbol });
+      if (door) doors.set(call.symbol, (doors.get(call.symbol) ?? door) === door && doors.get(call.symbol) !== null ? door : null);
       continue;
     }
-    const idExpr = objMember(call.args[0], "id");
-    if (idExpr?.t !== "str") continue;
-    const parsed = parseSrn(idExpr.v);
-    if (!parsed) continue;
+    const id = srnVal(objMember(call.args[0], "id"));
+    const parsed = id ? parseSrn(id) : null;
+    if (!id || !parsed) continue;
     if (call.callee === "defineObject" && parsed.kind === "obj") {
-      decls.set(call.symbol, { kind: "obj", srn: idExpr.v, file: file.path, line: call.line, symbol: call.symbol, owner: parsed.owner });
+      decls.set(call.symbol, { kind: "obj", srn: id, file: file.path, line: call.line, symbol: call.symbol, owner: parsed.owner });
     } else if (call.callee === "defineEnvelope" && parsed.kind === "wire") {
-      decls.set(call.symbol, { kind: "wire", srn: idExpr.v, file: file.path, line: call.line, symbol: call.symbol, owner: parsed.owner });
+      decls.set(call.symbol, { kind: "wire", srn: id, file: file.path, line: call.line, symbol: call.symbol, owner: parsed.owner });
     }
   }
 
-  return { decls, aliases, ...edges };
+  return { decls, aliases, types, doors, ...edges };
 }

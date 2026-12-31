@@ -60,7 +60,7 @@ describe("curried bffClient<Env>()(spec)", () => {
   // admits: algorithmic: the phantom envelope is compared with what the methods return
   test("a method returning another envelope is a mismatch", () => {
     const { slugs } = pay(`
-type Wrong = EnvelopeOf<typeof Other, string>;
+type Wrong = EnvelopeOf<typeof Other, void>;
 export const c = bffClient<typeof Reply>()({ to: "srn:door:bank/rpc", calls: (send) => ({ go: (): Promise<Wrong> => send() }) });`);
     expect(slugs).toEqual(["contract-envelope-mismatch"]);
   });
@@ -102,9 +102,19 @@ export const c = queueClient({ to: queueResSrn("events"), in: [Hold.srn("reserve
     expect(ws.clients).toEqual([expect.objectContaining({ to: "srn:res:cloudflare/queue/events", in: [RESERVED] })]);
   });
 
+  // admits: algorithmic: declarations and derivations read SRNs through their own fields
+  test("declared ids and derived_from read them too", () => {
+    const { ws } = pay(`
+export const Cap = defineObject({ id: objSrn("pay", "cap"), states: { raw: { kind: "entry" } }, derived_from: [configSrn("pay", "LIMIT"), Hold.id] });
+export const Ack = defineEnvelope({ id: wireSrn("pay", "ack", "1") });
+export const d = defineDoor({ door: "rpc", accepts: [Cap.srn("raw")], envelope: Ack.id });`);
+    expect(ws.objects.find((o) => o.symbol === "Cap")).toMatchObject({ id: "srn:obj:pay/cap", derived_from: ["srn:config:pay/LIMIT", "srn:obj:pay/hold@1"] });
+    expect(ws.doors).toEqual([expect.objectContaining({ accepts: ["srn:obj:pay/cap#raw"], envelope: "srn:wire:pay/ack@1" })]);
+  });
+
   // admits: algorithmic: a value that is not static, or formats to a malformed SRN, must not reach the graph
   test("non-literal and malformed arguments produce no SRN", () => {
-    const { ws } = pay(`export const d = defineDoor({ door: "rpc", accepts: [Hold.srn(state), objSrn("A B", "c"), svcSrn(name), Reply.id] });`);
+    const { ws } = pay(`export const d = defineDoor({ door: "rpc", accepts: [Hold.srn(state), Hold.srn(""), objSrn("A B", "c"), svcSrn(name), Reply.id] });`);
     expect(ws.doors.map((d) => d.accepts)).toEqual([[]]);
   });
 });
@@ -136,6 +146,26 @@ describe("StateOf and EnvelopeOf aliases", () => {
     expect(new Set(slugs)).toEqual(new Set(["obj-type-unresolvable"]));
   });
 
+  // admits: integration: a concrete envelope alias carries its payload, which its own file must resolve
+  test("a concrete envelope alias exposes its payload", () => {
+    const reply = (payload: string) =>
+      pay(`import type { Out } from "./types";\nexport const d = defineDoor({ door: "rpc", accepts: [], calls: { go: (): Promise<Out> => run() } });`, {
+        "apps/pay/types.ts": `import { Hold, Reply } from "./objects";\ntype Reserved = StateOf<typeof Hold, "reserved">;\nexport type Out = EnvelopeOf<typeof Reply, ${payload}>;`,
+      });
+    expect(reply("Reserved").ws.doors).toEqual([expect.objectContaining({ returns: [RESERVED], envelope: REPLY })]);
+    expect(reply("any").slugs).toEqual(["boundary-type-missing"]);
+  });
+
+  // admits: algorithmic: TypeScript keeps types and values of one name apart, and so must the index
+  test("an alias may share its descriptor's name", () => {
+    const { ws, slugs } = read({
+      "apps/pay/objects.ts": `export const Hold = defineObject({ id: "srn:obj:pay/hold@1", states: { reserved: { kind: "minted" } } });\nexport type Hold = StateOf<typeof Hold, "reserved">;`,
+      "apps/pay/main.ts": `import { Hold } from "./objects";\nexport const d = defineDoor({ door: "rpc", accepts: [], returns: [Hold.id], calls: { go: (h: Hold): void => run(h) } });`,
+    });
+    expect(slugs).toEqual([]);
+    expect(ws.doors).toEqual([expect.objectContaining({ accepts: [RESERVED], returns: ["srn:obj:pay/hold@1"] })]);
+  });
+
   // admits: algorithmic: an authored tag carries qualifiers the alias cannot express
   test("an authored tag wins over the alias", () => {
     const { ws } = door(`/** @pragma:obj srn:obj:pay/hold#raw@1 (entry) */\nexport type HoldState = StateOf<typeof Hold, "reserved">;\nexport type ReplyOf<T> = EnvelopeOf<typeof Reply, T>;`);
@@ -146,7 +176,7 @@ describe("StateOf and EnvelopeOf aliases", () => {
 describe("doorRouter(door, handlers)", () => {
   const DOORS = `export const rpc = defineDoor({ door: "rpc", exposure: "webhook", accepts: ["${RAW}"], envelope: "${REPLY}" });`;
   const router = (handlers: string, imported = `import { rpc } from "./doors";`) =>
-    pay(`${imported}\ntype Reserved = StateOf<typeof Hold, "reserved">;\ntype Wrong = EnvelopeOf<typeof Other, string>;\nexport const app = doorRouter(rpc, ${handlers});`, {
+    pay(`${imported}\ntype Reserved = StateOf<typeof Hold, "reserved">;\ntype Wrong = EnvelopeOf<typeof Other, void>;\nexport const app = doorRouter(rpc, ${handlers});`, {
       "apps/pay/doors.ts": DOORS,
       "apps/pay/barrel.ts": `export { rpc as entry } from "./doors";`,
     });
@@ -174,6 +204,22 @@ describe("doorRouter(door, handlers)", () => {
     expect(router("{ go: (h: Reserved): Promise<Wrong> => run(h) }").slugs).toEqual(["contract-envelope-mismatch"]);
   });
 
+  // admits: algorithmic: the door may be written in place, where no constant names it
+  test("checks handlers of a door declared in the call", () => {
+    const { ws, slugs } = pay(`type Reserved = StateOf<typeof Hold, "reserved">;\ndoorRouter(defineDoor({ door: "rpc", accepts: [] }), { go: (h: Reserved, x: any): void => run(h) });`);
+    expect(slugs).toEqual(["boundary-type-missing"]);
+    expect(ws.doors).toEqual([expect.objectContaining({ door: "srn:door:pay/rpc", accepts: [RESERVED] })]);
+  });
+
+  // admits: algorithmic: one name for two doors in a file cannot be told apart, so neither may take the handlers
+  test("warns when two doors in the file share the constant's name", () => {
+    const { ws } = pay(`type Reserved = StateOf<typeof Hold, "reserved">;
+function a() { const rpc = defineDoor({ door: "one", accepts: [] }); return doorRouter(rpc, { go: (h: Reserved): void => run(h) }); }
+function b() { const rpc = defineDoor({ door: "two", accepts: [] }); return rpc; }`);
+    expect(ws.doors.map((d) => d.accepts)).toEqual([[], []]);
+    expect(ws.parseFindings).toEqual([expect.objectContaining({ slug: "obj-type-unresolvable", tier: "warn" })]);
+  });
+
   // admits: algorithmic: a route table is typed by its schemas, so its unannotated handlers are not findings
   test("leaves a route table alone", () => {
     expect(router(`[Hera.publicRoute({ path: "/x", handler: (input) => run(input) })]`).slugs).toEqual([]);
@@ -189,7 +235,7 @@ describe("doorRouter(door, handlers)", () => {
 
   // admits: algorithmic: a door outside the workspace cannot be checked, which must be said rather than passed over
   test("warns when the door cannot be found", () => {
-    const { ws } = pay(`import { rpc } from "elsewhere";\nexport const app = doorRouter(rpc, []);`);
+    const { ws } = pay(`import { rpc } from "elsewhere";\nexport const app = doorRouter(rpc, { go: (h: any): void => run(h) });`);
     expect(ws.parseFindings).toEqual([expect.objectContaining({ slug: "obj-type-unresolvable", tier: "warn" })]);
   });
 });

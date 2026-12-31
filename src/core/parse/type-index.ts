@@ -4,7 +4,7 @@
  * follows `import` / `export ... from` chains per file with a strict cycle cap.
  */
 
-import { resolveBoundaryTypeExpr, type BoundaryTypeResolution, type SymbolLookup } from "./boundary-types";
+import { resolveBoundaryTypeExpr, type BoundaryTypeResolution } from "./boundary-types";
 import { indexPyFile, resolvePySpecifier } from "./py-index";
 import { objStateSrn } from "./srn-expr";
 import { indexTsFile, type DescriptorAlias } from "./ts-index";
@@ -22,7 +22,7 @@ export interface SourceFileInput {
 }
 
 export interface TypeIndexEntry {
-  readonly kind: "obj" | "wire" | "door";
+  readonly kind: "obj" | "wire";
   readonly srn: string;
   readonly file: string;
   readonly line: number;
@@ -32,6 +32,8 @@ export interface TypeIndexEntry {
   readonly independent?: boolean;
   readonly terminal?: boolean;
   readonly generic?: boolean;
+  /** The payload type of a concrete `EnvelopeOf` alias, as written in `file`. */
+  readonly payload?: string;
 }
 
 export type TypeResolveResult =
@@ -47,9 +49,20 @@ export interface TypeIndexOptions {
 interface FileTypeTable {
   readonly decls: Map<string, TypeIndexEntry>;
   readonly aliases?: readonly DescriptorAlias[];
+  /** Resolved aliases. TypeScript keeps types apart from values, so one may share a constant's name. */
+  readonly types?: Map<string, TypeIndexEntry>;
+  /** Door constants; null when the file gives two doors one name. */
+  readonly doors?: ReadonlyMap<string, string | null>;
   readonly imports: readonly FileImport[];
   readonly reExports: readonly FileReExport[];
   readonly localExports: readonly LocalExportAlias[];
+}
+
+/** What a name is looked up as. */
+type NameSpace = "value" | "type";
+
+function declOf(table: FileTypeTable, name: string, space: NameSpace): TypeIndexEntry | undefined {
+  return (space === "type" ? table.types?.get(name) : undefined) ?? table.decls.get(name);
 }
 
 function normalizePosix(p: string): string {
@@ -98,25 +111,51 @@ export class WorkspaceTypeIndex {
     for (const [file, table] of this.tables) for (const alias of table.aliases ?? []) this.addAlias(file, table, alias);
   }
 
-  /** A constant of the same name keeps the entry: value references outnumber type ones. */
-  private addAlias(file: string, table: FileTypeTable, { symbol, line, descriptor, state }: DescriptorAlias): void {
-    if (table.decls.has(symbol)) return;
+  private addAlias(file: string, table: FileTypeTable, { symbol, line, descriptor, state, payload, generic }: DescriptorAlias): void {
     const kind = state === undefined ? "wire" : "obj";
     const res = this.resolveSymbol(file, descriptor);
     if (!res.ok || res.entry.kind !== kind) return;
     const srn = state === undefined ? res.entry.srn : objStateSrn(res.entry.srn, state);
-    if (srn) table.decls.set(symbol, { kind, srn, file, line, symbol });
+    if (srn) table.types?.set(symbol, { kind, srn, file, line, symbol, ...(generic ? { generic } : {}), ...(payload ? { payload } : {}) });
   }
 
   /** Every object and envelope entry. Doors reach the graph through their own declarations. */
   allEntries(): TypeIndexEntry[] {
-    return [...this.tables.values()].flatMap((t) => [...t.decls.values()].filter((e) => e.kind !== "door"));
+    return [...this.tables.values()].flatMap((t) => [...t.decls.values(), ...(t.types?.values() ?? [])]);
   }
 
-  /** True when `name`, or the namespace it starts with, is an import of `file`. */
-  isImported(file: string, name: string): boolean {
-    const root = name.split(".")[0];
-    return this.tables.get(normalizePosix(file))?.imports.some((i) => i.local === root) ?? false;
+  /** The door constant `name` refers to in `file`, following imports. */
+  resolveDoor(file: string, name: string): string | null {
+    return this.doorIn(normalizePosix(file), name, 0);
+  }
+
+  private doorIn(file: string, name: string, depth: number): string | null {
+    const table = this.tables.get(file);
+    if (!table || depth > MAX_REEXPORT_DEPTH) return null;
+    const follow = (from: string, target: string): string | null => {
+      const next = this.resolveSpecifier(file, from);
+      return next ? this.doorIn(next, target, depth + 1) : null;
+    };
+    const [root, member] = name.split(".");
+    const ns = member ? table.imports.find((i) => i.local === root && i.imported === "*") : undefined;
+    if (member) return ns ? follow(ns.from, member) : null;
+    const own = table.doors?.get(name);
+    if (own !== undefined) return own;
+    const renamed = table.localExports.find((e) => e.exported === name && e.local !== name);
+    if (renamed) return this.doorIn(file, renamed.local, depth + 1);
+    const imp = table.imports.find((i) => i.local === name) ?? table.reExports.find((r) => r.exported === name);
+    if (imp) return follow(imp.from, "imported" in imp ? imp.imported : imp.local);
+    for (const star of table.reExports) {
+      const hit = star.exported === "*" ? follow(star.from, name) : null;
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  /** True when `name` could be a door constant of `file`: an import, or a name two doors share. */
+  mayNameDoor(file: string, name: string): boolean {
+    const table = this.tables.get(normalizePosix(file));
+    return table !== undefined && (table.doors?.has(name) === true || table.imports.some((i) => i.local === name.split(".")[0]));
   }
 
   resolveSpecifier(fromFile: string, spec: string): string | null {
@@ -155,7 +194,7 @@ export class WorkspaceTypeIndex {
     return null;
   }
 
-  resolveSymbol(fromFile: string, name: string, visited: Set<string> = new Set(), depth = 0): TypeResolveResult {
+  resolveSymbol(fromFile: string, name: string, space: NameSpace = "value", visited: Set<string> = new Set(), depth = 0): TypeResolveResult {
     const norm = normalizePosix(fromFile);
     const key = `sym:${norm}#${name}`;
     if (visited.has(key) || depth > MAX_REEXPORT_DEPTH) {
@@ -173,20 +212,20 @@ export class WorkspaceTypeIndex {
       if (!imp) return { ok: false, reason: "unresolvable", detail: `namespace '${ns}' is not imported in ${norm}` };
       const target = this.resolveSpecifier(norm, imp.from);
       if (!target) return { ok: false, reason: "unresolvable", detail: `cannot resolve module '${imp.from}' from ${norm}` };
-      return this.resolveExport(target, member, new Set(visited), depth + 1);
+      return this.resolveExport(target, member, space, new Set(visited), depth + 1);
     }
 
-    const local = table.decls.get(name);
+    const local = declOf(table, name, space);
     if (local) return { ok: true, entry: local };
 
     const localAlias = table.localExports.find((e) => e.exported === name && e.local !== name);
-    if (localAlias) return this.resolveSymbol(norm, localAlias.local, visited, depth + 1);
+    if (localAlias) return this.resolveSymbol(norm, localAlias.local, space, visited, depth + 1);
 
     const imp = table.imports.find((i) => i.local === name && i.imported !== "*");
     if (imp) {
       const target = this.resolveSpecifier(norm, imp.from);
       if (!target) return { ok: false, reason: "unresolvable", detail: `cannot resolve module '${imp.from}' for type '${name}' in ${norm}` };
-      return this.resolveExport(target, imp.imported, new Set(visited), depth + 1);
+      return this.resolveExport(target, imp.imported, space, new Set(visited), depth + 1);
     }
 
     let sawCycle: TypeResolveResult | null = null;
@@ -194,14 +233,14 @@ export class WorkspaceTypeIndex {
       if (star.local !== "*" || star.imported !== "*") continue;
       const target = this.resolveSpecifier(norm, star.from);
       if (!target) continue;
-      const res = this.resolveExport(target, name, new Set(visited), depth + 1);
+      const res = this.resolveExport(target, name, space, new Set(visited), depth + 1);
       if (res.ok) return res;
       if (res.reason === "cycle") sawCycle = res;
     }
     return sawCycle ?? { ok: false, reason: "unresolvable", detail: `type '${name}' has no @pragma:obj/@pragma:wire declaration or import in ${norm}` };
   }
 
-  private resolveExport(file: string, name: string, visited: Set<string>, depth: number): TypeResolveResult {
+  private resolveExport(file: string, name: string, space: NameSpace, visited: Set<string>, depth: number): TypeResolveResult {
     const key = `${file}#${name}`;
     if (visited.has(key) || depth > MAX_REEXPORT_DEPTH) {
       return { ok: false, reason: "cycle", detail: `re-export cycle or depth limit resolving '${name}' in ${file}` };
@@ -210,24 +249,24 @@ export class WorkspaceTypeIndex {
 
     const table = this.tables.get(file);
     if (!table) return { ok: false, reason: "unresolvable", detail: `missing module ${file}` };
-    const direct = table.decls.get(name);
+    const direct = declOf(table, name, space);
     if (direct) return { ok: true, entry: direct };
 
     const alias = table.localExports.find((e) => e.exported === name);
     if (alias) {
-      const localDecl = table.decls.get(alias.local);
+      const localDecl = declOf(table, alias.local, space);
       if (localDecl) return { ok: true, entry: localDecl };
       const imp = table.imports.find((i) => i.local === alias.local);
       if (imp) {
         const target = this.resolveSpecifier(file, imp.from);
-        if (target) return this.resolveExport(target, imp.imported, visited, depth + 1);
+        if (target) return this.resolveExport(target, imp.imported, space, visited, depth + 1);
       }
     }
     for (const re of table.reExports) {
       if (re.exported === name) {
         const target = this.resolveSpecifier(file, re.from);
         if (!target) return { ok: false, reason: "unresolvable", detail: `unresolved re-export '${re.from}' in ${file}` };
-        return this.resolveExport(target, re.local, visited, depth + 1);
+        return this.resolveExport(target, re.local, space, visited, depth + 1);
       }
     }
     let sawCycle: TypeResolveResult | null = null;
@@ -235,7 +274,7 @@ export class WorkspaceTypeIndex {
       if (re.exported !== "*") continue;
       const target = this.resolveSpecifier(file, re.from);
       if (!target) continue;
-      const res = this.resolveExport(target, name, new Set(visited), depth + 1);
+      const res = this.resolveExport(target, name, space, new Set(visited), depth + 1);
       if (res.ok) return res;
       if (res.reason === "cycle") sawCycle = res;
     }
@@ -243,13 +282,6 @@ export class WorkspaceTypeIndex {
   }
 
   resolveBoundaryType(fromFile: string, rawType: string): BoundaryTypeResolution {
-    const lookup: SymbolLookup = (file, name) => {
-      const res = this.resolveSymbol(file, name);
-      if (!res.ok) return res;
-      const { kind, srn, generic } = res.entry;
-      if (kind === "door") return { ok: false, reason: "unresolvable", detail: `'${name}' is a door, not a type, in ${file}` };
-      return { ok: true, entry: { kind, srn, ...(generic ? { generic } : {}) } };
-    };
-    return resolveBoundaryTypeExpr(lookup, fromFile, rawType);
+    return resolveBoundaryTypeExpr((f, n) => this.resolveSymbol(f, n, "type"), fromFile, rawType);
   }
 }

@@ -54,8 +54,12 @@ const decodeJsEscape = (source: string, k: number): { readonly ch: string; reado
   return { ch, next: k + 2 };
 };
 
-export function lexTs(source: string): LexTok[] | null {
-  return (lexFrom(source, 0, 1, 0, true) ?? lexFrom(source, 0, 1, 0, false))?.toks ?? null;
+/** How `<` is read: never as a tag, as one where nothing else fits, or as one wherever a cast could be. */
+type JsxMode = "off" | "guess" | "tsx";
+
+/** `path`, when given, tells a `.tsx` file, where `<T<U>>x` can only be a tag, from one where it is a cast. */
+export function lexTs(source: string, path = ""): LexTok[] | null {
+  return (lexFrom(source, 0, 1, 0, path.endsWith(".tsx") ? "tsx" : "guess") ?? lexFrom(source, 0, 1, 0, "off"))?.toks ?? null;
 }
 
 interface JsxFrame {
@@ -68,19 +72,29 @@ interface JsxFrame {
   angles: number;
 }
 
+/** True when the type arguments opening at `at` are followed at once by `>`, as in `<Map<K, V>>value`. */
+function isGenericCast(source: string, at: number): boolean {
+  let angles = 0;
+  for (let k = at; k < Math.min(source.length, at + 1000); k++) {
+    if (source[k] === "<") angles++;
+    else if (source[k] === ">" && source[k - 1] !== "=" && --angles === 0) return /^\s*>/.test(source.slice(k + 1, k + 200));
+  }
+  return true;
+}
+
 /** True when the `<` at `at` opens a JSX element rather than a comparison or a generic arrow. */
-function opensJsxElement(source: string, at: number): boolean {
+function opensJsxElement(source: string, at: number, jsx: JsxMode): boolean {
   const m = /^<(?:[A-Za-z_$][\w$.:-]*)?\s*/.exec(source.slice(at, at + 200));
   if (!m) return false;
   const rest = source.slice(at + m[0].length, at + 200);
   if (/^extends\b/.test(rest) && m[0].length > 1) return false;
-  if (rest.startsWith("<")) return m[0].length > 1;
+  if (rest.startsWith("<")) return m[0].length > 1 && (jsx === "tsx" || !isGenericCast(source, at + m[0].length));
   if (rest.startsWith(">")) return !/^>\s*\(/.test(rest);
   return /^[/{A-Za-z_$]/.test(rest);
 }
 
 /** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
-function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsxOn: boolean): { readonly toks: LexTok[]; readonly end: number } | null {
+function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsx: JsxMode): { readonly toks: LexTok[]; readonly end: number } | null {
   if (nesting > MAX_TEMPLATE_NESTING) return null;
   const toks: LexTok[] = [];
   const n = source.length;
@@ -168,7 +182,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
           continue;
         }
         if (source[k] === "$" && source[k + 1] === "{") {
-          const sub = lexFrom(source, k + 2, at, nesting + 1, jsxOn);
+          const sub = lexFrom(source, k + 2, at, nesting + 1, jsx);
           if (!sub) return null;
           subs.push(sub.toks);
           for (let j = k; j < sub.end; j++) if (source.charCodeAt(j) === 10) at++;
@@ -223,7 +237,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
       continue;
     }
     if (ch === "}" && depth === 0 && nesting > 0) return frames.length === 0 ? { toks, end: i } : null;
-    if (jsxOn && ch === "<" && regexAllowed && opensJsxElement(source, i)) {
+    if (jsx !== "off" && ch === "<" && regexAllowed && opensJsxElement(source, i, jsx)) {
       frames.push({ phase: "tag", depth, closing: false, angles: 0 });
       toks.push({ kind: "punct", value: "<", line: startLine });
       i++;

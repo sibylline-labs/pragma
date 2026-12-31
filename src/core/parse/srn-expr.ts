@@ -70,7 +70,7 @@ function symbolSrn(name: string, kind: "obj" | "wire", file: string, idx: Worksp
 /** The SRN of one state of the object `id` names, keeping its version. */
 export function objStateSrn(id: string, state: string): string | undefined {
   const parsed = parseSrn(id);
-  if (parsed?.kind !== "obj") return undefined;
+  if (parsed?.kind !== "obj" || state === "") return undefined;
   const srn = objSrn(parsed.owner, parsed.name, state, parsed.version);
   return isValidSrn(srn) ? srn : undefined;
 }
