@@ -183,7 +183,7 @@ describe("a Python file that cannot be read is reported", () => {
   });
 
   // admits: algorithmic: a file no pragma.ts sits above is not governed by one
-  test("outside every pragma.ts directory it is left to the graph gates", () => {
+  test("outside every pragma.ts directory it is not reported", () => {
     expect(verifyVirtualRepo({ "apps/a/pragma.ts": 'export default defineZone({ name: "z", archetype: LiquidZone });', "tools/a.py": BROKEN }).findings
       .filter((f) => f.slug === "source-unreadable")).toEqual([]);
   });
