@@ -3,13 +3,26 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { inspectV2, verifyV2 } from "../src/core/index";
-import { addClient, addDoor, loadV2Workspace, scaffoldService } from "../src/io/index";
+import { assembleV1Graph, diffV1Graphs, inspectV2, verifyV1, verifyV2 } from "../src/core/index";
+import { addClient, addDoor, loadV1Workspace, loadV2Workspace, parseV1InfraConfigText, scaffoldService } from "../src/io/index";
 import { ARCH_ESTATE } from "./support/arch-estate";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const CLEAN_ESTATE = `import { defineEstate } from "@sibylline-labs/pragma";
+import { ArchPropertyPack } from "@sibylline-labs/pragma/arch";
+
+export default defineEstate({ name: "acme", packs: [ArchPropertyPack] });
+`;
+
+function cleanEstate(): string {
+  const root = mkdtempSync(join(tmpdir(), "pragma-verbs-clean-"));
+  dirs.push(root);
+  writeFileSync(join(root, "pragma.ts"), CLEAN_ESTATE);
+  return root;
+}
 
 function repo(): string {
   const root = mkdtempSync(join(tmpdir(), "pragma-verbs-"));
@@ -111,6 +124,54 @@ describe("scaffold service", () => {
     expect(res.ok).toBe(false);
     expect(existsSync(join(bare, "apps/bare-svc"))).toBe(false);
   });
+
+  // admits: boundary-io: verifies generated IngestWorker cloudflare.config.ts parses into matching queueProducers for default and custom --queue SRNs; static types cannot validate generated config text
+  test.each([
+    ["default queue", undefined, "srn:res:cloudflare/queue/events"],
+    ["custom queue", "srn:res:cloudflare/queue/billing-events", "srn:res:cloudflare/queue/billing-events"],
+  ])("IngestWorker scaffold binds %s producer in cloudflare.config.ts and passes v1+v2 verification", (_label, queue, expectedSrn) => {
+    const root = cleanEstate();
+    const res = scaffoldService(root, { name: "paywell-ingest", archetype: "IngestWorker", ...(queue ? { queue } : {}) });
+    expect(res.ok).toBe(true);
+    const cfgPath = join(root, "apps/paywell-ingest/cloudflare.config.ts");
+    const infra = parseV1InfraConfigText("paywell-ingest", "apps/paywell-ingest/cloudflare.config.ts", readFileSync(cfgPath, "utf8"));
+    expect([...infra.queueProducers]).toEqual([expectedSrn]);
+    expect(infra.exposure.exposure).toBe("public");
+    const v1Ws = loadV1Workspace(root);
+    const assembled = assembleV1Graph(v1Ws);
+    expect(verifyV1(v1Ws, assembled).errors).toEqual([]);
+    expect(verifyV2(loadV2Workspace(root), { graph: assembled.graph }).errors).toEqual([]);
+  });
+
+  // admits: integration: verifies DomainWorker scaffold writes binding-only cloudflare.config.ts with own Durable Object binding and emits zero posture-exposure-widened warnings against base
+  test("DomainWorker scaffold writes binding-only config with own Durable Object binding and zero diff warnings", () => {
+    const root = cleanEstate();
+    const baseGraph = assembleV1Graph(loadV1Workspace(root)).graph;
+    const res = scaffoldService(root, { name: "paywell-billing", archetype: "DomainWorker" });
+    expect(res.ok).toBe(true);
+    const cfgText = readFileSync(join(root, "apps/paywell-billing/cloudflare.config.ts"), "utf8");
+    const infra = parseV1InfraConfigText("paywell-billing", "apps/paywell-billing/cloudflare.config.ts", cfgText);
+    expect(infra.exposure.exposure).toBe("binding");
+    expect(cfgText).toContain('bindings.durableObject({ worker: "paywell-billing", exportName: "BillingTenant" })');
+    const v1Ws = loadV1Workspace(root);
+    const assembled = assembleV1Graph(v1Ws);
+    expect(verifyV1(v1Ws, assembled).errors).toEqual([]);
+    expect(diffV1Graphs(baseGraph, assembled.graph).findings).toEqual([]);
+  });
+
+  // admits: algorithmic: pins fail-closed SRN validation and zero-file rollback on malformed, bare-name, and non-Cloudflare --queue branches
+  test.each([
+    "events",
+    "srn:res:aws/queue/events",
+    "srn:door:paywell/webhook",
+    "srn:res:cloudflare/queue",
+  ])("IngestWorker scaffold refuses invalid queue '%s' without writing files", (queue) => {
+    const root = cleanEstate();
+    const res = scaffoldService(root, { name: "paywell-ingest", archetype: "IngestWorker", queue });
+    expect(res.ok).toBe(false);
+    expect(res.redirect).toContain("srn:res:cloudflare/queue/");
+    expect(existsSync(join(root, "apps/paywell-ingest"))).toBe(false);
+  });
 });
 
 describe("cli", () => {
@@ -133,5 +194,23 @@ describe("cli", () => {
     const seen = run(root, "inspect", "olympus-notify");
     expect(seen.code).toBe(0);
     expect(seen.out.trim().split("\n").length).toBeLessThanOrEqual(10);
+  }, 60_000);
+
+  // admits: boundary-io: exercises the real CLI subprocess for scaffold service followed by pragma lint across every supported archetype and custom --queue to prevent via-config-mismatch regressions
+  test.each([
+    ["IngestWorker (default queue)", ["scaffold", "service", "paywell-ingest", "--archetype", "IngestWorker"]],
+    ["IngestWorker (custom queue)", ["scaffold", "service", "stripe-ingest", "--archetype", "IngestWorker", "--queue", "srn:res:cloudflare/queue/billing-events"]],
+    ["DomainWorker", ["scaffold", "service", "paywell-billing", "--archetype", "DomainWorker"]],
+  ])("scaffold service %s followed by pragma lint exits 0 with 0 findings", (_label, scaffoldArgs) => {
+    const root = cleanEstate();
+    const made = run(root, ...scaffoldArgs);
+    expect(made.code).toBe(0);
+    const linted = run(root, "lint", root, "--json");
+    expect(linted.code).toBe(0);
+    const report = JSON.parse(linted.out) as { ok: boolean; errors: number; warnings: number; findings: unknown[] };
+    expect(report.ok).toBe(true);
+    expect(report.errors).toBe(0);
+    expect(report.warnings).toBe(0);
+    expect(report.findings).toEqual([]);
   }, 60_000);
 });
