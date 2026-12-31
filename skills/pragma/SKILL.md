@@ -11,9 +11,9 @@ description: >-
   (`--strict`), or rendering architecture graphs and diffs with `pragma`.
 ---
 
-# Pragma (`1.0.0-alpha1`)
+# Pragma 2.0 (`graph-schema 1.0.0-alpha1`)
 
-`@sibylline-labs/pragma` derives a typed state-machine architecture graph directly from TypeScript and Python source code using bounded pure-AST scanning (zero `tsc`, zero `mypy`, zero user-code evaluation, zero accounts or network calls).
+`@sibylline-labs/pragma` (install prereleases via `bun add -d @sibylline-labs/pragma@next`) layers cascading directory-level `pragma.ts` rules over a `1.0.0-alpha1` typed state-machine architecture graph derived directly from TypeScript and Python source code using bounded pure-AST scanning (zero `tsc`, zero `mypy`, zero user-code evaluation, zero accounts or network calls).
 
 ## Flat 8-Scheme SRN Grammar
 
@@ -68,6 +68,7 @@ Run `pragma` locally (no `tsc`, `mypy` or `ast-grep` required; `pragma-v1` and `
 
 ```bash
 pragma lint .                                # text findings (add --json, --strict for CI pins)
+pragma lint . --observations pragma.observations.json # feed runtime anchor probes into static gates
 pragma check --base origin/main              # G-Posture against a base ref (or <base.json> <dir>)
 pragma graph . --format json                 # or --format mermaid | --format html --out architecture.html
 pragma diff --base origin/main --format md   # or --format text | json | mermaid | html
@@ -78,7 +79,7 @@ pragma scaffold service <name> --archetype DomainWorker|IngestWorker
 
 Prefer `add` and `scaffold` over hand-editing when changing a service's doors or clients: they refuse bad placement before it reaches disk. Hand-editing `pragma.ts` stays valid.
 
-In GitHub Actions use `sibylline-labs/pragma@v1` with `base-ref` and `fetch-depth: 0` on checkout.
+In GitHub Actions use `sibylline-labs/pragma@v2.0.0-alpha12` (pin an explicit `v2.0.0-alpha*` tag during prerelease) with `base-ref` and `fetch-depth: 0` on checkout.
 
 ## Reference Index
 

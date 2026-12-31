@@ -1,5 +1,7 @@
 # Pragma Documentation
 
+Install Pragma 2.0 prereleases with `bun add -d @sibylline-labs/pragma@next` (`latest` on npm remains `0.8.0` until 2.0 GA). Pragma layers cascading `pragma.ts` directory rules over the `1.0.0-alpha1` graph schema (`GraphV1`) and accepts runtime anchor probe results via `--observations`.
+
 - [Authoring Reference](PRAGMAS.md) — `defineObject` / `@pragma:obj`, `defineEnvelope` / `@pragma:wire`, `@pragma:key`, `defineDoor`, `defineClient`, `verifier` / `defineTransition`, in TypeScript and Python.
 - [Directory Rules](PRAGMA-TS.md) — `pragma.ts` files: services, archetypes, zones, overrides, simulation-test obligations, the browser entry, and moving from YAML.
 - [Gates, Posture & Pins](BOUNDARIES.md) — the six gates, `pragma check` / `pragma diff` against a base, observations, and cross-repo pins (`--strict`).

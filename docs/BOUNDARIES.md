@@ -74,10 +74,10 @@ A client with `pin: "<ref-or-sha>"` targeting a door outside the workspace is ve
   with:
     fetch-depth: 0
 - uses: oven-sh/setup-bun@v2
-- uses: sibylline-labs/pragma@v1
+- uses: sibylline-labs/pragma@v2.0.0-alpha12
   with:
     base-ref: ${{ github.event.pull_request.base.sha }}
     strict: "true"
 ```
 
-The Action runs the single-snapshot gates on HEAD (`run-lint`), the base-to-head `G-Posture` check (`run-check`), and posts or updates a sticky Markdown and Mermaid diff comment (`comment`). Other inputs: `working-directory`, `observations`, `pin-cache`, `dry-run` (render the comment to disk only), `token`. Outputs: `lint-errors`, `boundary-findings`, `comment-body-file`.
+Pin an explicit `v2.0.0-alpha*` tag while Pragma 2.0 is in prerelease. The Action runs the single-snapshot gates on HEAD (`run-lint`), the base-to-head `G-Posture` check (`run-check`), and posts or updates a sticky Markdown and Mermaid diff comment (`comment`). Other inputs: `working-directory`, `observations`, `pin-cache`, `dry-run` (render the comment to disk only), `token`. Outputs: `lint-errors`, `boundary-findings`, `comment-body-file`.
