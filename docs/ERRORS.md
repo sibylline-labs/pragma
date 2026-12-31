@@ -129,7 +129,7 @@ Two declarations share an archetype name, object id, service name or door SRN. N
 Fix: keep one declaration and delete or rename the other.
 
 ### source-unreadable
-A source file governed by a zone or by archetype source rules has an unclosed string, comment or bracket. An error inside a zone, a warning elsewhere.
+A source file governed by a zone or by archetype source rules has an unclosed string, comment or bracket. Any Python file below a directory with a `pragma.ts` counts too. An error inside a zone and under an archetype with `overrides: { mode: "deny" }`, a warning elsewhere.
 Fix: fix the unbalanced string, comment or bracket so the file can be read statically.
 
 ### arch-vendor-forbidden
@@ -149,11 +149,11 @@ A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue,
 Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call.
 
 ### arch-declaration-missing
-`pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.
+`pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. `Hera.rpcClient(env.X)` is a call to the service the Worker config binds to `X`; with no such binding it is matched to a declared client by name, and reported as `env.X` when none matches. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.
 Fix: declare the vendor, client or key in the service's defineService, or remove it from the source.
 
 ### arch-declaration-stale
-A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. A service that declares no client in source is judged by its declared clients, so only a vendor that no client names is stale. A service with `planned` set is skipped.
+A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. For a service built with `Hera.createWorker`, a client is in use when a handler reads it from `clients`; its factory alone is not a use. A service with neither `createWorker` nor a client in source is judged by its declared clients, so only a vendor that no client names is stale. A service with `planned` set is skipped.
 Fix: delete the declaration, or restore the source that uses it.
 
 ### arch-isolated-call
@@ -249,8 +249,8 @@ A client with `paymentRail: true` does not name a `#reserved` object state in `a
 Fix: set `amountFrom` to a `#reserved` object state.
 
 ### finance-amount-unminted
-A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `FinancialWorker`) is handed a literal, arithmetic, spread, cast or a value whose root binding the file does not annotate `Minted<...>`; or the service's files contain `as Minted<...>` or `<Minted<...>>x`, which claim a mint without performing it. The check reads one file at a time and does not follow values between variables or files. No override applies.
-Fix: pass the payment call a `Minted<...>` value from the mint, with no cast.
+A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `FinancialWorker`) is handed a literal, arithmetic, spread, cast or a value that is not minted in its own scope. A name is minted when its innermost declaration is annotated `Minted<...>`, is a `const` read from a `verifier(...)` call with `yield*` or `await`, or is the callback parameter that receives one (`flatMap`, `map`, `tap`, `andThen`); or the service's files contain `as Minted<...>` or `<Minted<...>>x`, which claim a mint without performing it. The verifier may be a constant of the same file or a relative import of the file that exports it; a re-export or a package import is not followed. Tuples, helpers that return a mint and operators not known to keep the value count as unminted. No override applies.
+Fix: pass the payment call a `Minted<...>` value from the mint, with no cast. Where the value is minted and the check cannot see it, annotate the name `Minted<...>`.
 
 ### finance-anchor-frozen
 An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its TTL. Checked only when observations are supplied. No override applies.

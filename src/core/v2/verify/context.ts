@@ -62,7 +62,7 @@ export class VerifyContext {
     readonly nowMs: number,
     graph?: GraphV1,
   ) {
-    const sourceFacts = graph ? sourceFactsOf(graph) : null;
+    const sourceFacts = graph ? sourceFactsOf(graph, ws) : null;
     this.resolver = new Resolver(ws);
     this.services = ws.services.map((service) => {
       const archetype = this.resolver.archetypeOf(service);

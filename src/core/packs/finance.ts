@@ -63,7 +63,10 @@ export const LiquidAdapter = defineZoneArchetype("LiquidAdapter", {
   mayEmit: ["srn:obj:errands/offer#raw", "srn:obj:errands/checkout-step#proposed"],
   forbidMinting: true,
   forbidClients: true,
-  forbidImports: ["verifier", "defineTransition", "defineClient", "@olympus/core/do"],
+  forbidImports: [
+    "verifier", "defineTransition", "defineClient", "bffClient", "rpcBoundary", "queueClient", "rpcClient", "httpRpcClient", "HeraV1",
+    "@sibylline-labs/hera/v1", "@olympus/core/do",
+  ],
   overrides: { mode: "deny" },
 });
 

@@ -87,7 +87,10 @@ export const LiquidZone = defineZoneArchetype("LiquidZone", {
   kind: "liquid",
   forbidMinting: true,
   forbidClients: true,
-  forbidImports: ["verifier", "defineTransition", "defineClient", "@olympus/core/do"],
+  forbidImports: [
+    "verifier", "defineTransition", "defineClient", "bffClient", "rpcBoundary", "queueClient", "rpcClient", "httpRpcClient", "HeraV1",
+    "@sibylline-labs/hera/v1", "@olympus/core/do",
+  ],
   overrides: { mode: "deny" },
 });
 
