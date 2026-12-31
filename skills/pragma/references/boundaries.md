@@ -44,6 +44,8 @@ Exit codes: `0` pass, `1` blocking findings (`lint`: any error-tier finding; `ch
 
 `--base` accepts a git ref or a saved `GraphV1` JSON file. A git ref is checked out as a detached worktree inside `.git/`, assembled with the same options as head, and removed afterwards; in CI fetch full history (`fetch-depth: 0`). The verdicts are monotonic: any weakening of anchors, states, guards or `open` justification between base and head blocks. A newly reachable or widened door is `posture-exposure-widened`, reported for review and never blocking.
 
+Trust anchors are compared by meaning: head passes when every set of proofs that satisfies it also satisfied base. Reordering or tightening a formula passes. Going from `anyOf(allOf(A, B), allOf(C, D))` to `anyOf(A, B, C, D)`, or adding an `anyOf` alternative, is `posture-trust-lost`. A derived anchor counts as well: a new queue producer or a new transition into a state adds an alternative when its anchor differs.
+
 ## Observations
 
 External anchors (`srn:res:...`) can carry observation results. `pragma lint`, `graph`, `check` and `diff` read `--observations <file>`, or `pragma.observations.json` in the scanned directory when present:
