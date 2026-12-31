@@ -38,6 +38,9 @@ const WRAPPER_GENERICS = new Set([
 const UNTYPED_MAP_GENERICS = new Set(["Record", "dict", "Dict", "Mapping", "MutableMapping", "defaultdict", "OrderedDict"]);
 const MULTI_ARM_GENERICS = new Set(["Union", "tuple", "Tuple"]);
 
+/** A type nested deeper than this is reported as untyped rather than read. */
+const MAX_TYPE_NESTING = 12;
+
 const stripTypingPrefix = (name: string): string =>
   name.replace(/^(?:typing|typing_extensions|collections\.abc)\./, "");
 
@@ -52,7 +55,10 @@ export function resolveBoundaryTypeExpr(
   const unresolved: { name: string; reason: "cycle" | "unresolvable"; detail: string }[] = [];
 
   const visit = (expr: string, depth: number): void => {
-    if (depth > 12) return;
+    if (depth > MAX_TYPE_NESTING) {
+      untyped.add(expr.trim());
+      return;
+    }
     let s = expr.trim().replace(/^readonly\s+/, "");
     while ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
       s = s.slice(1, -1).trim();

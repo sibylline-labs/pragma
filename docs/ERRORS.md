@@ -9,11 +9,11 @@ A raw transport call was detected outside a governed client boundary — in Type
 Fix: wrap the call inside `defineClient(...)` / `queueClient(...)` (TypeScript) or `@client(...)` / `define_client(...)` / `@queue_client(...)` (Python).
 
 ### boundary-type-missing
-A boundary method parameter or return type on `defineClient`/`defineDoor` (TypeScript) or `@door`/`@client`/`define_door`/`define_client` (Python) omits an explicit type annotation (including FastAPI routes relying only on `response_model=` without `->`), uses variadic `*args`/`**kwargs`, uses an unparameterized generic `@pragma:wire` envelope, or uses an untyped boundary type (`any`, `unknown`, `Any`, `Response`, `JSONResponse`, `Request`, `Record<...>`, `dict`, `Mapping`, scalar primitive, or inline object literal).
+A boundary method parameter or return type on `defineClient`/`defineDoor` (TypeScript) or `@door`/`@client`/`define_door`/`define_client` (Python) omits an explicit type annotation (including FastAPI routes relying only on `response_model=` without `->`), uses variadic `*args`/`**kwargs`, uses an unparameterized generic `@pragma:wire` envelope, or uses an untyped boundary type (`any`, `unknown`, `Any`, `Response`, `JSONResponse`, `Request`, `Record<...>`, `dict`, `Mapping`, scalar primitive, or inline object literal), or nests its type more than 12 levels deep, past which it is not read.
 Fix: annotate the parameter or return type with a registered `@pragma:obj` type (and parameterized `@pragma:wire` envelope, or `-> None` for void/queue doors).
 
 ### obj-type-unresolvable
-Static bounded AST resolution could not resolve a boundary type to a `@pragma:obj` or `@pragma:wire` declaration (missing import/export or cyclic barrel re-export exceeding depth cap).
+Static bounded AST resolution could not resolve a boundary type to a `@pragma:obj` or `@pragma:wire` declaration (missing import/export or cyclic barrel re-export exceeding depth cap). A warning when `doorRouter(<door>, ...)` is given an imported door that no scanned file declares.
 Fix: annotate the type with `/** @pragma:obj srn:obj:<owner>/<Name> */` / `/** @pragma:wire srn:wire:<owner>/<Name>@<ver> */` (TypeScript) or `# @pragma:obj ...` / `# @pragma:wire ...` (Python) and export it along a non-cyclic module path.
 
 ### via-config-mismatch
@@ -129,7 +129,7 @@ Two declarations share an archetype name, object id, service name or door SRN. N
 Fix: keep one declaration and delete or rename the other.
 
 ### source-unreadable
-A source file governed by a zone or by archetype source rules has an unclosed string, comment or bracket. An error inside a zone, a warning elsewhere.
+A scanned TypeScript or Python file has an unclosed string, comment or bracket, so none of its declarations could be read. `G-Boundary` reports it as an error. `G-Manifest` also reports a TypeScript file whose zone or archetype source rules could not run: an error inside a zone, a warning elsewhere.
 Fix: fix the unbalanced string, comment or bracket so the file can be read statically.
 
 ### arch-vendor-forbidden

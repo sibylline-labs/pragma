@@ -4,6 +4,7 @@
  */
 
 import { parseSrn } from "../../contracts/index";
+import { ownerSlug } from "./srn-expr";
 
 export {
   extractModuleEdges,
@@ -102,7 +103,7 @@ export function parseObjTag(commentText: string): ParsedObjTag | null {
     else if (part === "minted") { stateKind = "minted"; owner = parsed.owner; }
     else if (part.startsWith("minted:")) {
       stateKind = "minted";
-      owner = part.slice("minted:".length).trim() || parsed.owner;
+      owner = ownerSlug(part.slice("minted:".length).trim()) || parsed.owner;
     } else if (part === "independent" || part === "independent: true") independent = true;
     else if (part === "terminal" || part === "terminal: true") terminal = true;
   }

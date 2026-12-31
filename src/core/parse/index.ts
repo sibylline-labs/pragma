@@ -16,6 +16,7 @@ import type {
 } from "./ir";
 import { extractTsPrimitives, type TsFileExtractResult } from "./primitives";
 import { extractPyPrimitives } from "./python";
+import { mergeRouterBindings, type ParsedRouterBinding } from "./router-bindings";
 import { WorkspaceTypeIndex, type SourceFileInput, type TypeIndexOptions } from "./type-index";
 
 export { buildServiceInfraFacts, deriveClientVia, type ServiceInfraFacts } from "./infra";
@@ -68,6 +69,7 @@ export function parseV1Sources(
   const doors: ParsedDoorDecl[] = [];
   const clients: ParsedClientDecl[] = [];
   const reads: ParsedReadDecl[] = [];
+  const routers: ParsedRouterBinding[] = [];
   const parseFindings: V1Finding[] = [];
 
   for (const svc of infraByService.keys()) serviceSet.add(svc);
@@ -87,6 +89,7 @@ export function parseV1Sources(
     if (extracted.doors) doors.push(...extracted.doors);
     if (extracted.clients) clients.push(...extracted.clients);
     if (extracted.reads) reads.push(...extracted.reads);
+    if (extracted.routers) routers.push(...extracted.routers);
     if (extracted.findings) parseFindings.push(...extracted.findings);
   }
 
@@ -96,7 +99,7 @@ export function parseV1Sources(
     objects,
     envelopes,
     transitions,
-    doors,
+    doors: mergeRouterBindings(doors, routers, parseFindings),
     clients,
     reads,
     infraByService,

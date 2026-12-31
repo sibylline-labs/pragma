@@ -64,6 +64,8 @@ interface JsxFrame {
   /** Bracket depth the element sits at, so braces inside it are told apart from its own `>`. */
   readonly depth: number;
   closing: boolean;
+  /** Open `<` of the tag's type arguments, whose `>` must not end the tag. */
+  angles: number;
 }
 
 /** True when the `<` at `at` opens a JSX element rather than a comparison or a generic arrow. */
@@ -72,6 +74,7 @@ function opensJsxElement(source: string, at: number): boolean {
   if (!m) return false;
   const rest = source.slice(at + m[0].length, at + 200);
   if (/^extends\b/.test(rest) && m[0].length > 1) return false;
+  if (rest.startsWith("<")) return m[0].length > 1;
   if (rest.startsWith(">")) return !/^>\s*\(/.test(rest);
   return /^[/{A-Za-z_$]/.test(rest);
 }
@@ -98,7 +101,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     if (top?.phase === "kids" && depth === top.depth && ch !== "{") {
       const next = source[i + 1];
       if (ch === "<" && next === "/") top.phase = "tag", top.closing = true;
-      else if (ch === "<" && next !== undefined && /[A-Za-z_$>]/.test(next)) frames.push({ phase: "tag", depth, closing: false });
+      else if (ch === "<" && next !== undefined && /[A-Za-z_$>]/.test(next)) frames.push({ phase: "tag", depth, closing: false, angles: 0 });
       else {
         if (ch === "\n") line++;
         i++;
@@ -221,8 +224,15 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     }
     if (ch === "}" && depth === 0 && nesting > 0) return frames.length === 0 ? { toks, end: i } : null;
     if (jsxOn && ch === "<" && regexAllowed && opensJsxElement(source, i)) {
-      frames.push({ phase: "tag", depth, closing: false });
+      frames.push({ phase: "tag", depth, closing: false, angles: 0 });
       toks.push({ kind: "punct", value: "<", line: startLine });
+      i++;
+      regexAllowed = false;
+      continue;
+    }
+    if (inTag && (ch === "<" || (ch === ">" && top.angles > 0))) {
+      top.angles += ch === "<" ? 1 : -1;
+      toks.push({ kind: "punct", value: ch, line: startLine });
       i++;
       regexAllowed = false;
       continue;

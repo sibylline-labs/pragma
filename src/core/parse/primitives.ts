@@ -6,7 +6,6 @@
  */
 
 import {
-  doorSrn,
   isSrnKind,
   parseSrn,
   svcSrn,
@@ -36,12 +35,10 @@ import {
   parseOrder,
   parseRefusals,
   parseStates,
-  readSrnList,
-  resolveObjOrStr,
-  resolveWireOrStr,
-  strVal,
 } from "./primitive-helpers";
-import { detectRawTransports, extractTsKeyReads } from "./ts-aux";
+import { readRouterBinding, type ParsedRouterBinding } from "./router-bindings";
+import { doorSrnOf, readSrnList, resolveObjOrStr, resolveWireOrStr, resolveWireTypeArg, srnVal, strVal } from "./srn-expr";
+import { detectRawTransports, extractTsKeyReads, unreadableSource } from "./ts-aux";
 import type { SourceFileInput, WorkspaceTypeIndex } from "./type-index";
 
 export { parseAnchorExpr } from "./primitive-helpers";
@@ -62,6 +59,8 @@ export interface TsFileExtractResult {
   readonly doors: ParsedDoorDecl[];
   readonly clients: ParsedClientDecl[];
   readonly reads: ParsedReadDecl[];
+  /** Routers that name their door by constant; TypeScript only. */
+  readonly routers?: readonly ParsedRouterBinding[];
   readonly findings: V1Finding[];
 }
 
@@ -75,11 +74,12 @@ export function extractTsPrimitives(
   const transitions: ParsedTransitionDecl[] = [];
   const doors: ParsedDoorDecl[] = [];
   const clients: ParsedClientDecl[] = [];
+  const routers: ParsedRouterBinding[] = [];
   const reads = extractTsKeyReads(file);
   const findings: V1Finding[] = [];
 
   const toks = lexTs(file.source);
-  if (!toks) return { objects, envelopes, transitions, doors, clients, reads, findings };
+  if (!toks) return { objects, envelopes, transitions, doors, clients, reads, findings: [unreadableSource(file)] };
 
   const calls = findPrimitiveCalls(toks, PRIMITIVES);
   const governedRanges: [number, number][] = [];
@@ -129,17 +129,16 @@ export function extractTsPrimitives(
         ...(env ? { env } : {}), primitive: c.callee,
       });
     } else if (c.callee === "defineDoor" || c.callee === "doorRouter" || c.callee === "queueDoor") {
-      const rawDoor = strVal(objMember(cfg, "door"));
-      const door = rawDoor
-        ? (isSrnKind(rawDoor, "door") ? rawDoor : /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(rawDoor) ? doorSrn(file.service, rawDoor) : null)
-        : null;
-      if (!door || !isSrnKind(door, "door")) continue;
+      const router = c.callee === "doorRouter" ? readRouterBinding(c, file.path, idx, findings) : null;
+      if (router) routers.push(router);
+      const door = doorSrnOf(objMember(cfg, "door"), file.service);
+      if (!door) continue;
       const expRaw = strVal(objMember(cfg, "exposure"));
       const authoredExposure = expRaw && EXPOSURES.has(expRaw as V1DoorExposure)
         ? (expRaw as V1DoorExposure)
         : c.callee === "queueDoor" ? "queue" : undefined;
       const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (c.callee === "queueDoor" ? "queue:pull" : undefined);
-      const fromRaw = strVal(objMember(cfg, "from")) ?? strVal(objMember(cfg, "queue")) ?? strVal(objMember(cfg, "cron"));
+      const fromRaw = srnVal(objMember(cfg, "from")) ?? srnVal(objMember(cfg, "queue")) ?? srnVal(objMember(cfg, "cron"));
       const from = fromRaw
         ? (c.callee === "queueDoor" || authoredVia === "queue:pull"
           ? normalizeQueueTarget(fromRaw)
@@ -167,8 +166,10 @@ export function extractTsPrimitives(
       if (mintItems.length > 0) {
         mints = [];
         for (const item of mintItems) {
-          if (item.t === "str") mints.push({ to: item.v });
-          else if (item.t === "obj") {
+          if (item.t !== "obj") {
+            const to = resolveObjOrStr(item, file.path, idx);
+            if (to) mints.push({ to });
+          } else {
             const to = resolveObjOrStr(objMember(item, "to"), file.path, idx);
             if (!to) continue;
             const mFrom = readSrnList(objMember(item, "from"), file.path, idx);
@@ -187,12 +188,13 @@ export function extractTsPrimitives(
         ...(impactFloor ? { impact_floor: impactFloor } : {}), ...(mints && mints.length > 0 ? { mints } : {}),
       });
     } else if (CLIENT_CALLEES.has(c.callee)) {
-      const toRaw = strVal(objMember(cfg, "to")) ?? strVal(objMember(cfg, "queue"));
+      const toRaw = srnVal(objMember(cfg, "to")) ?? srnVal(objMember(cfg, "queue"));
       if (!toRaw) continue;
       const to = c.callee === "queueClient" ? normalizeQueueTarget(toRaw) : toRaw;
-      const from = strVal(objMember(cfg, "from")) ?? svcSrn(file.service);
+      const from = srnVal(objMember(cfg, "from")) ?? svcSrn(file.service);
       const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (c.callee === "queueClient" ? "queue:push" : undefined);
-      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
+      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx)
+        ?? (c.curried ? resolveWireTypeArg(c.typeArgs[0], file.path, idx) : undefined);
       const extracted = extractBoundaryMethods(c, objMember(cfg, "calls"), file.path, idx, authoredEnv, findings);
       const explicitIn = readSrnList(objMember(cfg, "in"), file.path, idx) ?? [];
       const explicitOut = readSrnList(objMember(cfg, "out"), file.path, idx) ?? [];
@@ -213,5 +215,5 @@ export function extractTsPrimitives(
   }
 
   findings.push(...detectRawTransports(file, toks, governedRanges, infra));
-  return { objects, envelopes, transitions, doors, clients, reads, findings };
+  return { objects, envelopes, transitions, doors, clients, reads, routers, findings };
 }

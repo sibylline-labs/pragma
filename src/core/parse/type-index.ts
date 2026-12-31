@@ -1,15 +1,14 @@
 /**
  * Static Export Type Index (O(files), pure AST/lexer, zero `tsc`, zero I/O).
- * Indexes `@pragma:obj`, `@pragma:wire`, `defineObject`, `defineEnvelope`, and
+ * Joins the per-language file indexes (`ts-index.ts`, `py-index.ts`) and
  * follows `import` / `export ... from` chains per file with a strict cycle cap.
  */
 
-import { parseSrn } from "../../contracts/index";
-import { lexTs } from "./lex";
-import { resolveBoundaryTypeExpr, type BoundaryTypeResolution } from "./boundary-types";
-import { findPrimitiveCalls, objMember } from "./expr-eval";
+import { resolveBoundaryTypeExpr, type BoundaryTypeResolution, type SymbolLookup } from "./boundary-types";
 import { indexPyFile, resolvePySpecifier } from "./py-index";
-import { extractJsDocs, extractModuleEdges, parseObjTag, parseWireTag, type FileImport, type FileReExport, type LocalExportAlias } from "./ts-types";
+import { objStateSrn } from "./srn-expr";
+import { indexTsFile, type DescriptorAlias } from "./ts-index";
+import type { FileImport, FileReExport, LocalExportAlias } from "./ts-types";
 
 export type { BoundaryTypeResolution } from "./boundary-types";
 
@@ -23,7 +22,7 @@ export interface SourceFileInput {
 }
 
 export interface TypeIndexEntry {
-  readonly kind: "obj" | "wire";
+  readonly kind: "obj" | "wire" | "door";
   readonly srn: string;
   readonly file: string;
   readonly line: number;
@@ -47,6 +46,7 @@ export interface TypeIndexOptions {
 
 interface FileTypeTable {
   readonly decls: Map<string, TypeIndexEntry>;
+  readonly aliases?: readonly DescriptorAlias[];
   readonly imports: readonly FileImport[];
   readonly reExports: readonly FileReExport[];
   readonly localExports: readonly LocalExportAlias[];
@@ -63,62 +63,6 @@ function normalizePosix(p: string): string {
 }
 
 const dirnamePosix = (p: string): string => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
-
-function indexTsFile(file: SourceFileInput): FileTypeTable {
-  const decls = new Map<string, TypeIndexEntry>();
-  const jsDocs = extractJsDocs(file.source);
-  const toks = lexTs(file.source);
-  if (!toks) return { decls, imports: [], reExports: [], localExports: [] };
-
-  const declKeywords = new Set(["type", "interface", "class"]);
-  let depth = 0;
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i]!;
-    if (t.kind === "punct") {
-      if (t.value === "{" || t.value === "(" || t.value === "[") depth++;
-      else if (t.value === "}" || t.value === ")" || t.value === "]") depth--;
-      continue;
-    }
-    if (depth !== 0 || t.kind !== "ident" || !declKeywords.has(t.value)) continue;
-    const prev = toks[i - 1];
-    if (prev?.kind === "punct" && (prev.value === "." || prev.value === "?.")) continue;
-    const nameTok = toks[i + 1];
-    if (!nameTok || nameTok.kind !== "ident") continue;
-
-    const declLine = prev?.kind === "ident" && prev.value === "export" ? prev.line : t.line;
-    const doc = jsDocs.find((d) => d.endLine >= declLine - 2 && d.endLine < declLine);
-    if (!doc) continue;
-
-    const objTag = parseObjTag(doc.text);
-    if (objTag) {
-      decls.set(nameTok.value, {
-        kind: "obj", srn: objTag.srn, file: file.path, line: nameTok.line, symbol: nameTok.value,
-        ...(objTag.stateKind ? { stateKind: objTag.stateKind } : {}),
-        ...(objTag.owner ? { owner: objTag.owner } : {}),
-        ...(objTag.independent ? { independent: objTag.independent } : {}),
-        ...(objTag.terminal ? { terminal: objTag.terminal } : {}),
-      });
-      continue;
-    }
-    const wireSrn = parseWireTag(doc.text);
-    if (wireSrn) decls.set(nameTok.value, { kind: "wire", srn: wireSrn, file: file.path, line: nameTok.line, symbol: nameTok.value });
-  }
-
-  for (const call of findPrimitiveCalls(toks, new Set(["defineObject", "defineEnvelope"]))) {
-    if (!call.symbol) continue;
-    const idExpr = objMember(call.args[0], "id");
-    if (idExpr?.t !== "str") continue;
-    const parsed = parseSrn(idExpr.v);
-    if (!parsed) continue;
-    if (call.callee === "defineObject" && parsed.kind === "obj") {
-      decls.set(call.symbol, { kind: "obj", srn: idExpr.v, file: file.path, line: call.line, symbol: call.symbol, owner: parsed.owner });
-    } else if (call.callee === "defineEnvelope" && parsed.kind === "wire") {
-      decls.set(call.symbol, { kind: "wire", srn: idExpr.v, file: file.path, line: call.line, symbol: call.symbol, owner: parsed.owner });
-    }
-  }
-
-  return { decls, ...extractModuleEdges(toks) };
-}
 
 function inferImplicitPyRoots(files: readonly SourceFileInput[]): string[] {
   const roots = new Set<string>();
@@ -151,12 +95,28 @@ export class WorkspaceTypeIndex {
       const norm = normalizePosix(f.path);
       this.tables.set(norm, f.lang === "py" ? indexPyFile({ ...f, path: norm }) : indexTsFile({ ...f, path: norm }));
     }
+    for (const [file, table] of this.tables) for (const alias of table.aliases ?? []) this.addAlias(file, table, alias);
   }
 
+  /** A constant of the same name keeps the entry: value references outnumber type ones. */
+  private addAlias(file: string, table: FileTypeTable, { symbol, line, descriptor, state }: DescriptorAlias): void {
+    if (table.decls.has(symbol)) return;
+    const kind = state === undefined ? "wire" : "obj";
+    const res = this.resolveSymbol(file, descriptor);
+    if (!res.ok || res.entry.kind !== kind) return;
+    const srn = state === undefined ? res.entry.srn : objStateSrn(res.entry.srn, state);
+    if (srn) table.decls.set(symbol, { kind, srn, file, line, symbol });
+  }
+
+  /** Every object and envelope entry. Doors reach the graph through their own declarations. */
   allEntries(): TypeIndexEntry[] {
-    const out: TypeIndexEntry[] = [];
-    for (const table of this.tables.values()) out.push(...table.decls.values());
-    return out;
+    return [...this.tables.values()].flatMap((t) => [...t.decls.values()].filter((e) => e.kind !== "door"));
+  }
+
+  /** True when `name`, or the namespace it starts with, is an import of `file`. */
+  isImported(file: string, name: string): boolean {
+    const root = name.split(".")[0];
+    return this.tables.get(normalizePosix(file))?.imports.some((i) => i.local === root) ?? false;
   }
 
   resolveSpecifier(fromFile: string, spec: string): string | null {
@@ -283,6 +243,13 @@ export class WorkspaceTypeIndex {
   }
 
   resolveBoundaryType(fromFile: string, rawType: string): BoundaryTypeResolution {
-    return resolveBoundaryTypeExpr((f, n) => this.resolveSymbol(f, n), fromFile, rawType);
+    const lookup: SymbolLookup = (file, name) => {
+      const res = this.resolveSymbol(file, name);
+      if (!res.ok) return res;
+      const { kind, srn, generic } = res.entry;
+      if (kind === "door") return { ok: false, reason: "unresolvable", detail: `'${name}' is a door, not a type, in ${file}` };
+      return { ok: true, entry: { kind, srn, ...(generic ? { generic } : {}) } };
+    };
+    return resolveBoundaryTypeExpr(lookup, fromFile, rawType);
   }
 }
