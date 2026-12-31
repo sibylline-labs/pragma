@@ -93,6 +93,14 @@ function opensJsxElement(source: string, at: number, jsx: JsxMode): boolean {
   return /^[/{A-Za-z_$]/.test(rest);
 }
 
+/** True when a token can end an operand, so a following `!` is a postfix non-null assertion and not logical negation. */
+function endsOperand(t: LexTok | undefined): boolean {
+  if (t === undefined) return false;
+  if (t.kind === "ident") return !REGEX_AFTER_WORD.has(t.value);
+  if (t.kind === "punct") return t.value === ")" || t.value === "]";
+  return t.kind === "string" || t.kind === "number" || t.kind === "template";
+}
+
 /** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
 function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsx: JsxMode): { readonly toks: LexTok[]; readonly end: number } | null {
   if (nesting > MAX_TEMPLATE_NESTING) return null;
@@ -268,6 +276,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     else if (p === ")" || p === "]" || p === "}") depth--;
     i += p.length;
     regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
+    if (p === "!" && endsOperand(toks[toks.length - 2])) regexAllowed = false;
   }
   return depth === 0 && nesting === 0 && frames.length === 0 ? { toks, end: n } : null;
 }
