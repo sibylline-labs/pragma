@@ -7,6 +7,7 @@ import { PragmaCliError } from "../../contracts/errors";
 import type { PropertyPackSpec } from "../../contracts/v2/descriptors";
 import { SHIPPED_PACKS } from "../packs/index";
 import { lexTs } from "../parse/lex";
+import { lexPy } from "../parse/py-lex";
 import { parseInfraConfigText, type TomlParser } from "../parse/wrangler-doc";
 import type { AllowComment, InfraUnit, ParsedService, ParsedZone, PragmaFile, ReadProblem, SourceUnit, V2Workspace } from "./ir";
 import { baseName, classifyRepoFile, dirName, INFRA_FILES, isWithin, toPosix, type RepoFileKind } from "./paths";
@@ -65,10 +66,13 @@ export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: 
     }
   }
 
-  // Python sources are read for override comments only.
-  for (const { path, source } of pragmaFiles.length > 0 ? groups.python : []) allows.push(...readAllows(source, path));
-
   const sources: SourceUnit[] = [];
+  // Python is read for override comments only. Under a pragma.ts, a file that cannot be read is reported.
+  for (const { path, source } of pragmaFiles.length > 0 ? groups.python : []) {
+    allows.push(...readAllows(source, path));
+    if (lexPy(source) || !pragmaFiles.some((p) => isWithin(path, p.dir))) continue;
+    sources.push({ path, toks: null, service: owningService(services, path), zones: enclosingZones(zones, path), hydrators: [] });
+  }
   const sourceProblems: ReadProblem[] = [];
   // Ordinary sources matter only once a pragma.ts governs them.
   for (const { path, source } of pragmaFiles.length > 0 ? groups.source : []) {

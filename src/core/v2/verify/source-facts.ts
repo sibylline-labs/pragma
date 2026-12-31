@@ -1,7 +1,8 @@
-/** What a service's source reaches, read from a `GraphV1`: outbound calls and the keys it reads. */
+/** What a service's source reaches: the calls and keys of a `GraphV1`, and the clients Hera wires from bindings. */
 
 import type { GraphV1 } from "../../../contracts/index";
-import type { ParsedClient, ParsedService } from "../ir";
+import type { ParsedClient, ParsedService, V2Workspace } from "../ir";
+import { wiredClientsOf } from "../source-scan";
 
 export interface SourceCall {
   readonly to: string;
@@ -42,7 +43,7 @@ export function vendorOf(to: string): string | null {
   return res.startsWith("cloudflare/") ? null : res;
 }
 
-export function sourceFactsOf(graph: GraphV1): ReadonlyMap<string, ServiceSourceFacts> {
+export function sourceFactsOf(graph: GraphV1, ws: V2Workspace): ReadonlyMap<string, ServiceSourceFacts> {
   const calls = new Map<string, SourceCall[]>();
   const keys = new Map<string, SourceKey[]>();
   const inSource = new Map<string, Set<string>>();
@@ -68,9 +69,13 @@ export function sourceFactsOf(graph: GraphV1): ReadonlyMap<string, ServiceSource
     }
   }
   const out = new Map<string, ServiceSourceFacts>();
-  for (const name of new Set([...inSource.keys(), ...inPragma.keys(), ...keys.keys()])) {
-    // A service that declares no client in source has its pragma.ts as the only declaration to go by.
-    out.set(name, { calls: calls.get(name) ?? [], keys: keys.get(name) ?? [], reached: inSource.get(name) ?? inPragma.get(name) ?? new Set() });
+  const wiring = new Map(ws.services.map((s) => [s.name, wiredClientsOf(ws, s)]));
+  for (const name of new Set([...inSource.keys(), ...inPragma.keys(), ...keys.keys(), ...wiring.keys()])) {
+    const hera = wiring.get(name);
+    const v1 = inSource.get(name);
+    // A service with neither a v1 client nor `createWorker` has its pragma.ts as the only declaration to go by.
+    const reached = v1 || hera?.wired ? new Set([...(v1 ?? []), ...[...(hera?.used ?? [])].map(reachKey)]) : inPragma.get(name) ?? new Set<string>();
+    out.set(name, { calls: [...(calls.get(name) ?? []), ...(hera?.calls ?? [])], keys: keys.get(name) ?? [], reached });
   }
   return out;
 }
