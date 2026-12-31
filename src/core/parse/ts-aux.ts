@@ -82,6 +82,15 @@ export function extractTsKeyReads(file: SourceFileInput): ParsedReadDecl[] {
   return reads;
 }
 
+/** The finding for a file the lexer could not read: none of its declarations were seen. */
+export function unreadableSource(file: SourceFileInput): V1Finding {
+  return {
+    gate: "G-Boundary", slug: "source-unreadable", tier: "error", file: file.path, line: 1, symbol: file.path,
+    message: `'${file.path}' cannot be read statically, so nothing it declares was checked`,
+    fix: "Fix the unbalanced string, comment or bracket so the file can be read statically",
+  };
+}
+
 /** Detect raw service-binding `.fetch(` and queue `.send(` / `.sendBatch(` calls outside governed clients. */
 export function detectRawTransports(
   file: SourceFileInput,

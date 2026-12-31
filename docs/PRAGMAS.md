@@ -1,6 +1,6 @@
 # Authoring Reference
 
-Pragma reads four kinds of declarations from TypeScript (`.ts`, `.tsx`, `.mts`) and Python (`.py`) source by bounded pure-AST scanning. Nothing is imported, type-checked or executed: every argument a primitive reads must be a static literal (strings, arrays, object/dict literals) or a reference to a declared `srn:` constant.
+Pragma reads four kinds of declarations from TypeScript (`.ts`, `.tsx`, `.mts`) and Python (`.py`) source by bounded pure-AST scanning. Nothing is imported, type-checked or executed: every argument a primitive reads must be a static literal (strings, arrays, object/dict literals) or one of the [descriptor references](#descriptor-references) below.
 
 | Primitive | Declares | Graph output |
 |---|---|---|
@@ -11,6 +11,21 @@ Pragma reads four kinds of declarations from TypeScript (`.ts`, `.tsx`, `.mts`) 
 | `verifier`, `defineTransition` | A transition that mints a state, with its trust anchor | `transitions[]` entry |
 
 The primitives are read by name, so a framework may export its own functions with these names.
+
+### Descriptor References
+
+Where a field takes an SRN, TypeScript source may name it through a declared constant instead of repeating the string:
+
+| Expression | Reads as |
+|---|---|
+| `Session.srn("verified")`, `Session.verified` | That state of a `defineObject` constant, with its version |
+| `Session.id`, `ApiResultEnvelope.id` | The `id` of a `defineObject` or `defineEnvelope` constant |
+| `cronResSrn("tick")`, and `svcSrn`, `doorSrn`, `resSrn`, `queueResSrn`, `objSrn`, `wireSrn`, `secretSrn`, `flagSrn`, `configSrn` | The SRN those string literals form |
+| `OPAQUE_HTTP_RAW_SRN` | `srn:obj:http/raw@1` |
+| `type Verified = StateOf<typeof Session, "verified">` | A type in that state, with no `@pragma:obj` tag |
+| `type Result<T> = EnvelopeOf<typeof ApiResultEnvelope, T>` | A type in that envelope, with no `@pragma:wire` tag; a payload named in place of `T` is read too |
+
+The constant may live in another scanned file. An argument that is not a string literal is not read.
 
 ## SRN Grammar
 

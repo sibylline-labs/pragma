@@ -32,6 +32,7 @@ import { buildPyClientDecl, buildPyDoorDecl, readDecoratorStack } from "./py-hel
 import { extractPyImports } from "./py-index";
 import { lexPy } from "./py-lex";
 import { detectPyForeignMinted, type PyClientDeserRange } from "./py-mint";
+import { unreadableSource } from "./ts-aux";
 import type { SourceFileInput, WorkspaceTypeIndex } from "./type-index";
 
 const DOOR_PRIMS = new Set(["door", "define_door", "door_router", "queue_door"]);
@@ -63,7 +64,7 @@ export function extractPyPrimitives(
   const findings: V1Finding[] = [];
 
   const lex = lexPy(file.source);
-  if (!lex) return { objects, envelopes, transitions, doors, clients, reads: [], findings };
+  if (!lex) return { objects, envelopes, transitions, doors, clients, reads: [], findings: [unreadableSource(file)] };
   const { toks } = lex;
   const reads = extractPyKeyReads(file, lex);
   const imports = extractPyImports(toks).imports;

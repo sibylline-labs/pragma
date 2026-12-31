@@ -24,7 +24,7 @@ export type SymbolLookup = (
   fromFile: string,
   name: string,
 ) =>
-  | { readonly ok: true; readonly entry: { readonly kind: "obj" | "wire"; readonly srn: string; readonly generic?: boolean } }
+  | { readonly ok: true; readonly entry: { readonly kind: "obj" | "wire"; readonly srn: string; readonly file: string; readonly generic?: boolean; readonly payload?: string } }
   | { readonly ok: false; readonly reason: "cycle" | "unresolvable"; readonly detail: string };
 
 const WRAPPER_GENERICS = new Set([
@@ -37,6 +37,9 @@ const WRAPPER_GENERICS = new Set([
 
 const UNTYPED_MAP_GENERICS = new Set(["Record", "dict", "Dict", "Mapping", "MutableMapping", "defaultdict", "OrderedDict"]);
 const MULTI_ARM_GENERICS = new Set(["Union", "tuple", "Tuple"]);
+
+/** A type nested deeper than this is reported as untyped rather than read. */
+const MAX_TYPE_NESTING = 12;
 
 const stripTypingPrefix = (name: string): string =>
   name.replace(/^(?:typing|typing_extensions|collections\.abc)\./, "");
@@ -51,8 +54,11 @@ export function resolveBoundaryTypeExpr(
   const untyped = new Set<string>();
   const unresolved: { name: string; reason: "cycle" | "unresolvable"; detail: string }[] = [];
 
-  const visit = (expr: string, depth: number): void => {
-    if (depth > 12) return;
+  const visit = (expr: string, depth: number, from = fromFile): void => {
+    if (depth > MAX_TYPE_NESTING) {
+      untyped.add(expr.trim());
+      return;
+    }
     let s = expr.trim().replace(/^readonly\s+/, "");
     while ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
       s = s.slice(1, -1).trim();
@@ -63,7 +69,7 @@ export function resolveBoundaryTypeExpr(
 
     const arms = splitTopLevel(s, "|");
     if (arms.length > 1) {
-      for (const arm of arms) visit(arm, depth + 1);
+      for (const arm of arms) visit(arm, depth + 1, from);
       return;
     }
     if (s.startsWith("{")) {
@@ -79,26 +85,26 @@ export function resolveBoundaryTypeExpr(
         return;
       }
       if (MULTI_ARM_GENERICS.has(normBase)) {
-        for (const arg of gen.args) visit(arg, depth + 1);
+        for (const arg of gen.args) visit(arg, depth + 1, from);
         return;
       }
       if (normBase === "Coroutine") {
         const retArg = gen.args.length >= 3 ? gen.args[2] : gen.args[0];
-        if (retArg) visit(retArg, depth + 1);
+        if (retArg) visit(retArg, depth + 1, from);
         return;
       }
-      const resolvedBase = lookup(fromFile, gen.base);
+      const resolvedBase = lookup(from, gen.base);
       if (resolvedBase.ok) {
         if (resolvedBase.entry.kind === "wire") {
           envelopes.add(resolvedBase.entry.srn);
-          if (gen.args[0]) visit(gen.args[0], depth + 1);
+          if (gen.args[0]) visit(gen.args[0], depth + 1, from);
           return;
         }
         objects.add(resolvedBase.entry.srn);
         return;
       }
       if (WRAPPER_GENERICS.has(normBase)) {
-        if (gen.args[0]) visit(gen.args[0], depth + 1);
+        if (gen.args[0]) visit(gen.args[0], depth + 1, from);
         return;
       }
       unresolved.push({ name: gen.base, reason: resolvedBase.reason, detail: resolvedBase.detail });
@@ -110,7 +116,7 @@ export function resolveBoundaryTypeExpr(
       untyped.add(s);
       return;
     }
-    const res = lookup(fromFile, s);
+    const res = lookup(from, s);
     if (res.ok) {
       if (res.entry.kind === "obj") {
         objects.add(res.entry.srn);
@@ -118,6 +124,7 @@ export function resolveBoundaryTypeExpr(
         untyped.add(s);
       } else {
         envelopes.add(res.entry.srn);
+        if (res.entry.payload) visit(res.entry.payload, depth + 1, res.entry.file);
       }
     } else {
       unresolved.push({ name: s, reason: res.reason, detail: res.detail });

@@ -1,18 +1,13 @@
 /**
  * Static parsing helpers for pragma 1.0.0-alpha1 primitive fields (`anchor`,
- * `states`, `order`, `refusals`, `calls` boundary signatures, and `Obj.<state>` refs).
+ * `states`, `order`, `refusals`, and `calls` boundary signatures).
  * Zero I/O.
  */
 
 import {
-  baseObjectSrn,
   cronResSrn,
-  isSrnKind,
   isValidSrn,
-  objSrn,
-  parseSrn,
   queueResSrn,
-  srnVersionOf,
   V1_KNOWN_VIAS,
   type TrustAnchorExpr,
   type V1EnvelopeRefusal,
@@ -21,11 +16,12 @@ import {
   type V1ObjectStateDef,
 } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
+import { ownerSlug, srnVal, strVal } from "./srn-expr";
 import type { WorkspaceTypeIndex } from "./type-index";
 
-const KNOWN_VIA_SET = new Set<string>(V1_KNOWN_VIAS);
+export { readSrnList, resolveObjOrStr, resolveWireOrStr, strVal } from "./srn-expr";
 
-export const strVal = (e: StaticExpr | undefined): string | undefined => (e?.t === "str" ? e.v : undefined);
+const KNOWN_VIA_SET = new Set<string>(V1_KNOWN_VIAS);
 
 export function parseKnownVia(e: StaticExpr | undefined): V1KnownVia | undefined {
   const v = strVal(e);
@@ -38,53 +34,6 @@ export function normalizeQueueTarget(raw: string): string {
 
 export function normalizeCronTarget(raw: string): string {
   return raw.startsWith("srn:") ? raw : cronResSrn(raw);
-}
-
-/** Resolve a string SRN, `@pragma:obj` symbol, or `ObjConst.<state>` / `ObjConst.states.<state>` ref. */
-export function resolveObjOrStr(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): string | undefined {
-  if (!e) return undefined;
-  if (e.t === "str") return e.v;
-  if (e.t === "ident") {
-    const direct = idx.resolveSymbol(file, e.name);
-    if (direct.ok && direct.entry.kind === "obj") return direct.entry.srn;
-    const parts = e.name.split(".");
-    if (parts.length === 2 || (parts.length === 3 && parts[1] === "states")) {
-      const rootRes = idx.resolveSymbol(file, parts[0]!);
-      if (rootRes.ok && rootRes.entry.kind === "obj") {
-        const parsed = parseSrn(baseObjectSrn(rootRes.entry.srn) ?? rootRes.entry.srn);
-        const state = parts[parts.length - 1]!;
-        if (parsed && parsed.kind === "obj") {
-          return objSrn(parsed.owner, parsed.name, state, srnVersionOf(rootRes.entry.srn));
-        }
-      }
-    }
-  }
-  return undefined;
-}
-
-/** Resolve a wire-envelope string SRN (`srn:wire:...`) or `@pragma:wire` / `defineEnvelope` symbol. */
-export function resolveWireOrStr(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): string | undefined {
-  if (!e) return undefined;
-  if (e.t === "str") return isSrnKind(e.v, "wire") ? e.v : undefined;
-  if (e.t === "ident") {
-    const direct = idx.resolveSymbol(file, e.name);
-    if (direct.ok && direct.entry.kind === "wire") return direct.entry.srn;
-  }
-  return undefined;
-}
-
-export function readSrnList(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): string[] | undefined {
-  if (!e) return undefined;
-  if (e.t === "str") return [e.v];
-  if (e.t === "ident") {
-    const r = resolveObjOrStr(e, file, idx);
-    return r ? [r] : [];
-  }
-  if (e.t !== "arr") return undefined;
-  return e.items.flatMap((item) => {
-    const v = resolveObjOrStr(item, file, idx);
-    return v ? [v] : [];
-  });
 }
 
 export function parseRefusals(e: StaticExpr | undefined): V1EnvelopeRefusal[] | undefined {
@@ -105,7 +54,8 @@ export function parseRefusals(e: StaticExpr | undefined): V1EnvelopeRefusal[] | 
 
 export function parseAnchorExpr(e: StaticExpr | undefined): TrustAnchorExpr | null {
   if (!e || e.t === "null") return null;
-  if (e.t === "str") return isValidSrn(e.v) ? { srn: e.v } : null;
+  const bare = srnVal(e);
+  if (bare !== undefined) return isValidSrn(bare) ? { srn: bare } : null;
   if (e.t !== "obj") return null;
 
   const allOfExpr = objMember(e, "allOf");
@@ -118,7 +68,7 @@ export function parseAnchorExpr(e: StaticExpr | undefined): TrustAnchorExpr | nu
     const items = anyOfExpr.items.map(parseAnchorExpr).filter((x): x is TrustAnchorExpr => x !== null);
     return items.length > 0 ? { anyOf: items } : null;
   }
-  const srn = strVal(objMember(e, "srn"));
+  const srn = srnVal(objMember(e, "srn"));
   if (!srn) return null;
   const probe = strVal(objMember(e, "probe"));
   const obsExpr = objMember(e, "observed");
@@ -145,13 +95,13 @@ export function parseStates(e: StaticExpr | undefined, defaultOwner: string): Re
       out[m.key] = m.value.v === "entry" ? { kind: "entry" } : { kind: "minted", owner: defaultOwner };
     } else if (m.value.t === "obj") {
       const kindStr = strVal(objMember(m.value, "kind"));
-      const mintedOwner = strVal(objMember(m.value, "minted"));
+      const mintedOwner = srnVal(objMember(m.value, "minted"));
       const kind: "entry" | "minted" = kindStr === "entry" && !mintedOwner ? "entry" : "minted";
-      const owner = strVal(objMember(m.value, "owner")) ?? mintedOwner ?? (kind === "minted" ? defaultOwner : undefined);
+      const owner = srnVal(objMember(m.value, "owner")) ?? mintedOwner ?? (kind === "minted" ? defaultOwner : undefined);
       const ind = objMember(m.value, "independent");
       const term = objMember(m.value, "terminal");
       out[m.key] = {
-        kind, ...(owner ? { owner } : {}),
+        kind, ...(owner ? { owner: ownerSlug(owner) } : {}),
         ...(ind?.t === "bool" && ind.v ? { independent: true } : {}),
         ...(term?.t === "bool" && term.v ? { terminal: true } : {}),
       };

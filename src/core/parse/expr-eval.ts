@@ -43,6 +43,8 @@ export interface PrimitiveCallSite {
   readonly symbol: string;
   readonly typeArgs: readonly string[];
   readonly args: readonly StaticExpr[];
+  /** `fn<T>()(...)`: `args` and `endPos` are the second call's. */
+  readonly curried: boolean;
 }
 
 const VALUE_END = new Set([",", ";"]);
@@ -276,15 +278,16 @@ export function findPrimitiveCalls(toks: readonly LexTok[], callees: ReadonlySet
     const probe = new TokenCursor(toks, i + 1);
     const typeArgs = probe.isPunct("<") ? readTypeArgs(probe) : [];
     if (typeArgs === null || !probe.isPunct("(")) continue;
-    const argsStart = probe.pos;
-    probe.skipGroup();
+    let argsStart = probe.pos; probe.skipGroup();
+    const curried = probe.pos === argsStart + 2 && probe.isPunct("(");
+    if (curried) { argsStart = probe.pos; probe.skipGroup(); }
     const endPos = probe.pos;
     if (probe.isPunct("{") || probe.isPunct(":") || probe.isPunct("=>")) continue;
 
     const reader = new TokenCursor(toks, argsStart);
     out.push({
       callee: t.value, fullCallee: parts.join("."), line: t.line, startPos: start, endPos,
-      symbol: bindingSymbolBefore(toks, start), typeArgs, args: readExprArgs(reader),
+      symbol: bindingSymbolBefore(toks, start), typeArgs, args: readExprArgs(reader), curried,
     });
   }
   return out;

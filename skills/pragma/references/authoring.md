@@ -82,6 +82,7 @@ export const eventsConsumer = queueDoor({
 - WebSockets split upgrade handshake (`via: "https"`, minting a verified lease) from frame traffic (`via: "ws"`).
 - Cron and Durable Object alarms use `exposure: "cron"`, `via: "cron"`, and `from: "srn:res:cloudflare/cron/<name>"` (or `/alarm/<name>`).
 - Body-opaque proxies use the reserved entry object `srn:obj:http/raw@1` paired with a downstream anchored verifier door.
+- `doorRouter(<door constant>, handlers)` adds the types of a handler map, or of one typed handler, to that `defineDoor`, which may be in another file. A route table is not checked.
 
 ### 4. Outbound Clients (`defineClient`, `bffClient`, `rpcBoundary`, `queueClient`)
 
@@ -94,6 +95,7 @@ export const accountsClient = defineClient({
 });
 ```
 
+- `bffClient<typeof ApiResultEnvelope>()({ ... })` takes its envelope from the type argument when the spec names none.
 - Omit `via` when `cloudflare.config.ts` / `wrangler.*` derives `binding` or `queue:push`; uniform method return types derive `envelope` automatically.
 - Multiple modular clients sharing `(from, to)` merge onto one graph edge with all declaration sites and unioned guards preserved.
 - Cross-repo calls attach `pin: "<ref-or-sha>"` and verify against an object-scoped pin cache (`unchanged-at-pin` locally, fail-closed under `--strict`).
@@ -161,6 +163,8 @@ class BillingClient(Protocol):
 
 ## Field Reference
 
+- **SRN values** (TypeScript): a string literal, `Obj.srn("<state>")`, `Obj.<state>`, `Obj.id`, `Env.id`, `OPAQUE_HTTP_RAW_SRN`, or an SRN helper with literal arguments such as `cronResSrn("tick")`. `StateOf<typeof Obj, "<state>">` and `EnvelopeOf<typeof Env, T>` aliases need no `@pragma:` tag.
+- **State owner**: the service slug; `srn:svc:<slug>` is read as the same service.
 - **Door** (`defineDoor`, `doorRouter`, `queueDoor`): `door`, `exposure` (`public` | `webhook` | `binding` | `queue` | `cron`), `via` (`https` | `binding` | `queue:pull` | `ws` | `cron`), `from` / `queue` / `cron`, `accepts`, `returns`, `envelope`, `guards`, `open`, `impact_floor` (`U0`–`U3`), `mints`, `anchor`, `env`. A bare `door` name is prefixed with the file's service.
 - **Client** (`defineClient`, `bffClient`, `rpcBoundary`, `queueClient`): `to` (or `queue`), `from` (defaults to the file's service), `via`, `calls`, `in`, `out`, `envelope`, `guards`, `open`, `pin`, `binding`.
 - **Transition** (`verifier`, `defineTransition`): `name`, `from`, `to`, `anchor`, `env`. `anchor` is a leaf `{ srn, probe?, observed?, env? }` (`srn:secret:` or `srn:res:`) or `{ allOf: [...] }` / `{ anyOf: [...] }`.
