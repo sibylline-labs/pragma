@@ -8,7 +8,7 @@ Zero accounts. Zero network calls. No `tsc`, `mypy` or user-code execution. MIT 
 
 Architecture diagrams rot the week after they are drawn, and trust boundaries erode one raw `fetch`, one unverified payload or one dropped guard at a time.
 
-Pragma reads the boundaries your code already declares — typed objects and their states, wire envelopes, config keys, inbound doors, outbound clients and verifier transitions — with bounded pure-AST scanning. It assembles a deterministic `1.0.0-alpha1` graph (`srn:` nodes joined by `calls` and `reads` edges), runs six gates over it (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`), and posts a Mermaid architecture diff on pull requests.
+Pragma reads the boundaries your code already declares — typed objects and their states, wire envelopes, config keys, inbound doors, outbound clients, verifier transitions and directory-level `pragma.ts` rules — with bounded pure-AST scanning. It assembles a deterministic `1.0.0-alpha1` graph (`srn:` nodes joined by `calls` and `reads` edges), runs six static gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`) alongside service archetype rules, accepts external runtime-evidence observations via `--observations` so unobserved or stale anchors fail closed without making network calls, and posts a Mermaid architecture diff on pull requests.
 
 ## Try It
 
@@ -23,8 +23,10 @@ The [Compromise Lab](packages/lab/README.md) models nine bugs from security disc
 Requires [Bun](https://bun.sh/) (`>= 1.2`).
 
 ```bash
-bun add -d @sibylline-labs/pragma
+bun add -d @sibylline-labs/pragma@next
 ```
+
+Pragma 2.0 prereleases (currently `2.0.0-alpha12`, which adds cascading `pragma.ts` directory rules, property packs and authoring verbs) publish under the npm `@next` dist-tag while `latest` remains on `0.8.0` until 2.0 GA.
 
 ## Quick Start
 
@@ -70,8 +72,9 @@ The full grammar is in [`docs/PRAGMAS.md`](docs/PRAGMAS.md).
 2. Run locally:
 
 ```bash
-pragma lint .                                    # G-Boundary, G-Mint, G-Trust, G-Contract, G-Coherence
+pragma lint .                                    # G-Boundary, G-Mint, G-Trust, G-Contract, G-Coherence + pragma.ts
 pragma lint . --json --strict                    # JSON output; fail closed on degraded cross-repo pins
+pragma lint . --observations pragma.observations.json # feed runtime probe evidence into static gates
 pragma lint . --graph target.json                # judge a saved GraphV1 against the pragma.ts declarations
 pragma graph . --format json --out graph.json    # or --format mermaid | html
 pragma graph --graph graph.json --format mermaid # render a saved graph
@@ -101,6 +104,37 @@ export default defineService("acme-cms", {
 
 `pragma-v1` is an alias for `pragma`, and a leading `v1` argument (`pragma v1 lint`) is accepted.
 
+## Runtime Evidence (`--observations`)
+
+Pragma never makes network calls itself, but external trust anchors (`srn:res:...` — JWKS endpoints, webhook verifiers, on-chain probes) can still be held to live runtime evidence. Pass `--observations <file>` (or place `pragma.observations.json` in the scanned directory) to `pragma lint`, `graph`, `check` or `diff`, or set the `observations:` input in the GitHub Action:
+
+```json
+{
+  "anchors": [{ "srn": "srn:res:idp/jwks", "observed": true, "env": "prod", "probe": "https://idp.example.com/.well-known/jwks.json" }],
+  "service_envs": { "acme-accounts": "prod" }
+}
+```
+
+With observations supplied, an anchor observed `false` blocks with `trust-anchor-unobserved` (`G-Trust`), an anchor from another environment blocks with `env-anchor-mismatch` (`G-Coherence`), and an anchor with `onStale: "freeze"` that is unobserved, stale or past its TTL blocks with `finance-anchor-frozen` (`G-Freshness`). See [`docs/BOUNDARIES.md#observations`](docs/BOUNDARIES.md#observations).
+
+## How the `1.0.0-alpha1` Graph IR and Pragma 2.0 `pragma.ts` Layer Fit Together
+
+The `1.0.0-alpha1` graph IR and Pragma 2.0 `pragma.ts` files are **one layered architecture**, not competing API generations:
+
+- **Graph IR (`1.0.0-alpha1`, `GraphV1`):** the frozen intermediate representation (`srn:` nodes, `calls` and `reads` edges, and verifier transitions) plus the six mechanical gates (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`) extracted from TypeScript and Python source. Export aliases (`./v1`, `./v1/contracts`, `./v1/io`) and the `pragma-v1` CLI alias keep existing graph tooling compatible.
+- **Directory layer (Pragma 2.0 `pragma.ts`):** cascading TypeScript files (`defineEstate`, `defineService`, `defineArchetype`, `defineZone`) and pluggable property packs (`./arch`, `./finance`) that replace YAML manifests and enforce whole-service boundaries, ownership, zones and simulation-test obligations. Doors and clients declared in `defineService` project directly into `GraphV1`, so a single `pragma lint` or `pragma check` run verifies both layers together.
+
+## Compatibility
+
+| Component | Supported version | Notes |
+|---|---|---|
+| `@sibylline-labs/pragma` | `2.0.0-alpha12` (`@next`) | Install via `bun add -d @sibylline-labs/pragma@next`; npm `latest` stays on `0.8.0` until 2.0 GA |
+| `@sibylline-labs/hera` | `>= 0.4.1` (optional) | Runtime companion: `Hera.createWorker` consumes `defineService(...)` structurally; Pragma is Layer 0 and does not depend on Hera |
+| `Effect` | `v4` (`^4.0.0` LTS) | Used only by the GitHub Action runner (`scripts/action-run.ts`); `.`, `./contracts`, `./arch`, `./finance` and `./browser` remain Effect-free and zero-I/O |
+| `Bun` | `>= 1.2` | Required CLI/test runtime (CI tested on `1.4.4`) |
+| `TypeScript` | `>= 5.8` (including `6.x`) | Public exports typecheck under `exactOptionalPropertyTypes: true` |
+| `Python` | Static `.py` AST scan | No Python runtime or `mypy` required |
+
 ## GitHub Action
 
 Add `.github/workflows/pragma.yml` to run the gates on HEAD, run the `G-Posture` check against the PR base, and post a sticky Mermaid architecture diff comment:
@@ -121,12 +155,13 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-      - uses: sibylline-labs/pragma@v1
+      - uses: sibylline-labs/pragma@v2.0.0-alpha12
         with:
           base-ref: ${{ github.event.pull_request.base.sha }}
+          # observations: pragma.observations.json
 ```
 
-Inputs: `working-directory`, `base-ref`, `observations`, `pin-cache`, `strict` (default `true`), `run-lint`, `run-check`, `comment`, `dry-run`, `token`. Outputs: `lint-errors`, `boundary-findings`, `comment-body-file`. See [`action.yml`](action.yml).
+Pin an explicit `v2.0.0-alpha*` tag while Pragma 2.0 is in prerelease. Inputs: `working-directory`, `base-ref`, `observations`, `pin-cache`, `strict` (default `true`), `run-lint`, `run-check`, `comment`, `dry-run`, `token`. Outputs: `lint-errors`, `boundary-findings`, `comment-body-file`. See [`action.yml`](action.yml).
 
 ## Programmatic Use
 
