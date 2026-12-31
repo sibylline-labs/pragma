@@ -17,9 +17,13 @@ import {
   type V1Node,
 } from "../../contracts/index";
 import type { AssembledV1 } from "../graph/assemble";
+import { stateOwnerKey } from "../graph/state-owners";
 
 export function verifyMint(assembled: AssembledV1, parseFindings: readonly V1Finding[] = []): V1Finding[] {
-  const findings: V1Finding[] = [...parseFindings.filter((f) => f.gate === "G-Mint")];
+  const findings: V1Finding[] = [
+    ...parseFindings.filter((f) => f.gate === "G-Mint"),
+    ...assembled.assemblyFindings.filter((f) => f.gate === "G-Mint"),
+  ];
   const nodesById = new Map<string, V1Node>(assembled.graph.nodes.map((n) => [n.id, n]));
 
   for (const t of assembled.graph.transitions) {
@@ -33,7 +37,8 @@ export function verifyMint(assembled: AssembledV1, parseFindings: readonly V1Fin
     const parsed = parseSrn(t.to);
     const objNode = base ? nodesById.get(base) : undefined;
     const stateDef = state ? objNode?.states?.[state] : undefined;
-    const expectedOwner = stateDef?.owner ?? parsed?.owner;
+    const declaredOwners = base && state ? assembled.stateOwnerConflicts.get(stateOwnerKey(base, state))?.owners : undefined;
+    const expectedOwner = declaredOwners?.find((o) => o !== t.owner) ?? stateDef?.owner ?? parsed?.owner;
 
     if (expectedOwner && stateDef?.kind !== "entry" && t.owner !== expectedOwner) {
       findings.push({

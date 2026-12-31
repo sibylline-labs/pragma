@@ -40,6 +40,7 @@ import type { ParsedClientDecl, ParsedWorkspaceV1 } from "../parse/ir";
 import { ensureNode, mergeGuards, mergeRefusals, sortDecls, sortUnique } from "./assemble-helpers";
 import { applyLeafToNode, declaredAnchors, seedDeclaredAnchors } from "./declared-anchors";
 import { computeStateAnchors, propagateCallAnchors } from "./propagate";
+import { collectStateOwnerConflicts, pinConflictedOwners, stateOwnerConflictFindings, type StateOwnerConflict } from "./state-owners";
 
 export interface AssembleOptions {
   readonly observations?: V1Observations;
@@ -51,6 +52,8 @@ export interface AssembledV1 {
   readonly stateAnchors: ReadonlyMap<string, TrustAnchorExpr | null>;
   readonly estateReadTargets: ReadonlySet<string>;
   readonly assemblyFindings: readonly V1Finding[];
+  /** States declared with more than one owner, keyed `<object srn>#<state>`. */
+  readonly stateOwnerConflicts: ReadonlyMap<string, StateOwnerConflict>;
 }
 
 export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOptions = {}): AssembledV1 {
@@ -130,6 +133,10 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
       });
     }
   }
+
+  const stateOwnerConflicts = collectStateOwnerConflicts(workspace);
+  pinConflictedOwners(nodes, stateOwnerConflicts);
+  assemblyFindings.push(...stateOwnerConflictFindings(stateOwnerConflicts));
 
   const transitions: V1Transition[] = workspace.transitions.map((tr) => ({
     name: tr.name, owner: tr.service, from: sortUnique(tr.from), to: tr.to,
@@ -256,5 +263,5 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
     edges: ([...callEdges.values(), ...readMap.values()] as V1Edge[]).sort((a, b) => compareCodepoints(a.id, b.id)),
     transitions: [...transitions].sort((a, b) => compareCodepoints(a.name, b.name) || compareCodepoints(a.to, b.to)),
   });
-  return { graph, stateAnchors, estateReadTargets, assemblyFindings };
+  return { graph, stateAnchors, estateReadTargets, assemblyFindings, stateOwnerConflicts };
 }

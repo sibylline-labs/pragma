@@ -24,6 +24,10 @@ Fix: align `cloudflare.config.ts` / `wrangler.*` with the declared transport, or
 A transition, verifier, or direct Python construction (`Cls(...)`, `.model_validate*`, `.model_construct`, `.parse_*`, `.from_orm`, `TypeAdapter`, `cast`, `.model_copy`, `__new__`, or foreign subclassing) in one service attempted to construct or mint a `minted` object state owned by a different service. Note: indirect nested Pydantic `BaseModel` field deserialization is outside single-pass pure-AST scope; keep minted states at explicit boundary signatures.
 Fix: move the minting transition or construction into the state's owning service or obtain the state through `defineClient` / `@client`.
 
+### obj-state-owner-conflict
+Two or more `defineObject` / `@pragma:obj` declarations of one object id name different owners for the same state. The graph pins the state to the first owner by code point, and `mint-owner-violation` is judged against every declared owner, so the result never depends on file order.
+Fix: declare one owner for the state across every declaration of the object id.
+
 ### mint-unanchored
 A transition or verifier minted a state with a `null` or missing trust anchor.
 Fix: declare a cryptographic `srn:secret:...` or probed external `srn:res:...` trust anchor formula (`allOf` / `anyOf`) on the transition.
