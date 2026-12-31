@@ -29,7 +29,7 @@ Every finding and runtime slug emitted by `@sibylline-labs/pragma` (`pragma lint
 | `contract-version-mismatch` | G-Contract | error | Caller and door share a base `srn:obj:` or `srn:wire:` SRN with mismatched `@<ver>`. Align `@<major>` on both sides. |
 | `contract-envelope-mismatch` | G-Contract | error | Caller and door (or modular clients sharing an edge) disagree on `srn:wire:...` envelope. Standardize one `@pragma:wire` envelope. |
 | `contract-pin-unmeasured` | G-Contract | warn / error (`--strict`) | Degraded cross-repo `@<sha>` pin lacks an object-scoped `unchanged-at-pin` cache proof. Refresh pin cache or rerun without `--strict` locally. |
-| `posture-trust-lost` | G-Posture | error | Base -> head edge or transition lost a mandatory trust anchor or became self-forgeable. Restore mandatory trust anchors. |
+| `posture-trust-lost` | G-Posture | error | Base -> head edge or transition lost its trust anchors, became self-forgeable, or accepts a set of proofs base rejected (dropped mandatory anchor, lowered quorum, added `anyOf` alternative). Restore the anchors base required. |
 | `posture-state-widened` | G-Posture | error | Base -> head door or edge widened accepted state (same- or cross-object `minted -> entry`, dropped `minted` state, or weaker state in `order`). Restore stricter required state. |
 | `posture-guard-removed` | G-Posture | error | Base -> head door or edge removed a declared guard. Restore the removed guard. |
 | `posture-new-unanchored-path` | G-Posture | error | Base -> head introduced a new unanchored path from an external door to a non-open internal target. Require an anchored minted state. |

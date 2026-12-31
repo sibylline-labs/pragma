@@ -38,7 +38,7 @@ Everything from parsing onward is pure: no filesystem, network or subprocess acc
   - `calls` (`calls:<from>-><to>`): `via`, `in[]`, `out[]`, `envelope?`, `guards?`, `open?`, `pin?`, `trust_anchors` (a formula or `null`).
   - `reads` (`reads:<from>-><to>`): a place reading a `secret`, `flag` or `config`, with optional `required`.
 - **Transitions**: `{ name, owner, from[], to, anchor, env? }`, where `anchor` is a trust-anchor formula or `null`.
-- **Trust anchors**: a leaf `{ srn, probe?, observed?, env? }` with an `srn:secret:` or `srn:res:` SRN, or `{ allOf: [...] }` / `{ anyOf: [...] }`. Anchors propagate along `calls` edges from minting transitions.
+- **Trust anchors**: a leaf `{ srn, probe?, observed?, env? }` with an `srn:secret:` or `srn:res:` SRN, or `{ allOf: [...] }` / `{ anyOf: [...] }`. Anchors propagate along `calls` edges from minting transitions, to any depth: an internal hop is anchored once every edge into its service is, and a queue consumer once every producer is. A cycle of hops with no anchor of its own stays unanchored.
 - **Environment slugs**: `/^[a-z0-9][a-z0-9._-]{0,63}$/` (`prod`, `staging`, `eu-west-1`).
 - **Vias**: `binding`, `https`, `queue:push`, `queue:pull`, `ws`, `cron`. **Exposures**: `public`, `webhook`, `binding`, `queue`, `cron`.
 

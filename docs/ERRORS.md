@@ -73,8 +73,8 @@ A cross-repo pinned (`pin`) call could not verify the remote door contract and l
 Fix: refresh the cross-repo pin cache so the pinned door contract or object digests are verified, or rerun locally without `--strict`.
 
 ### posture-trust-lost
-Between base and head, a `calls` edge or transition dropped a mandatory trust anchor or became self-forgeable by estate-held secrets.
-Fix: restore the mandatory trust anchors on the boundary path or transition.
+Between base and head, the trust anchors on a `calls` edge or transition were removed, became self-forgeable by estate-held secrets, or now accept a set of proofs that base rejected (a mandatory anchor dropped, a quorum lowered, or an `anyOf` alternative added). Formulas too large to compare are reported too, unless they are unchanged.
+Fix: restore the anchors base required on the boundary path or transition.
 
 ### posture-state-widened
 Between base and head, a door or `calls` edge widened its accepted object state to a strictly weaker state (along the object's declared `order` partial order, from `minted` to `entry` on the same or distinct `srn:obj:` bases, or by dropping a `minted` requirement without a `minted` replacement).
