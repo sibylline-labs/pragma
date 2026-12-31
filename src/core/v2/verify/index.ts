@@ -15,6 +15,8 @@ import { verifySecurity } from "./security";
 import { verifySources } from "./source-rules";
 import { verifyTopology } from "./topology";
 
+export { waiveSourceFindings, type SourceWaiverResult } from "./source-waiver";
+
 export interface VerifyV2Options {
   readonly observations?: V1Observations;
   /** The same repository at the base ref, for checks on what a change removes. */

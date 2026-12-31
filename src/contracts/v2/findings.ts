@@ -78,7 +78,7 @@ export interface V2Finding {
 
 /** One `// @pragma-allow` that matched a finding, whether or not it was honoured. */
 export interface V2OverrideRecord {
-  readonly slug: V2FindingSlug;
+  readonly slug: V2FindingSlug | "boundary-raw-transport";
   readonly service: string;
   readonly file: string;
   /** Line of the comment. */
