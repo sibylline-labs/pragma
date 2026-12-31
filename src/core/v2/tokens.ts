@@ -32,6 +32,8 @@ export interface CallFact {
   readonly chain: readonly string[];
   readonly line: number;
   readonly args: readonly LexTok[];
+  /** Position of the first argument token. */
+  readonly at: number;
 }
 
 /** Every `name(...)` and `a.b(...)` call. Declarations such as `function name(` are left out. */
@@ -52,7 +54,7 @@ export function callsOf(toks: readonly LexTok[]): readonly CallFact[] {
     if (toks[k - 1]?.kind === "ident" && toks[k - 1]!.value === "function") return;
     const open = c.pos;
     c.skipGroup();
-    out.push({ chain, line: t.line, args: toks.slice(open + 1, c.pos - 1) });
+    out.push({ chain, line: t.line, args: toks.slice(open + 1, c.pos - 1), at: open + 1 });
   });
   return out;
 }
@@ -120,42 +122,4 @@ export function mentions(toks: readonly LexTok[], name: string): boolean {
   const word = new RegExp(`(?<![\\w$])${name.replace(/[$]/g, "\\$&")}(?![\\w$])`);
   return toks.some((t) =>
     (t.kind === "ident" && t.value === name) || (t.kind === "template" && !t.plain && word.test(t.value)));
-}
-
-/** Identifiers annotated `name: brand<...>`: parameters, constants and fields typed as the brand. */
-export function brandedBindings(toks: readonly LexTok[], brand: string): ReadonlySet<string> {
-  const out = new Set<string>();
-  toks.forEach((t, i) => {
-    if (t.kind === "ident" && isPunct(toks[i + 1], ":", "?") && toks[i + 2]?.value === brand && isPunct(toks[i + 3], "<")) out.add(t.value);
-  });
-  return out;
-}
-
-/** Lines of `as brand<...>` and `<brand<...>>x` assertions, which claim a value was minted without minting it. */
-export function forgedCasts(toks: readonly LexTok[], brand: string): readonly number[] {
-  const lines: number[] = [];
-  toks.forEach((t, i) => {
-    if (t.kind !== "ident" || t.value !== brand || !isPunct(toks[i + 1], "<")) return;
-    const prev = toks[i - 1];
-    const angle = isPunct(prev, "<") && !(toks[i - 2]?.kind === "ident" && toks[i - 2]!.value !== "return") && !isPunct(toks[i - 2], ">", ")", "]");
-    if (prev?.kind === "ident" && prev.value === "as" || angle) lines.push(t.line);
-  });
-  return lines;
-}
-
-/**
- * Lines of `call(...)` whose arguments are anything but property paths rooted in `bound`: a literal,
- * arithmetic, a spread, a cast or a binding the file never annotates with the brand.
- */
-export function unbrandedCallArgs(toks: readonly LexTok[], call: string, bound: ReadonlySet<string>): readonly number[] {
-  return callsOf(toks).filter((c) => c.chain[c.chain.length - 1] === call).flatMap((c) => {
-    const raw = c.args.some((a, i) => {
-      if (a.kind === "punct") return !["{", "}", ":", ",", ".", "?.", "!"].includes(a.value);
-      if (a.kind !== "ident") return true;
-      const member = isPunct(c.args[i - 1], ".", "?.");
-      const key = isPunct(c.args[i + 1], ":");
-      return !member && !key && !bound.has(a.value);
-    });
-    return c.args.length === 0 || raw ? [c.line] : [];
-  });
 }

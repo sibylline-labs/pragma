@@ -3,13 +3,14 @@
 import { findPrimitiveCalls, objMember, type StaticExpr } from "../../parse/expr-eval";
 import type { LexTok } from "../../parse/lex";
 import type { ParsedZone, SourceUnit } from "../ir";
+import { factoryLookup, forgedCasts, unbrandedCallArgs, type FactoryLookup } from "../minted";
 import { isWithin } from "../paths";
-import { brandedBindings, callsOf, forgedCasts, importsOf, mentions, unbrandedCallArgs, unprecededCalls, unwrappedCalls } from "../tokens";
+import { callsOf, importsOf, mentions, unprecededCalls, unwrappedCalls } from "../tokens";
 import { pureSourceFinding } from "./purity";
 import type { ServiceFacts, VerifyContext, ZoneFacts } from "./context";
 
 const MINT_CALLS = new Set(["verifier", "defineTransition"]);
-const CLIENT_CALLS = new Set(["defineClient", "bffClient", "rpcBoundary", "queueClient"]);
+const CLIENT_CALLS = new Set(["defineClient", "bffClient", "rpcBoundary", "queueClient", "rpcClient", "httpRpcClient"]);
 
 function bannedImports(toks: readonly LexTok[], banned: readonly string[] | undefined) {
   if (!banned?.length) return [];
@@ -19,7 +20,7 @@ function bannedImports(toks: readonly LexTok[], banned: readonly string[] | unde
   });
 }
 
-function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly LexTok[], facts: ServiceFacts): void {
+function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly LexTok[], facts: ServiceFacts, imported: FactoryLookup): void {
   const { service, archetype, mode } = facts;
   const ast = archetype?.ast;
   const at = (line: number) => ({ file: src.path, line });
@@ -41,9 +42,8 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
     }
   }
   for (const rule of ast?.mintedArgs ?? []) {
-    const bound = brandedBindings(toks, rule.brand);
-    for (const line of unbrandedCallArgs(toks, rule.call, bound)) {
-      ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.call, message: `${rule.message} ('${rule.call}' argument is not rooted in a '${rule.brand}' binding)` }, at(line), mode);
+    for (const line of unbrandedCallArgs(toks, rule.call, rule.brand, imported)) {
+      ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.call, message: `${rule.message} ('${rule.call}' argument is not rooted in a '${rule.brand}' value of its own scope)` }, at(line), mode);
     }
     for (const line of forgedCasts(toks, rule.brand)) {
       ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.brand, message: `${rule.message} (cast to '${rule.brand}' forges a mint)` }, at(line), mode);
@@ -121,16 +121,18 @@ function verifyZoneDeclarations(ctx: VerifyContext): void {
 
 export function verifySources(ctx: VerifyContext): void {
   verifyZoneDeclarations(ctx);
+  const factories = factoryLookup(ctx.ws.sources);
   for (const src of ctx.ws.sources) {
     const service = src.service ? ctx.byName.get(src.service.name) : undefined;
     if (!src.toks) {
       const raw = { gate: "G-Manifest", slug: "source-unreadable", service: src.service?.name ?? "estate", symbol: src.path, message: `'${src.path}' cannot be read statically, so its rules were not checked` } as const;
       const zone = src.zones[0];
       if (zone) ctx.emit(raw, { file: src.path, line: 1 }, ctx.zones.get(zone)!.mode);
-      else if (service?.archetype?.ast) ctx.warn(raw, { file: src.path, line: 1 });
+      else if (service?.mode === "deny" && service.archetype) ctx.emit(raw, { file: src.path, line: 1 }, service.mode);
+      else if (service?.archetype?.ast || src.path.endsWith(".py")) ctx.warn(raw, { file: src.path, line: 1 });
       continue;
     }
-    if (service) verifyServiceSource(ctx, src, src.toks, service);
+    if (service) verifyServiceSource(ctx, src, src.toks, service, factories(src.path));
     for (const zone of src.zones) verifyZoneSource(ctx, src, src.toks, ctx.zones.get(zone)!);
   }
 }

@@ -2,7 +2,7 @@
  * Boolean Trust-Anchor Engine for pragma 1.0.0-alpha1.
  * Derives estate-held vs external leaf custody purely from the SRN URI + estate
  * `reads` edges (zero custody metadata flags) and solves monotone Boolean SAT
- * for `self_forgeable` and posture-weakening checks.
+ * for `self_forgeable` and Boolean implication for posture-weakening checks.
  */
 
 import { compareCodepoints } from "./errors";
@@ -174,7 +174,82 @@ export function requiredAnchorLeaves(expr: TrustAnchorExpr | null): Set<string> 
   return out;
 }
 
-/** True iff `head` lost trust relative to `base` (dropped, made self-forgeable, or relaxed a required anchor). */
+/** Most sets either side of an implication check may expand to. */
+const MAX_TERM_SETS = 4096;
+/** Most distinct leaves for which every assignment is tried. */
+const MAX_TABLE_LEAVES = 16;
+
+const childrenOf = (expr: Exclude<TrustAnchorExpr, TrustAnchorLeaf>): readonly TrustAnchorExpr[] =>
+  "allOf" in expr ? expr.allOf : expr.anyOf;
+
+/** Formula text by leaf SRN alone, independent of child order. */
+function formulaKey(expr: TrustAnchorExpr): string {
+  if (isAnchorLeaf(expr)) return expr.srn;
+  return `${"allOf" in expr ? "allOf" : "anyOf"}(${childrenOf(expr).map(formulaKey).sort(compareCodepoints).join(",")})`;
+}
+
+function isSatisfied(expr: TrustAnchorExpr, holds: (srn: string) => boolean): boolean {
+  if (isAnchorLeaf(expr)) return holds(expr.srn);
+  if ("allOf" in expr) return expr.allOf.every((c) => isSatisfied(c, holds));
+  return expr.anyOf.some((c) => isSatisfied(c, holds));
+}
+
+/** Number of sets `termSets` returns for the same arguments. */
+function countTermSets(expr: TrustAnchorExpr, split: "allOf" | "anyOf"): number {
+  if (isAnchorLeaf(expr)) return 1;
+  const counts = childrenOf(expr).map((c) => countTermSets(c, split));
+  return split in expr ? counts.reduce((a, b) => a + b, 0) : counts.reduce((a, b) => a * b, 1);
+}
+
+/**
+ * Split on `anyOf`: the leaf sets that each satisfy `expr`, covering every minimal one.
+ * Split on `allOf`: the leaf sets that each falsify `expr` when absent, covering every minimal one.
+ */
+function termSets(expr: TrustAnchorExpr, split: "allOf" | "anyOf"): ReadonlySet<string>[] {
+  if (isAnchorLeaf(expr)) return [new Set([expr.srn])];
+  const parts = childrenOf(expr).map((c) => termSets(c, split));
+  if (split in expr) return parts.flat();
+  return parts.reduce((acc, part) => acc.flatMap((a) => part.map((b) => new Set([...a, ...b]))));
+}
+
+/**
+ * Leaves that satisfy `head` but not `base`; `null` when `head` implies `base`;
+ * `undefined` when the formulas are too large to decide.
+ */
+function findWeakerProof(base: TrustAnchorExpr, head: TrustAnchorExpr): ReadonlySet<string> | null | undefined {
+  if (formulaKey(base) === formulaKey(head)) return null;
+  const proofs = countTermSets(head, "anyOf");
+  const clauses = countTermSets(base, "allOf");
+  if (Math.min(proofs, clauses) <= MAX_TERM_SETS) {
+    if (proofs <= clauses) return termSets(head, "anyOf").find((p) => !isSatisfied(base, (s) => p.has(s))) ?? null;
+    const absent = termSets(base, "allOf").find((c) => isSatisfied(head, (s) => !c.has(s)));
+    if (!absent) return null;
+    return new Set(collectAnchorLeaves(head).map((l) => l.srn).filter((s) => !absent.has(s)));
+  }
+  const srns = [...new Set([...collectAnchorLeaves(base), ...collectAnchorLeaves(head)].map((l) => l.srn))];
+  if (srns.length > MAX_TABLE_LEAVES) return undefined;
+  const bit = new Map(srns.map((s, i) => [s, 1 << i]));
+  for (let mask = 0; mask < 1 << srns.length; mask++) {
+    const holds = (s: string): boolean => (mask & bit.get(s)!) !== 0;
+    if (isSatisfied(head, holds) && !isSatisfied(base, holds)) return new Set(srns.filter(holds));
+  }
+  return null;
+}
+
+/** Drop every leaf that `proof` can lose while still satisfying `expr`. */
+function minimizeProof(expr: TrustAnchorExpr, proof: ReadonlySet<string>): string[] {
+  const kept = new Set(proof);
+  for (const srn of [...proof].sort(compareCodepoints)) {
+    kept.delete(srn);
+    if (!isSatisfied(expr, (s) => kept.has(s))) kept.add(srn);
+  }
+  return [...kept].sort(compareCodepoints);
+}
+
+/**
+ * True iff `head` lost trust relative to `base`: dropped, newly self-forgeable, or satisfiable by
+ * some set of proofs `base` rejects (`head` does not imply `base`). Undecidable size counts as lost.
+ */
 export function isTrustAnchorWeakened(
   base: TrustAnchorExpr | null,
   head: TrustAnchorExpr | null,
@@ -186,13 +261,17 @@ export function isTrustAnchorWeakened(
   if (!isSelfForgeable(base, baseReadTargets) && isSelfForgeable(head, headReadTargets)) {
     return { weakened: true, reason: "trust anchor formula became self-forgeable by estate-held secrets" };
   }
-  const baseReq = requiredAnchorLeaves(base);
+  const proof = findWeakerProof(base, head);
+  if (proof === null) return { weakened: false };
+  if (proof === undefined) {
+    return { weakened: true, reason: "trust anchor formulas are too large to prove the new one still implies the old one" };
+  }
   const headReq = requiredAnchorLeaves(head);
-  const dropped = [...baseReq].filter((s) => !headReq.has(s)).sort(compareCodepoints);
+  const dropped = [...requiredAnchorLeaves(base)].filter((s) => !headReq.has(s)).sort(compareCodepoints);
   if (dropped.length > 0) {
     return { weakened: true, reason: `required trust anchor(s) no longer mandatory: ${dropped.join(", ")}` };
   }
-  return { weakened: false };
+  return { weakened: true, reason: `now accepts ${minimizeProof(head, proof).join(" + ")}, which was not sufficient before` };
 }
 
 /** Concise human-readable formula rendering for Mermaid, HTML, and Markdown diffs. */
