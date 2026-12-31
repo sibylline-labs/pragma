@@ -139,6 +139,7 @@ export const V1_FINDING_SLUGS = [
   "via-config-mismatch",
   "source-unreadable",
   "mint-owner-violation",
+  "obj-state-owner-conflict",
   "mint-unanchored",
   "anchor-unprobed",
   "anchor-probe-invalid",
