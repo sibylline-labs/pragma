@@ -43,6 +43,8 @@ const mint = (from: string[], to: string, anchor: TrustAnchorExpr): V1Transition
 const stateAnchor = (transitions: V1Transition[], state: string): TrustAnchorExpr | null | undefined =>
   computeStateAnchors(transitions, NODES).get(`srn:obj:o/Job#${state}`);
 
+const reversed = <T>(items: readonly T[]): T[] => [...items].reverse();
+
 /** Fastest of five runs, so a busy machine does not decide the result. */
 function fastestMs(run: () => void): number {
   const once = (): number => {
@@ -56,17 +58,17 @@ function fastestMs(run: () => void): number {
 describe("propagateCallAnchors fixed point", () => {
   // admits: algorithmic: a pass cap left the tail of a long chain null whenever edges were visited against the call direction.
   test("a 20-hop chain settles fully in either edge order", () => {
-    for (const edges of [chain(20, ROOT), chain(20, ROOT).toReversed()]) {
+    for (const edges of [chain(20, ROOT), reversed(chain(20, ROOT))]) {
       expect([...propagate(edges).values()]).toEqual(edges.map(() => ROOT));
       expect(fastestMs(() => propagate(edges))).toBeLessThan(5);
     }
-    expect([...propagate(chain(20, null).toReversed()).values()].every((a) => a === null)).toBe(true);
+    expect([...propagate(reversed(chain(20, null))).values()].every((a) => a === null)).toBe(true);
   });
 
   // admits: algorithmic: a cycle has no edge whose callers are all anchored, so it must end as null instead of looping or vouching for itself.
   test("a 20-hop service cycle terminates unanchored in either edge order", () => {
     const cycle = [...chain(20, ROOT), edge(door(20), door(0))];
-    for (const edges of [cycle, cycle.toReversed()]) {
+    for (const edges of [cycle, reversed(cycle)]) {
       const out = propagate(edges);
       expect(out.get(cycle[0]!.id)).toEqual(ROOT);
       expect([...out.values()].filter((a) => a !== null)).toHaveLength(1);
@@ -79,14 +81,14 @@ describe("propagateCallAnchors fixed point", () => {
     const states = new Map([["srn:obj:o/Job#queued", ROOT]]);
     const consumer = edge(QUEUE, door("b"), null, ["srn:obj:o/Job#queued@1"]);
     const edges = [edge(door("b"), door("c")), consumer, edge("srn:svc:producer", QUEUE)];
-    for (const order of [edges, edges.toReversed()]) {
+    for (const order of [edges, reversed(edges)]) {
       expect([...propagate(order, states).values()]).toEqual([null, null, null]);
     }
   });
 
   // admits: algorithmic: rescanning every edge for each edge took seconds on a 500-service estate.
   test("500 services settle inside the budget", () => {
-    const edges = chain(500, ROOT).toReversed();
+    const edges = reversed(chain(500, ROOT));
     expect([...propagate(edges).values()].every((a) => a !== null)).toBe(true);
     expect(fastestMs(() => propagate(edges))).toBeLessThan(25);
   });

@@ -88,9 +88,9 @@ describe("isTrustAnchorWeakened implication", () => {
     const pairs = Array.from({ length: 20 }, (_, i) => [leaf(`x${i}`), leaf(`y${i}`)] as const);
     const wideAny = any(...pairs.map((p) => all(...p)));
     const wideAll = all(...pairs.map((p) => any(...p)));
-    expect(weakened(wideAny, any(...pairs.toReversed().map((p) => all(...p))))).toBe(false);
+    expect(weakened(wideAny, any(...[...pairs].reverse().map((p) => all(...p))))).toBe(false);
     expect(weakened(wideAny, any(...pairs.map((p) => all(...p)), A))).toBe(true);
-    expect(weakened(wideAll, all(...pairs.toReversed().map((p) => any(...p))))).toBe(false);
+    expect(weakened(wideAll, all(...[...pairs].reverse().map((p) => any(...p))))).toBe(false);
     expect(weakened(wideAll, all(...pairs.slice(1).map((p) => any(...p))))).toBe(true);
 
     expect(weakened(ring(13).pair, ring(13).cover)).toBe(false);
