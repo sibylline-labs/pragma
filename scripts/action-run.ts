@@ -17,6 +17,7 @@ import {
   renderV1DiffMermaid,
   V1_DIFF_COMMENT_MARKER,
   verifyV1,
+  waiveSourceFindings,
 } from "../src/core/index";
 import {
   emptyV1Graph,
@@ -130,7 +131,8 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const lintResult = runLint ? verifyV1(ws, assembled, { observations: obs, pinCache, strict }) : null;
   const kernelWs = loadV2Workspace(workdir);
   const kernelLint = runLint ? lintKernel(kernelWs, { observations: obs, astGrepHits: scanAstGrep(workdir, kernelWs), graph: assembled.graph }) : null;
-  const lintErrors = (lintResult?.errors.length ?? 0) + (kernelLint?.errors.length ?? 0);
+  const sourceFindings = lintResult ? waiveSourceFindings(kernelWs, lintResult.findings).findings : [];
+  const lintErrors = sourceFindings.filter((f) => f.tier === "error").length + (kernelLint?.errors.length ?? 0);
 
   const base = loadBaseRevision(workdir, baseRef, { observations: obs });
   const diff = diffV1Graphs(base?.graph ?? emptyV1Graph(), assembled.graph, ws.parseFindings);
@@ -138,7 +140,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const boundaryFindings = runCheck
     ? diff.findings.filter((f) => f.tier === "error").length + (kernelCheck?.errors.length ?? 0)
     : 0;
-  const lintFindings = [...(kernelLint?.findings ?? []), ...(kernelCheck?.findings ?? []), ...(lintResult?.findings ?? [])];
+  const lintFindings = [...(kernelLint?.findings ?? []), ...(kernelCheck?.findings ?? []), ...sourceFindings];
 
   const mermaidDiff = renderV1DiffMermaid(diff, assembled.graph);
   const markdown = renderV1DiffMarkdown(diff, lintFindings, mermaidDiff);

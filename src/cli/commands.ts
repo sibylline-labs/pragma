@@ -19,6 +19,7 @@ import {
   renderV1Json,
   renderV1Mermaid,
   verifyV1,
+  waiveSourceFindings,
 } from "../core/index";
 import {
   loadBaseRevision,
@@ -94,10 +95,11 @@ export function runV1LintCommand(rest: readonly string[]): number {
   const kernel = lintKernel(kernelWs, {
     observations: obs, onlyDirs: parseOnlyDirs(values.only), astGrepHits: scanAstGrep(dir, kernelWs), graph: sourceGraph,
   });
+  const source = waiveSourceFindings(kernelWs, graphResult.findings);
   const result = {
-    findings: [...kernel.findings, ...graphResult.findings],
-    errors: [...kernel.errors, ...graphResult.errors],
-    warnings: [...kernel.warnings, ...graphResult.warnings],
+    findings: [...kernel.findings, ...source.findings],
+    errors: [...kernel.errors, ...source.findings.filter((f) => f.tier === "error")],
+    warnings: [...kernel.warnings, ...source.findings.filter((f) => f.tier === "warn")],
     pinStatuses: graphResult.pinStatuses,
   };
 
@@ -109,7 +111,7 @@ export function runV1LintCommand(rest: readonly string[]): number {
           errors: result.errors.length,
           warnings: result.warnings.length,
           findings: result.findings,
-          ...(kernelWs.pragmaFiles.length > 0 ? { overrides: kernel.overrides, obligations: kernel.obligations } : {}),
+          ...(kernelWs.pragmaFiles.length > 0 ? { overrides: [...kernel.overrides, ...source.overrides], obligations: kernel.obligations } : {}),
           ...(result.pinStatuses.length > 0 ? { pin_statuses: result.pinStatuses } : {}),
         },
         null,
@@ -170,7 +172,7 @@ export function runV1GraphCommand(rest: readonly string[]): number {
     const assembled = assembleV1Graph(ws, { observations: obs });
     const verified = verifyV1(ws, assembled, { observations: obs, pinCache, strict: values.strict });
     graph = assembled.graph;
-    findings = verified.findings;
+    findings = waiveSourceFindings(loadV2Workspace(dir, { includeTests: values["include-tests"] }), verified.findings).findings;
   }
 
   let output: string;
