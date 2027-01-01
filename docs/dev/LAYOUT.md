@@ -10,7 +10,7 @@ bin/
 src/
   index.ts                Package root export: re-exports the pure kernel (src/core/index.ts)
   contracts/              Pure Zod `GraphV1` schema, flat SRN grammar, vocabularies, trust-anchor algebra,
-                          coherence validation, pin cache schema, and error slugs (`./contracts` export; zero I/O)
+                          coherence validation, the state-anchor solver, pin cache schema, and error slugs (`./contracts` export; zero I/O)
     v2/                   `pragma.ts` descriptor types and define* constructors, findings, obligation schema
   core/                   Pure kernel (`.` export; zero I/O)
     parse/                TS and Python lexers, type index, primitive extraction, static cloudflare.config.ts
