@@ -141,6 +141,7 @@ export default defineService("acme-scoring", {
   // the same binding facts, from a wrangler config
   "name": "acme-scoring",
   "services": [{ "binding": "INBOX", "service": "acme-players", "entrypoint": "PlayersInbox" }],
+  "durable_objects": { "bindings": [{ "name": "ScoringTenant", "class_name": "ScoringTenant" }] },
 }`,
   // Source for the vendors, queue clients and keys the services declare, so `pragma lint` finds a counterpart for each.
   // Door clients stay declaration-only: a door declared in pragma.ts is not a door node the graph gates can resolve from source.

@@ -159,11 +159,14 @@ Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous c
 
 ### arch-declaration-missing
 `pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. `Hera.rpcClient(env.X)` is a call to the service the Worker config binds to `X`; with no such binding it is matched to a declared client by unique key or target service name, and reported as `env.X` when none matches uniquely. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.
-Fix: declare the vendor, client or key in the service's defineService, or remove it from the source.
+`pragma lint` also reports a Durable Object class that the service's `cloudflare.config.ts` or `wrangler.*` binds to itself or exports and that `owns.durableObjects` does not name. This needs no source graph, and sits at line 1 of the config.
+Fix: declare the vendor, client, key or Durable Object in the service's defineService, or remove it from the source or Worker config.
 
 ### arch-declaration-stale
-A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. For a service built with `Hera.createWorker`, a client is in use when a handler reads it from `clients`; its factory alone is not a use. A service with neither `createWorker` nor a client in source is judged by its declared clients, so only a vendor that no client names is stale. A service with `planned` set is skipped. `G-Entrypoint` reports the same slug for a name in a door's `methods` that the entrypoint class does not have.
-Fix: delete the declaration, or restore the source that uses it.
+A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. For a service built with `Hera.createWorker`, a client is in use when a handler reads it from `clients`; its factory alone is not a use. A service with neither `createWorker` nor a client in source is judged by its declared clients, so only a vendor that no client names is stale. A service with `planned` set is skipped.
+`G-Entrypoint` reports the same slug for a name in a door's `methods` that the entrypoint class does not have.
+A declared Durable Object is stale when no mode of the service's Worker config binds it to itself, exports it or creates it in a migration. A service with no Worker config is skipped, as is one that builds `exports` at run time.
+Fix: delete the declaration, or restore the source or Worker config that uses it.
 
 ### arch-client-binding-mismatch
 A client factory in a `Hera.createWorker` `clients` bag calls `rpcClient` or `httpRpcClient` on a binding whose resolved target does not match the service declared for that key in `defineService({ clients })`. When a Worker config binds the name, the config's target service is compared against the declared client's service (`srn:door:<svc>/<door>` matches `srn:svc:<svc>`); without a Worker config, the binding name must uniquely match the declared client's key or target service name rather than falling back to the factory key. Swapped bindings between two declared clients and unverified binding names both report the factory key alongside the actual and declared targets. A service with `planned` set is skipped.

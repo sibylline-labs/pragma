@@ -236,3 +236,5 @@ Each finding has a `slug`, `file`, `line`, `message` and `fix`:
 ## Source reconciliation
 
 `pragma lint` also compares what each service's source reaches with its `pragma.ts` declarations (`arch-declaration-missing`, `arch-declaration-stale`). For `Hera.createWorker` services, a client counts as used when a handler reads `clients.<key>`, and each client factory key is checked against its own declared `service.clients.<key>.to` target (`arch-client-binding-mismatch` catches swapped declared bindings as well as binding names that cannot be verified without a Worker config). A service with `planned` set is skipped.
+
+Durable Objects are compared with the Worker config by class name, with no source graph: a class the config binds to itself or exports must be in `owns.durableObjects`, and a declared class it no longer binds, exports or migrates is stale. With `exports` built at run time, nothing is called stale.

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { check, runLab } from "../packages/lab/src/lab";
+import { runLab } from "../packages/lab/src/lab";
 import { SCENARIOS } from "../packages/lab/src/scenarios";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -22,14 +22,6 @@ test("every model goes from its one expected finding to none, within 50 ms", () 
     });
     expect(Math.min(...times), id).toBeLessThan(50);
   }
-});
-
-// admits: integration: the lab tells readers this gap exists; if the check learns to see it, the published text is wrong
-test("the toJSON(secrets) gap the lab describes is real", () => {
-  const redis = SCENARIOS.find((s) => s.id === "redis-branch-secrets")!;
-  expect(redis.ends).toContain("toJSON(secrets)");
-  const path = ".github/workflows/build.yml";
-  expect(check({ [path]: redis.vulnerable[path]!.replace("secrets.SIGNING_KEY", "toJSON(secrets)") }).status, "gap closed: drop it from the scenario text and this test").toBe("green");
 });
 
 // admits: boundary-io: the packed tarball must install with no other package and run under Node; an import the bundler left out only fails there

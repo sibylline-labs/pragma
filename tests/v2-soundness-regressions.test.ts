@@ -77,7 +77,7 @@ describe("clients wired through Hera.createWorker are compared with pragma.ts", 
   const ESTATE = {
     "pragma.ts": `export const Open = defineArchetype("Open", { summary: "No limits.", graph: {}, overrides: { mode: "deny" } });`,
     "apps/a/pragma.ts": `export default defineService("a", { archetype: Open, isolatedFrom: ["vault"], clients: {
-  ledger: defineClient({ to: "srn:svc:ledger" }), mail: defineClient({ to: "srn:svc:mail" }) } });`,
+  ledger: defineClient({ to: "srn:svc:ledger" }), mail: defineClient({ to: "srn:svc:mail" }) }, owns: { durableObjects: [defineDurableObject({ binding: "OWN", className: "Own", jurisdiction: "us" })] } });`,
     "apps/a/wrangler.json": JSON.stringify({ name: "a", services: [{ binding: "LEDGER", service: "ledger" }, { binding: "MAIL", service: "mail" }, { binding: "VAULT", service: "vault" }],
       durable_objects: { bindings: [{ name: "OWN", class_name: "Own" }] } }),
   };

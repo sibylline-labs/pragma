@@ -21,7 +21,6 @@ const WRANGLER = JSON.stringify({
     { binding: "VAULT", service: "vault" },
     { binding: "SELF", service: "a" },
   ],
-  durable_objects: { bindings: [{ name: "OWN", class_name: "Own" }] },
 });
 
 const edge = (to: string, provenance = "declared") => ({
