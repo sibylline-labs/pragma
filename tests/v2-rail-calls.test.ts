@@ -24,6 +24,15 @@ describe("a payment-rail call is found by what its name refers to", () => {
     ["a conditional alias", keyed("const pay = dry ? fake : executePaymentRail; return pay(raw);")],
     ["a defaulted alias", keyed("const pay = deps.pay ?? rail.executePaymentRail; return pay(raw);")],
     ["a destructured alias", keyed("const { executePaymentRail: send } = rail; return send(raw);")],
+    ["a default in a pattern", `export async function charge(raw, { pay = executePaymentRail }: Deps = {}) { await writeReconcileKey(k); return pay(raw); }`],
+    ["a quoted key in a pattern", keyed('const { ["executePaymentRail"]: send } = rail; return send(raw);')],
+    ["an alias cast to a function type", keyed("const send = executePaymentRail as unknown as (x: Raw) => void; return send(raw);")],
+    ["a cast conditional alias", keyed("const send = (live ? executePaymentRail : fake) as Send; return send(raw);")],
+    ["a conditional callee", keyed("return (deps.pay ?? executePaymentRail)(raw);")],
+    ["a conditional hand-off", piped("raws.map(dry ? fake : executePaymentRail)")],
+    ["an optional operator", piped("raws?.map?.(executePaymentRail)")],
+    ["a flow that mints nothing", piped("flow(decode, Effect.flatMap(executePaymentRail))")],
+    ["a wrapped raw value", piped("Effect.succeed(raw).pipe(Effect.flatMap(executePaymentRail))")],
     ["a destructured parameter", `export async function charge(raw, { executePaymentRail: send }) { await writeReconcileKey(k); return send(raw); }`],
     ["a bracket index", keyed("return rail['executePaymentRail'](raw);")],
     ["an optional bracket index", keyed('return this.rail?.["executePaymentRail"]?.(raw);')],
@@ -70,6 +79,12 @@ describe("a payment-rail call is found by what its name refers to", () => {
     ["a minted pipe", piped("mintHold(raw).pipe(Effect.withSpan('pay'), Effect.flatMap(rail.executePaymentRail))")],
     ["a minted promise", piped("Effect.runPromise(mintHold(raw)).then(executePaymentRail)")],
     ["a minted value in a plain pipe", keyed("return pipe(hold, executePaymentRail);")],
+    ["a mint inside a pipe", piped("pipe(raw, mintHold, Effect.flatMap(executePaymentRail))")],
+    ["a mint inside a flow", `${MINT}export const charge = flow(mintHold, Effect.tap(writeReconcileKey), Effect.flatMap(executePaymentRail));`],
+    ["a minted promise held in a const", keyed("const paid = Effect.runPromise(mintHold(raw)); return paid.then(executePaymentRail);").replace("export", `${MINT}export`)],
+    ["a wrapped minted value", keyed("return Effect.succeed(hold).pipe(Effect.flatMap(executePaymentRail));")],
+    ["an annotated arrow", piped("run(raw, (h: Minted<SpendHold, 'reserved'>) => executePaymentRail(h))")],
+    ["a pattern default that is something else", `export const f = ({ pay = fake } = {}) => pay(1);`],
     ["a class method", `class Rail { executePaymentRail(${HOLD}) { return this.http.post(hold); } }`],
     ["a class method with modifiers", `class Rail extends Base<{ a: 1 }> implements A, B { private n = 1;\n  static async executePaymentRail(input: Input): Promise<void> { go(); } }`],
     ["class methods with no semicolons", `class Rail { private n = other\n  executePaymentRail<T>(input: T) { go(); } }`],
@@ -93,11 +108,11 @@ describe("a payment-rail call is found by what its name refers to", () => {
 describe("a literal beside a minted amount", () => {
   const pay = (fields: string): string[] => errors(keyed(`return executePaymentRail({ ${fields} });`));
   // admits: algorithmic: every literal was refused, so a currency code could not be passed at all
-  test.each(['currency: "usd"', "capture: true", "memo: null, rail: `ach`", 'rail: "ach" as const', '"currency": "usd"', 'meta: { kind: "card" }'])("accepted: %s", (fields) => {
+  test.each(['currency: "usd"', "capture: true", "memo: null, rail: `ach`", 'rail: "ach" as const', '"currency": "usd"', 'meta: { kind: "card" }', 'summary: "rent"'])("accepted: %s", (fields) => {
     expect(pay(`amountMinor: hold.amountMinor, ${fields}`)).toEqual([]);
   });
   // admits: algorithmic: a literal that could state the amount, or stands with no minted value, must still be refused
-  test.each(['id: hold.id, amount: "full"', "id: hold.id, amountMinor: null", 'id: hold.id, x: "100"', "id: hold.id, x: 100", 'id: hold.id, x: "abc".length', 'id: hold.id, x: "a" + raw', 'currency: "usd"', 'id: hold.id, currency: raw', ""])("refused: %s", (fields) => {
+  test.each(['id: hold.id, amount: "full"', 'id: hold.id, sum: "all"', 'id: hold.id, networkFee: "max"', 'id: hold.id, amount: { mode: "full" }', "id: hold.id, amountMinor: null", 'id: hold.id, x: "100"', "id: hold.id, x: 100", 'id: hold.id, x: "abc".length', 'id: hold.id, x: "a" + raw', 'currency: "usd"', 'id: hold.id, currency: raw', ""])("refused: %s", (fields) => {
     expect(pay(fields)).toEqual(UNMINTED);
   });
 });

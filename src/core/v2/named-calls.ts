@@ -1,7 +1,6 @@
 /** Where a function is used, found by what a name refers to: renamed, indexed, cast and handed-on uses included. */
 
 import { literalOf, type LexTok } from "../parse/lex";
-import { BrandedNames, type FactoryLookup } from "./minted";
 import { Scopes, type Decl, type Span } from "./scopes";
 
 interface NameUse {
@@ -22,8 +21,9 @@ const BEFORE_OPERAND = new Set([
 ]);
 const CONTROL = new Set(["if", "while", "for", "switch", "with", "catch"]);
 const MODIFIERS = new Set(["async", "static", "public", "private", "protected", "override"]);
-/** Keys whose literal value states the amount even when it holds no digit, such as `amount: "full"`. */
-const AMOUNT_KEY = /amount|value|total|price|minor|cents|quantity/i;
+
+/** Tokens a class or interface header may run to. A longer one is not recognised. */
+const MAX_HEADER = 500;
 
 const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
 const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
@@ -40,7 +40,7 @@ export function inlineTemplates(toks: readonly LexTok[]): readonly LexTok[] {
   });
 }
 
-class NamedCalls {
+export class NamedCalls {
   /** The innermost bracket around each token, or -1. */
   private readonly around: number[] = [];
   private readonly resolved = new Map<Decl, boolean>();
@@ -80,7 +80,7 @@ class NamedCalls {
     if (known !== undefined) return known;
     this.resolved.set(d, false);
     const is = d.imported ? d.imported.name === this.name
-      : d.path.length > 0 ? d.path[d.path.length - 1] === this.name
+      : d.path.length > 0 ? d.path[d.path.length - 1] === this.name || (d.fallback !== undefined && this.answers(d.fallback))
       : d.init !== undefined && this.answers(d.init);
     this.resolved.set(d, is);
     return is;
@@ -88,11 +88,14 @@ class NamedCalls {
 
   /** Is the function, or a branch of a conditional that is the function, the whole of an expression? */
   private answers({ from, to }: Span): boolean {
-    if (punct(this.toks[from], "(") && this.scopes.match(from) === to - 1) return this.answers({ from: from + 1, to: to - 1 });
+    const close = punct(this.toks[from], "(") ? this.scopes.match(from) : to;
+    if (close < to && this.reaches(close + 1, to)) return this.answers({ from: from + 1, to: close });
     const branches: Span[] = [];
     let start = from;
+    let cast = false;
     for (let i = from; i < to; i++) {
-      if (punct(this.toks[i], "=>")) return false;
+      if (word(this.toks[i], "as", "satisfies")) cast = true;
+      if (punct(this.toks[i], "=>") && !cast) return false;
       if (punct(this.toks[i], "(", "[", "{")) i = this.scopes.match(i);
       else if (punct(this.toks[i], "?", ":", "??", "||", "&&")) (branches.push({ from: start, to: i }), (start = i + 1));
     }
@@ -119,9 +122,9 @@ class NamedCalls {
       if (!punct(this.toks[open], "(")) return null;
       const close = this.scopes.match(open);
       const parts = this.scopes.parts(open + 1, close);
-      const index = parts.findIndex((p) => p.from === from);
-      if (index < 0 || !this.reaches(to, parts[index]!.to) || wordIn(this.toks[open - 1], CONTROL)) return null;
-      if (this.endsOperand(open - 1) || punct(this.toks[open - 1], ">", "?.")) return this.passedTo(open, index) ? { handed: from } : null;
+      const index = parts.findIndex((p) => p.from <= from && from < p.to);
+      if (index < 0 || !this.answers(parts[index]!) || wordIn(this.toks[open - 1], CONTROL)) return null;
+      if (this.endsOperand(open - 1) || punct(this.toks[open - 1], ">", "?.")) return this.passedTo(open, index) ? { handed: parts[index]!.from } : null;
       if (index !== parts.length - 1) return null;
       from = open;
       to = close + 1;
@@ -129,7 +132,7 @@ class NamedCalls {
   }
 
   private passedTo(open: number, index: number): boolean {
-    let k = open - 1;
+    let k = punct(this.toks[open - 1], "?.") ? open - 2 : open - 1;
     if (punct(this.toks[k], ">")) {
       for (let depth = 0; k >= 0; k--) {
         if (punct(this.toks[k], ">")) depth++;
@@ -219,7 +222,7 @@ class NamedCalls {
   /** Does the `{` at `open` open the body of a class or an interface? */
   private opensTypeBody(open: number): boolean {
     let angles = 0;
-    for (let k = open - 1; k >= 0; k--) {
+    for (let k = open - 1; k >= Math.max(0, open - MAX_HEADER); k--) {
       const t = this.toks[k];
       if (punct(t, ">")) angles++;
       else if (punct(t, "<")) angles--;
@@ -232,14 +235,15 @@ class NamedCalls {
   }
 }
 
-const named = (toks: readonly LexTok[], name: string): boolean => toks.some((t) => t.value === name);
+/** Could a file with these tokens use `name`? */
+export const mentionsName = (toks: readonly LexTok[], name: string): boolean => toks.some((t) => t.value === name);
 
 /**
  * Lines that call `target` with no call of `before` ahead of them in the same or an
  * enclosing block. A `before` inside a branch does not count for code after it.
  */
 export function unprecededCalls(toks: readonly LexTok[], before: string, target: string): readonly number[] {
-  if (!named(toks, target)) return [];
+  if (!mentionsName(toks, target)) return [];
   const scopes = new Scopes(toks);
   const at = (name: string) => new Set(new NamedCalls(toks, scopes, name).uses().map((u) => u.pos));
   const [first, then] = [at(before), at(target)];
@@ -252,46 +256,4 @@ export function unprecededCalls(toks: readonly LexTok[], before: string, target:
     else if (then.has(i) && !blocks[blocks.length - 1]) lines.push(t.line);
   });
   return lines;
-}
-
-/** Past a literal under a key that cannot state an amount: it holds no digit, and the key does not name one. */
-function pastSafeLiteral(toks: readonly LexTok[], i: number): number | null {
-  const text = literalOf(toks[i]);
-  if (text === null ? !word(toks[i], "true", "false", "null", "undefined") : /\p{N}/u.test(text)) return null;
-  const key = toks[i - 2];
-  if (!punct(toks[i - 1], ":") || !key || AMOUNT_KEY.test(key.value)) return null;
-  const end = word(toks[i + 1], "as") && word(toks[i + 2], "const") ? i + 3 : i + 1;
-  return punct(toks[end], ",", "}") ? end : null;
-}
-
-/** Are the arguments property paths rooted in branded names, with nothing beside them that could state an amount? */
-function branded(toks: readonly LexTok[], { from, to }: Span, names: BrandedNames): boolean {
-  let rooted = false;
-  for (let i = from; i < to; i++) {
-    const t = toks[i]!;
-    const literal = pastSafeLiteral(toks, i);
-    if (literal !== null) i = literal - 1;
-    else if (t.kind === "punct") {
-      if (!["{", "}", ":", ",", ".", "?.", "!"].includes(t.value)) return false;
-    } else if (punct(toks[i + 1], ":") && (t.kind === "ident" || (t.kind === "string" && punct(toks[i - 1], "{", ",")))) continue;
-    else if (t.kind !== "ident") return false;
-    else if (!punct(toks[i - 1], ".", "?.")) {
-      if (!names.holds(t.value, i)) return false;
-      rooted = true;
-    }
-  }
-  return rooted;
-}
-
-/**
- * Lines that call `call`, or hand it to an operator that will, with anything but property paths rooted
- * in a branded name: arithmetic, a spread, a cast, a literal that could state an amount, or a name whose
- * own declaration holds no branded value.
- */
-export function unbrandedCallArgs(toks: readonly LexTok[], call: string, brand: string, imported?: FactoryLookup): readonly number[] {
-  if (!named(toks, call)) return [];
-  const names = new BrandedNames(toks, brand, imported);
-  return new NamedCalls(toks, names.scopes, call).uses()
-    .filter((u) => (u.handed !== undefined ? !names.receivedBy(u.handed) : !u.args || !branded(toks, u.args, names)))
-    .map((u) => u.line);
 }

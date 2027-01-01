@@ -23,8 +23,12 @@ export interface Decl {
   readonly path: readonly (string | null)[];
   readonly type?: Span;
   readonly init?: Span;
+  /** The default a destructuring pattern gives the name. */
+  readonly fallback?: Span;
   readonly imported?: { readonly name: string; readonly from: string };
 }
+
+type PatternName = Pick<Decl, "at" | "path" | "fallback">;
 
 const OPEN: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
 const CLOSE = new Set(Object.values(OPEN));
@@ -223,7 +227,7 @@ export class Scopes {
       const target = i;
       while (kind === "param" && word(toks[i], "public", "private", "protected", "readonly", "override") && (word(toks[i + 1]) || punct(toks[i + 1], "{"))) i++;
       if (punct(toks[i], "...")) i++;
-      const names: { at: number; path: (string | null)[] }[] = [];
+      const names: PatternName[] = [];
       if (word(toks[i])) names.push({ at: i, path: [] });
       else if (punct(toks[i], "{", "[")) this.readPattern(i, [], names);
       i = punct(toks[i], "{", "[") ? this.match(i) + 1 : i + 1;
@@ -238,8 +242,8 @@ export class Scopes {
         init = { from: i + 1, to: this.exprEnd(i + 1, asi) };
         i = init.to;
       }
-      for (const { at, path } of names) {
-        this.declare({ name: toks[at]!.value, at, target, path, kind, scope, ...(type ? { type } : {}), ...(init ? { init } : {}) });
+      for (const { at, path, fallback } of names) {
+        this.declare({ name: toks[at]!.value, at, target, path, kind, scope, ...(type ? { type } : {}), ...(init ? { init } : {}), ...(fallback ? { fallback } : {}) });
       }
       if (asi && !punct(toks[i], ",")) return;
       if (!asi && !punct(toks[i], ",")) i = this.exprEnd(i, false);
@@ -247,7 +251,7 @@ export class Scopes {
     }
   }
 
-  private readPattern(open: number, prefix: readonly (string | null)[], out: { at: number; path: (string | null)[] }[]): void {
+  private readPattern(open: number, prefix: readonly (string | null)[], out: PatternName[]): void {
     const { toks } = this;
     const object = punct(toks[open], "{");
     this.parts(open + 1, this.match(open)).forEach((part, index) => {
@@ -255,13 +259,13 @@ export class Scopes {
       let key: string | null = object ? null : String(index);
       if (punct(toks[at], "...")) (at++, (key = null));
       else if (object) {
-        key = word(toks[at]) ? toks[at]!.value : literalOf(toks[at]);
+        key = word(toks[at]) ? toks[at]!.value : literalOf(toks[punct(toks[at], "[") ? at + 1 : at]);
         const after = punct(toks[at], "[") ? this.match(at) + 1 : at + 1;
         if (punct(toks[after], ":")) at = after + 1;
       }
       const path = [...prefix, key];
       if (punct(toks[at], "{", "[")) this.readPattern(at, path, out);
-      else if (word(toks[at])) out.push({ at, path });
+      else if (word(toks[at])) out.push({ at, path, ...(punct(toks[at + 1], "=") ? { fallback: { from: at + 2, to: part.to } } : {}) });
     });
   }
 }
