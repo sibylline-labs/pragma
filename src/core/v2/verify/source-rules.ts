@@ -29,17 +29,19 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
   const at = (line: number) => ({ file: src.path, line });
   const base = { service: service.name };
 
-  for (const { hit, line } of bannedImports(toks, ast?.forbidImports)) {
+  // Rules that look for uses read substitutions too. Readers of declared values keep the tokens as written.
+  const inlined = inlineTemplates(toks);
+
+  for (const { hit, line } of bannedImports(inlined, ast?.forbidImports)) {
     ctx.emit({ ...base, gate: "G-Archetype", slug: "arch-import-forbidden", symbol: hit, message: `${archetype!.name} '${service.name}' may not import '${hit}'` }, at(line), mode);
   }
   for (const rule of ast?.requireWrapper ?? []) {
     for (const { binding } of service.durableObjects) {
-      for (const line of unwrappedCalls(toks, binding, rule.memberCall)) {
+      for (const line of unwrappedCalls(inlined, binding, rule.memberCall)) {
         ctx.emit({ ...base, gate: "G-Ownership", slug: "arch-wrapper-required", symbol: binding, message: `${rule.message} ('${binding}.${rule.memberCall}' without ${rule.via})` }, at(line), mode);
       }
     }
   }
-  const inlined = ast?.mustPrecede?.length || ast?.mintedArgs?.length ? inlineTemplates(toks) : toks;
   for (const rule of ast?.mustPrecede ?? []) {
     for (const line of unprecededCalls(inlined, rule.before, rule.target)) {
       ctx.emit({ ...base, gate: "G-Value", slug: "arch-order-violated", symbol: rule.target, message: `${rule.message} ('${rule.target}' without an earlier '${rule.before}')` }, at(line), mode);
@@ -54,7 +56,7 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
     }
   }
   if (ast?.forbidSinkTags?.length) {
-    for (const call of callsOf(toks)) {
+    for (const call of callsOf(inlined)) {
       for (const rule of ast.forbidSinkTags) {
         if (!rule.sinks.some((s) => call.chain.includes(s))) continue;
         for (const field of rule.fields.filter((f) => mentions(call.args, f))) {
@@ -92,7 +94,7 @@ function verifyZoneSource(ctx: VerifyContext, src: SourceUnit, toks: readonly Le
   const base = { gate: "G-Zone", service: src.service?.name ?? zone.name } as const;
   const where = `zone '${zone.name}' (${archetype.name})`;
 
-  for (const { hit, line } of bannedImports(toks, archetype.forbidImports)) {
+  for (const { hit, line } of bannedImports(inlineTemplates(toks), archetype.forbidImports)) {
     ctx.emit({ ...base, slug: "zone-import-forbidden", symbol: hit, message: `${where} may not import '${hit}'` }, at(line), mode);
   }
   for (const c of archetype.forbidMinting ? findPrimitiveCalls(toks, MINT_CALLS) : []) {

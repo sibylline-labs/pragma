@@ -48,6 +48,37 @@ describe("archetype purity rule", () => {
   });
 });
 
+describe("calls are read inside template substitutions, and signatures are not calls", () => {
+  const FILE = "apps/cart/src/pure/reduce.ts";
+  const verdict = (src: string) => slugs(estate(PURE, { [FILE]: src }));
+
+  // admits: boundary-io: the lexer keeps `${…}` inside one template token, so an impure use there must still be read
+  test.each([
+    ["a call", "export const f = () => `id-${Date.now()}`;"],
+    ["a nested template", "export const f = (u: string) => `a${`b${fetch(u)}`}`;"],
+    ["process.env", "export const f = () => `${process.env.KEY}`;"],
+    ["a call in a method body", "export class C { at() { return `${Math.random()}`; } }"],
+  ])("a substitution holding %s is refused", (_n, src) => {
+    expect(verdict(src)).toEqual([`arch-impure-call@${FILE}`]);
+  });
+
+  // admits: algorithmic: a member signature has the shape `name(` and must be told apart from a call
+  test.each([
+    ["an interface method", "export interface C { fetch(req: Request): Response }"],
+    ["a type literal method", "export type C = { fetch(req: Request): Response };"],
+    ["a class method", "export class C { async fetch(r: Request): Promise<Response> { return new Response(r.url); } }"],
+    ["an object method", "export default { fetch(r: Request) { return r; } };"],
+  ])("%s named like an impure call is allowed", (_n, src) => {
+    expect(verdict(src)).toEqual([]);
+  });
+
+  // admits: algorithmic: the same substitution pass feeds the forbidden-import rule
+  test("a forbidden import inside a substitution is refused", () => {
+    const res = slugs(estate('ast: { forbidImports: ["x"] }', { [FILE]: "export const f = () => `${require('x')}`;" }));
+    expect(res).toEqual([`arch-import-forbidden@${FILE}`]);
+  });
+});
+
 describe("pragma-dst-obligation@1 negative mutants", () => {
   const dst = (extra: string) => estate(`dst: ["value-conservation"], ${extra}`);
 

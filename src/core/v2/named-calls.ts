@@ -199,7 +199,7 @@ export class NamedCalls {
   }
 
   /** Is the name at `i` being declared, as a function or as a member of a class, a type or an object? */
-  private declares(i: number): boolean {
+  declares(i: number): boolean {
     const { toks } = this;
     if (word(toks[i - 1], "function") || (punct(toks[i - 1], "*") && word(toks[i - 2], "function"))) return true;
     const open = this.around[i]!;
@@ -233,6 +233,12 @@ export class NamedCalls {
     }
     return false;
   }
+}
+
+/** Answers whether the name at a position is declared there, so that the `(` after it is not a call. */
+export function declarationsIn(toks: readonly LexTok[]): (pos: number) => boolean {
+  const calls = new NamedCalls(toks, new Scopes(toks), "");
+  return (pos) => calls.declares(pos);
 }
 
 /** Could a file with these tokens use `name`? */
