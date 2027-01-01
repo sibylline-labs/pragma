@@ -3,6 +3,7 @@
 import { literalOf, type LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
 import { TokenCursor } from "../parse/static-value";
+import { declarationsIn } from "./named-calls";
 
 const isPunct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
 
@@ -36,9 +37,13 @@ export interface CallFact {
   readonly at: number;
 }
 
-/** Every `name(...)` and `a.b(...)` call. Declarations such as `function name(` are left out. */
+/**
+ * Every `name(...)` and `a.b(...)` call in `toks`. Functions and member signatures being declared are left out.
+ * Pass `inlineTemplates(toks)` to also read template substitutions.
+ */
 export function callsOf(toks: readonly LexTok[]): readonly CallFact[] {
   const out: CallFact[] = [];
+  const declared = declarationsIn(toks);
   toks.forEach((t, i) => {
     if (t.kind !== "ident") return;
     const c = new TokenCursor(toks, i + 1);
@@ -51,7 +56,7 @@ export function callsOf(toks: readonly LexTok[]): readonly CallFact[] {
       k -= 2;
       chain.unshift(toks[k]!.value);
     }
-    if (toks[k - 1]?.kind === "ident" && toks[k - 1]!.value === "function") return;
+    if (declared(i)) return;
     const open = c.pos;
     c.skipGroup();
     out.push({ chain, line: t.line, args: toks.slice(open + 1, c.pos - 1), at: open + 1 });

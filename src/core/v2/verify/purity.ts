@@ -3,6 +3,7 @@
 import type { ArchetypeAstRules } from "../../../contracts/v2/descriptors";
 import type { LexTok } from "../../parse/lex";
 import type { SourceUnit } from "../ir";
+import { inlineTemplates } from "../named-calls";
 import { isWithin } from "../paths";
 import { callsOf, importsOf } from "../tokens";
 
@@ -37,7 +38,8 @@ export interface ImpureUse {
   readonly line: number;
 }
 
-export function impureUses(toks: readonly LexTok[], ast: ArchetypeAstRules): readonly ImpureUse[] {
+export function impureUses(source: readonly LexTok[], ast: ArchetypeAstRules): readonly ImpureUse[] {
+  const toks = inlineTemplates(source);
   const patterns = [...DEFAULT_IMPURE_CALLS, ...(ast.forbidImpureCalls ?? [])];
   const out: ImpureUse[] = [];
   for (const call of callsOf(toks)) {

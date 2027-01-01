@@ -41,6 +41,7 @@ describe("shipped finance pack", () => {
     ["custody: cvv in a Demeter write", { [SRC]: sink("Demeter", "cvv") }, ["pay-ledger:custody-sink-violation"]],
     ["custody: cookie in an LLM prompt", { [SRC]: sink("LlmPrompt", "cookie") }, ["pay-ledger:custody-sink-violation"]],
     ["custody: secret in a bus envelope", { [SRC]: sink("BusEnvelope", "secret") }, ["pay-ledger:custody-sink-violation"]],
+    ["custody: card field in a sink call inside a template", { [SRC]: "export const f = (c: Card) => `row ${LogfireSpan.set({ v: c.pan })}`;" }, ["pay-ledger:custody-sink-violation"]],
     ["custody: card field in the vault's own sink call", { "apps/vault/src/seal.ts": sink("LogfireSpan", "pan") }, ["pay-vault:custody-sink-violation"]],
     ["zone: adapter emits a minted state", { [ADAPTER]: 'emitState("srn:obj:errands/offer#priced", {});' }, ["errands:zone-emit-disallowed"]],
     ["zone: adapter mints", { [ADAPTER]: 'export const m = verifier({ to: "srn:obj:payments/payment#settled" });' }, ["errands:arch-ownership-violation", "errands:zone-mint-forbidden"]],
