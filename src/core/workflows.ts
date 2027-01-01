@@ -11,7 +11,10 @@ import { toPosix } from "./v2/paths";
 
 const MAX_WORKFLOW_CHARS = 1_048_576;
 const WORKFLOW_PATH_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/;
-const SECRET_REF_RE = /\$\{\{[^}]*\bsecrets\.([A-Za-z0-9_]+)/g;
+/** The inside of `${{ … }}`. A quoted string may hold `}}`. */
+const EXPRESSION_RE = /\$\{\{((?:'[^']*'|[^'}]+|\}(?!\}))*)/g;
+/** A string, or a name with its first `.key` or `['key']`. Groups: the dot of a property, the name, the key in each form. */
+const REFERENCE_RE = /'[^']*'|"[^"]*"|(\.\s*)?([A-Za-z_][\w-]*)(?:\s*(?:\.\s*([\w-]+)|\[\s*(?:'([^']*)'|"([^"]*)")\s*\]))?/g;
 const DEPLOY_RE =
   /\b(?:deploy|release|publish|ship|wrangler|kubectl\s+apply|terraform\s+apply|docker\s+push|npm\s+publish|gh\s+release)\b/i;
 const ANCESTRY_RE = /\bmerge-base\s+--is-ancestor\b/;
@@ -39,7 +42,26 @@ const textOf = (v: unknown): string => JSON.stringify(v) ?? "";
 const strings = (v: unknown): readonly string[] =>
   (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string");
 const triggers = (on: unknown): readonly string[] => (isMapping(on) ? Object.keys(on) : strings(on));
-const readsSecrets = (v: unknown): boolean => [...textOf(v).matchAll(SECRET_REF_RE)].some((m) => m[1] !== "GITHUB_TOKEN");
+
+/** Whether an expression reads the `secrets` context other than for the job's own token. Names ignore case, as GitHub's do. */
+function readsSecrets(text: string): boolean {
+  for (const [, expression] of text.matchAll(EXPRESSION_RE)) {
+    for (const [, property, name, dotted, single, double] of expression!.matchAll(REFERENCE_RE)) {
+      if (property !== undefined || name?.toLowerCase() !== "secrets") continue;
+      if ((dotted ?? single ?? double)?.toUpperCase() !== "GITHUB_TOKEN") return true;
+    }
+  }
+  return false;
+}
+
+function anyReadsSecrets(value: unknown): boolean {
+  let found = false;
+  JSON.stringify(value, (key, leaf: unknown) => {
+    found ||= readsSecrets(key) || (typeof leaf === "string" && readsSecrets(leaf));
+    return leaf;
+  });
+  return found;
+}
 
 function readJob(id: string, job: unknown, line: number): Job {
   const body = isMapping(job) ? job : {};
@@ -48,7 +70,7 @@ function readJob(id: string, job: unknown, line: number): Job {
     id, line,
     hasEnvironment: typeof env === "string" && env !== "",
     deploys: DEPLOY_RE.test(textOf({ id, name: body.name, steps: body.steps, uses: body.uses, with: body.with })),
-    readsSecrets: body.secrets === "inherit" || readsSecrets(job),
+    readsSecrets: body.secrets === "inherit" || anyReadsSecrets(job),
   };
 }
 
@@ -76,7 +98,7 @@ function readWorkflow(source: string): Workflow | string {
     // A YAML 1.1 document reads the key `on` as `true`.
     on: root.on ?? root.true,
     jobs: Object.entries(isMapping(jobs) ? jobs : {}).map(([id, job]) => readJob(id, job, lines.get(id) ?? 1)),
-    readsSecrets: readsSecrets(rest),
+    readsSecrets: anyReadsSecrets(rest),
     checksAncestry: ANCESTRY_RE.test(textOf(jobs)),
   };
 }
