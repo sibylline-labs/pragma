@@ -297,6 +297,6 @@ ${ESTATE}`,
     sources: [{ label: "Redis incident report", url: "https://redis.io/blog/security-incident-redis-development-systems-122026/" }],
     expect: "ci-unprotected-secret-workflow",
     ...states([".github/workflows/build.yml", buildWorkflow(""), buildWorkflow("    environment: signing\n")]),
-    ends: "The check reads the workflows you have. It cannot stop a stolen token from adding another, so the secret itself has to live in a protected environment. It also does not recognise toJSON(secrets) as reading a secret.",
+    ends: "The check reads the workflows you have. It cannot stop a stolen token from adding another, so the secret itself has to live in a protected environment.",
   },
 ];

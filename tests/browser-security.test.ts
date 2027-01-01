@@ -121,6 +121,24 @@ describe("GitHub Actions workflows in memory", () => {
     expect(workflow("on: pull_request\njobs:\n  call: { uses: ./x.yml, secrets: inherit }\n")).toEqual(["ci-unprotected-secret-workflow:3"]);
   });
 
+  // admits: algorithmic: the expression tokenizer decides what reads the secrets context; each row is a form GitHub accepts or a lookalike that reads nothing.
+  test("sees every way an expression reads secrets, and no lookalike", () => {
+    const verdict = (value: string) =>
+      workflow(BRANCH_SECRET.replace('"${{ secrets.CACHE_KEY }}"', JSON.stringify(value))).length > 0 ? "fail" : "pass";
+    const reads = [
+      "${{ secrets['K'] }}", '${{ secrets["K"] }}', "${{ secrets[ 'K' ] }}", "${{ toJSON(secrets) }}", "${{ secrets[matrix.name] }}",
+      "${{ SECRETS.* }}", "${{ secrets.K || secrets.GITHUB_TOKEN }}", "${{ secrets.GITHUB_TOKEN || secrets['K'] }}",
+      "${{ format('{0}', secrets.K) }}", "${{ format('}}', secrets.K) }}", "${{ github.sha }} and ${{ secrets.K }}",
+    ];
+    const lookalikes = [
+      '${{ secrets["GITHUB_TOKEN"] }}', "${{ secrets['GITHUB_TOKEN'] }}", "${{ secrets . github_token }}", "${{ needs.secrets.outputs.K }}",
+      "${{ inputs . secrets }}", "${{ fromJSON(inputs.x).secrets.K }}", "${{ steps.import-secrets.outputs.K }}",
+      "${{ contains(github.ref, 'secrets.K') }}", "${{ github.sha }} then secrets.K",
+    ];
+    expect(reads.map((v) => `${v} ${verdict(v)}`)).toEqual(reads.map((v) => `${v} fail`));
+    expect(lookalikes.map((v) => `${v} ${verdict(v)}`)).toEqual(lookalikes.map((v) => `${v} pass`));
+  });
+
   // admits: boundary-io: text typed into an editor is often half-written YAML, which must be a finding and never a pass or a throw
   test("a workflow that cannot be read fails closed, and other files are ignored", () => {
     for (const bad of ["on: [push\n  : :", "a: *missing", "- a list", ""]) expect(workflow(bad), bad).toEqual(["ci-workflow-unparseable:1"]);
