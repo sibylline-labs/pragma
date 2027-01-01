@@ -44,6 +44,8 @@ export interface CustodyRules {
 export interface MoneyDoorRules {
   readonly requireMandate?: boolean;
   readonly forbidOpen?: boolean;
+  /** The entrypoint method behind a money door may not decode its input with an open `Schema.Struct`. */
+  readonly closedInput?: boolean;
 }
 
 export interface ArchetypeGraphRules {
@@ -54,6 +56,8 @@ export interface ArchetypeGraphRules {
   readonly calls?: CallRules;
   readonly custody?: CustodyRules;
   readonly moneyDoor?: MoneyDoorRules;
+  /** Every public method of an exported Worker entrypoint, Durable Object or `RpcTarget` class needs a door. */
+  readonly handlerMethods?: "declared";
 }
 
 /** A member call on an owned Durable Object binding must go through `via(...)`. */
@@ -182,7 +186,14 @@ export interface OwnsSpec {
   readonly durableObjects?: readonly DurableObjectSpec[];
 }
 
-export interface ServiceSpec<
+/** `never` is no `tenant` member, a `TenantSpec` a required one, and a union with `undefined` an optional one. */
+export type ServiceTenancy<TTenant extends TenantSpec | undefined> = [TTenant] extends [never]
+  ? unknown
+  : undefined extends TTenant
+    ? { readonly tenant?: Exclude<TTenant, undefined> }
+    : { readonly tenant: TTenant };
+
+export interface ServiceFields<
   TName extends string = string,
   TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
   TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
@@ -191,7 +202,6 @@ export interface ServiceSpec<
   readonly _tag: "PragmaService";
   readonly name: TName;
   readonly archetype: ArchetypeSpec;
-  readonly tenant?: TenantSpec;
   readonly owns?: TOwns;
   readonly keys?: readonly KeySpec[];
   readonly vendors?: readonly string[];
@@ -200,6 +210,15 @@ export interface ServiceSpec<
   readonly isolatedFrom?: readonly string[];
   readonly planned?: string;
 }
+
+/** A bare `ServiceSpec` means any service, with or without a tenant. */
+export type ServiceSpec<
+  TName extends string = string,
+  TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
+  TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+  TOwns extends OwnsSpec = OwnsSpec,
+  TTenant extends TenantSpec | undefined = TenantSpec | undefined,
+> = ServiceFields<TName, TDoors, TClients, TOwns> & ServiceTenancy<TTenant>;
 
 export interface ZoneSpec {
   readonly _tag: "PragmaZone";

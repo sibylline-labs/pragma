@@ -4,7 +4,7 @@ import { compareCodepoints } from "../../../contracts/errors";
 import type { GraphV1, V1Observations } from "../../../contracts/index";
 import type { OverrideMode } from "../../../contracts/v2/descriptors";
 import { V2_FIXES, type V2Finding, type V2FindingSlug, type V2GateName, type V2OverrideRecord } from "../../../contracts/v2/findings";
-import type { Located, ParsedClient, ParsedDoor, ParsedObject, ParsedService, ParsedZone, V2Workspace } from "../ir";
+import type { AllowComment, Located, ParsedClient, ParsedDoor, ParsedObject, ParsedService, ParsedZone, V2Workspace } from "../ir";
 import { NO_SOURCE_FACTS, sourceFactsOf, undeclaredOf, type ServiceSourceFacts, type SourceCall } from "./source-facts";
 import { Resolver, type Archetype, type ZoneArchetype } from "../resolve";
 
@@ -55,6 +55,7 @@ export class VerifyContext {
   readonly objectOwners = new Map<string, string>();
   private readonly findings = new Map<string, V2Finding>();
   private readonly overrides = new Map<string, V2OverrideRecord>();
+  private readonly used = new Set<AllowComment>();
 
   constructor(
     readonly ws: V2Workspace,
@@ -96,6 +97,7 @@ export class VerifyContext {
     };
     this.findings.set(JSON.stringify([raw.slug, raw.service, at.file, at.line, raw.message]), finding);
     if (allow) {
+      this.used.add(allow);
       const record = { slug: raw.slug, service: raw.service, file: allow.file, line: allow.line, reason: allow.reason, honoured };
       this.overrides.set(JSON.stringify(record), record);
     }
@@ -105,6 +107,11 @@ export class VerifyContext {
   warn(raw: RawFinding, at: Located): void {
     const key = JSON.stringify([raw.slug, raw.service, at.file, at.line, raw.message]);
     this.findings.set(key, { ...raw, tier: "warn", file: at.file, line: at.line, fix: V2_FIXES[raw.slug as keyof typeof V2_FIXES] });
+  }
+
+  /** Did `// @pragma-allow` at this place match a finding of this run, honoured or refused? */
+  matched(allow: AllowComment): boolean {
+    return this.used.has(allow);
   }
 
   results(): { findings: readonly V2Finding[]; overrides: readonly V2OverrideRecord[] } {

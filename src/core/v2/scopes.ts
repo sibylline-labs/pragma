@@ -132,7 +132,7 @@ export class Scopes {
   }
 
   /** The end of the type at `from`. A `{` that no type operator precedes starts a function body. */
-  private typeEnd(from: number, returnType: boolean): number {
+  typeEnd(from: number, returnType: boolean): number {
     let angle = 0;
     let i = from;
     while (i < this.toks.length) {

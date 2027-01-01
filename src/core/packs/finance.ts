@@ -1,7 +1,7 @@
 /**
  * Finance property pack (`@sibylline-labs/pragma/finance`): the perimeter for services that
  * move money or hold card data. `FinancialWorker` and `PciVaultWorker` require a verified
- * mandate on every money door and keep custody-tagged fields out of logs, prompts and
+ * mandate on every money door, a door for every public method, and keep custody-tagged fields out of logs, prompts and
  * buses; `LiquidAdapter` contains agent-written merchant scripts. Plain data: the kernel
  * enforces every predicate, and every archetype here refuses `// @pragma-allow`.
  */
@@ -25,7 +25,7 @@ const CUSTODY_SINKS = {
   message: "pci, secret and cookie fields must never reach Demeter, an LLM prompt, a bus envelope or a Logfire span",
 } as const;
 
-const MONEY_DOOR = { requireMandate: true, forbidOpen: true } as const;
+const MONEY_DOOR = { requireMandate: true, forbidOpen: true, closedInput: true } as const;
 
 export const FinancialWorker = defineArchetype("FinancialWorker", {
   summary: "Money-moving Worker: every money door needs a verified mandate, and it holds no pci, secret or cookie data.",
@@ -33,6 +33,7 @@ export const FinancialWorker = defineArchetype("FinancialWorker", {
     owns: { maxDomains: 1, tenant: "required", durableObjects: "owned-only" },
     custody: { forbidTags: ["pci", "secret", "cookie"] },
     moneyDoor: MONEY_DOOR,
+    handlerMethods: "declared",
   },
   ast: {
     requireWrapper: [DO_LOOKUP],
@@ -51,6 +52,7 @@ export const PciVaultWorker = defineArchetype("PciVaultWorker", {
     owns: { maxDomains: 1, tenant: "required", durableObjects: "owned-only" },
     custody: { allowTags: ["pci", "secret"] },
     moneyDoor: MONEY_DOOR,
+    handlerMethods: "declared",
   },
   ast: { requireWrapper: [DO_LOOKUP], forbidSinkTags: [CUSTODY_SINKS] },
   dst: ["value-conservation"],

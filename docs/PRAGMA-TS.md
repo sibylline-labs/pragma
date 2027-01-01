@@ -70,11 +70,13 @@ export default defineService("acme-cms", {
 | `defineTenant` | A tenant key pattern, jurisdiction and wrapper function |
 | `defineObject` | A domain object: `domain`, `states`, `custody`, `privateFields` |
 | `defineService` | One deployable service |
-| `defineDoor` | An inbound boundary: `exposure`, `via`, `from`, `accepts`, `returns`, `envelope`, `open`, `impactFloor`, `entrypoint`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
+| `defineDoor` | An inbound boundary: `exposure`, `via`, `from`, `accepts`, `returns`, `envelope`, `open`, `impactFloor`, `entrypoint`, `methods`, `allowedCallers`, `guards`, `admin`, `deprecated`, `queryObject`, `money`, `mandateScope`, `anchor` |
 | `defineClient` | An outbound call: `to`, `via`, `from`, `in`, `out`, `envelope`, `guards`, `open`, `pin`, `dynamicHost`, `serviceIdentity`, `paymentRail`, `maxRetries`, `amountFrom`, `anchor` |
 | `defineKey`, `defineDurableObject` | A held key and an owned Durable Object. The returned type keeps the `binding` name as a literal, and `defineService` keeps it in `owns` |
 | `defineHalHydrator` | Links offered to a client and the guards each needs. Also read from ordinary source files. The returned type keeps each `rel` and guard name as a literal |
 | `definePropertyPack` | A named set of archetypes, zone archetypes and tenants |
+
+The value `defineService` returns keeps in its type whether a tenant is declared: `tenant` is a required member when the spec declares one, no member when it omits it, and optional when the input type only may hold one. A bare `ServiceSpec` keeps `tenant?`. A spec first stored in a variable typed without `tenant` hides it from the type.
 
 An `anchor` also reaches the architecture graph: its `probe`, `ttlSeconds` and any observation describe the `srn:res` node, and it anchors the `calls` edge the declaration draws (a client's call, or the edge from a door's queue or schedule). It is not inherited by calls further downstream. An anchor whose `srn` or `probe` is invalid anchors nothing.
 
@@ -87,7 +89,9 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.keys`: `allowCategories`, `forbidPrefixes`.
 - `graph.calls`: `allowArchetypes`, `forbidArchetypes`, `allowServices`.
 - `graph.custody`: `forbidTags`, `allowTags`.
-- `graph.mustTerminateOn: "queue"`, `graph.moneyDoor`.
+- `graph.mustTerminateOn: "queue"`.
+- `graph.moneyDoor`: `requireMandate`, `forbidOpen`, `closedInput`.
+- `graph.handlerMethods: "declared"`: every public method of a handler class needs a door ([Handler methods](#handler-methods)).
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time. Only `ast.mintedArgs` follows a value, from a `verifier(...)` call to the names that hold it in the same scope ([`finance-amount-unminted`](ERRORS.md#finance-amount-unminted)). It and `ast.mustPrecede` find a call by what its name refers to, so an alias, a bracket index or a template substitution does not hide one. Python files are not checked, but one that cannot be read is `source-unreadable`.
 - `ast.purePaths`, `ast.forbidImpureCalls`: opt-in purity. Files under `purePaths` (relative to the service directory, whole path segments) may not call `Date.now`, `Math.random`, `fetch`, `crypto.randomUUID` or `Effect.run*` (or any chain in `forbidImpureCalls`; a trailing `*` matches a prefix), read `process.env`, or import `fs` / `node:fs`. Each use is `arch-impure-call`.
 - `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The [browser entry](#in-the-browser) runs `sec-empty-secret-compare` and `sec-raw-sql-interpolation` itself and no others.
@@ -116,7 +120,7 @@ export default defineEstate({ name: "fluid", packs: [ArchPropertyPack, FinancePr
 
 It provides two archetypes and one zone archetype, all with `overrides: { mode: "deny" }`, so `// @pragma-allow` is refused on every finding they produce:
 
-- `FinancialWorker` and `PciVaultWorker`: every door with `money: true` must accept a `#verified` mandate and declare `mandateScope`, and may not declare `open` (`finance-mandate-required`, `finance-money-door-open`). On a change, a money door may not lose a predicate, relax `directRootOnly` or drop its scope (`finance-authority-widened`, checked against `--base`). Each owns at most one domain, requires a tenant and Durable Objects it owns, and owes a `value-conservation` obligation per owned object.
+- `FinancialWorker` and `PciVaultWorker`: every door with `money: true` must accept a `#verified` mandate and declare `mandateScope`, and may not declare `open` (`finance-mandate-required`, `finance-money-door-open`). The entrypoint method behind it may not decode its `Hera.rpcMethod` input with an open `Schema.Struct` (`finance-money-input-open`), and every public method of the service needs a door ([Handler methods](#handler-methods)). On a change, a money door may not lose a predicate, relax `directRootOnly` or drop its scope (`finance-authority-widened`, checked against `--base`). Each owns at most one domain, requires a tenant and Durable Objects it owns, and owes a `value-conservation` obligation per owned object.
 - Custody: a `FinancialWorker` may hold no `pci`, `secret` or `cookie` object, key or Durable Object; a `PciVaultWorker` may hold `pci` and `secret` but never `cookie` (`custody-scope-violation`). In both, a call on `Demeter`, `LlmPrompt`, `BusEnvelope` or `LogfireSpan` may not mention a field in `CUSTODY_FIELDS` (`pan`, `cardNumber`, `cvv`, `cvc`, `expiry`, `secret`, `clientSecret`, `cookie`, `setCookie`), however many lines the call spans (`custody-sink-violation`).
 - Cast ban: a `FinancialWorker` also runs the `finance-no-custody-cast` ast-grep rule, which reports `as any`, `as CustodyTagged` and the `<any>x` forms as `arch-ast-rule-violation`. A `PciVaultWorker` does not run it, so the vault is the one place a custody-tagged value may be cast. Like every ast-grep rule it needs `ast-grep` on `PATH` and does not run in the browser entry.
 - `LiquidAdapter` zone: code under a `defineZone({ archetype: LiquidAdapter })` directory may emit only `srn:obj:errands/offer#raw` and `srn:obj:errands/checkout-step#proposed`, may not mint (`verifier`, `defineTransition`) or call out (`defineClient`, `bffClient`, `rpcBoundary`, `queueClient`, `rpcClient`, `httpRpcClient`), and may not import any of these, `HeraV1`, anything from `@sibylline-labs/hera/v1`, or `@olympus/core/do` (`zone-*`). `LiquidZone` has the same limits on minting, calls and imports.
@@ -125,6 +129,22 @@ It provides two archetypes and one zone archetype, all with `overrides: { mode: 
 
 `allowedCallers` on a door is checked against each Worker's `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}`, and against declared clients. A service binding selects the door whose `entrypoint` equals its `exportName` (`entrypoint` in wrangler). A binding without one reaches the door that declares no `entrypoint`.
 
+## Handler methods
+
+A binding holder can call every public method of an exported `WorkerEntrypoint`, Durable Object or `RpcTarget` class. Where the archetype sets `graph.handlerMethods: "declared"`, as both finance archetypes do, each of those methods needs a door (`arch-method-undeclared`):
+
+| Door | Covers |
+|---|---|
+| `entrypoint: "Till", methods: ["charge", "refund"]` | those methods of the class exported as `Till` |
+| `entrypoint: "Till"` | every method of `Till`. Over several methods this is a warning, because a new one would pass |
+| no `entrypoint` | the names in `methods`, or the one method its key or the end of its SRN names (`write-key` is `writeKey`). If two entrypoints share the name, set `entrypoint` |
+
+Only doors whose `exposure` is absent or `binding` count. A door that lists `methods` is held to its list under any archetype, and a listed name the class lacks is `arch-declaration-stale`.
+
+- TypeScript `private`, getters and accessors count, since RPC serves them. `#private`, static and arrow-function members, an `override`, and the handlers the runtime reserves (`fetch`, `alarm`, `webSocketMessage`, ...) do not.
+- A Durable Object in `owns.durableObjects` is internal to its service, because `arch-do-ownership-violation` refuses a binding from another service that has a `pragma.ts`.
+- Not seen: methods that a mixin's own class, a base outside the repository or an assignment to `prototype` adds, and functions on a plain `export default` object.
+
 ## Overrides
 
 ```ts
@@ -132,7 +152,7 @@ It provides two archetypes and one zone archetype, all with `overrides: { mode: 
 const all = env.CmsTenant.get(id);
 ```
 
-The comment applies to its own line and the line below it, and needs a reason. Where the archetype or zone sets `overrides: { mode: "warn-and-log" }`, the finding becomes a warning. Under `"deny"` it stays an error. Archetypes default to `warn-and-log` and zones to `deny`; some findings never accept an override ([ERRORS.md](ERRORS.md) says which). Every matched comment appears in `overrides[]` of `pragma lint --json`, with `honoured` true or false.
+The comment applies to its own line and the line below it, and needs a reason. Where the archetype or zone sets `overrides: { mode: "warn-and-log" }`, the finding becomes a warning. Under `"deny"` it stays an error. Archetypes default to `warn-and-log` and zones to `deny`; some findings never accept an override ([ERRORS.md](ERRORS.md) says which). Every matched comment appears in `overrides[]` of `pragma lint --json`, with `honoured` true or false. One that matches nothing is a `pragma-allow-unused` warning. A marker inside a string is not a comment.
 
 ## Simulation-test obligations
 
@@ -222,5 +242,7 @@ Each finding has a `slug`, `file`, `line`, `message` and `fix`:
 ## Source reconciliation
 
 `pragma lint` also reads each service's source and compares what it reaches with what its `pragma.ts` declares. A vendor, client or key used in source and not declared is `arch-declaration-missing`; a declaration with nothing left in source is `arch-declaration-stale`. For a service that still has a client in source, or that is built with `Hera.createWorker`, source is what each declaration is compared with: a client counts as used when a handler reads `clients.<key>`, not when its factory is written. `Hera.rpcClient(env.X)` counts as a call to the service the Worker config binds to `X`, and inside a `createWorker` `clients` bag each factory key is also checked against its own declared `service.clients.<key>.to` target (`arch-client-binding-mismatch` catches swapped declared bindings as well as binding names that cannot be verified without a Worker config). `rpcClient(x)` on a parameter is not read, since a Durable Object stub looks the same. A service with neither is judged by its declared clients, so only a vendor that no client names is stale. Keys are compared only where the archetype sets `graph.keys`. An undeclared source use is judged by the archetype like a declared one, so `isolatedFrom` and `graph.calls` cover source clients as well. A declared `srn:svc:x` client covers source calls to any door of `x`, and a service with `planned` set is skipped.
+
+Durable Objects are compared with the Worker config, by class name. A class the service's `cloudflare.config.ts` or `wrangler.*` binds to itself, or exports, must be in `owns.durableObjects` (`arch-declaration-missing`), under every archetype, including one with `durableObjects: "owned-only"` or `"forbidden"`. A declared class that no mode binds, exports or migrates is `arch-declaration-stale`. A binding to another Worker's class is not ownership. Where `exports` is built at run time (`Object.fromEntries`), bound classes are still compared but nothing is called stale, and an unbound export is not seen.
 
 `pragma lint . --graph <file>` judges a saved `GraphV1` in place of the graph read from source. The browser entry takes the same graph as `verifyVirtualRepo(files, { graph })`, so it stays free of I/O.

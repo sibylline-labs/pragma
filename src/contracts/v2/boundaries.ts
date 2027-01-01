@@ -30,6 +30,11 @@ export interface DoorSpec {
   readonly door: string;
   /** Named Worker entrypoint a service binding selects with `exportName`. */
   readonly entrypoint?: string;
+  /**
+   * Public methods a binding holder reaches through this door. Absent, a door with an `entrypoint`
+   * stands for the whole class, and any other door for the one method it is named after.
+   */
+  readonly methods?: readonly string[];
   readonly exposure?: "public" | "webhook" | "binding" | "queue" | "cron";
   /** Set for a WebSocket door; every other transport follows from `exposure`. */
   readonly via?: "https" | "ws";

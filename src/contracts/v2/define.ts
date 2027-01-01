@@ -52,7 +52,32 @@ export const defineDurableObject = <const TBinding extends string>(
   spec: Body<DurableObjectSpec<TBinding>>,
 ): DurableObjectSpec<TBinding> => Object.freeze({ _tag: "PragmaDurableObject", ...spec });
 
-export const defineService = <
+/**
+ * Overloads keep whether `tenant` is declared: required, absent, or (when the input type only
+ * may hold one) optional. The general signature stays last, so `Parameters<>` reads it.
+ * A value already annotated without `tenant` hides one from the type, as any TypeScript
+ * object type can.
+ */
+export function defineService<
+  TName extends string,
+  const TTenant extends TenantSpec,
+  const TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
+  const TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+  const TOwns extends OwnsSpec = OwnsSpec,
+>(
+  name: TName,
+  spec: Body<ServiceSpec<TName, TDoors, TClients, TOwns, never>, "name"> & { readonly tenant: TTenant },
+): ServiceSpec<TName, TDoors, TClients, TOwns, TTenant>;
+export function defineService<
+  TName extends string,
+  const TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
+  const TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
+  const TOwns extends OwnsSpec = OwnsSpec,
+>(
+  name: TName,
+  spec: Body<ServiceSpec<TName, TDoors, TClients, TOwns, never>, "name"> & { readonly tenant?: never },
+): ServiceSpec<TName, TDoors, TClients, TOwns, never>;
+export function defineService<
   TName extends string,
   const TDoors extends Record<string, DoorSpec> = Record<string, DoorSpec>,
   const TClients extends Record<string, ClientSpec> = Record<string, ClientSpec>,
@@ -60,7 +85,10 @@ export const defineService = <
 >(
   name: TName,
   spec: Body<ServiceSpec<TName, TDoors, TClients, TOwns>, "name">,
-): ServiceSpec<TName, TDoors, TClients, TOwns> => Object.freeze({ _tag: "PragmaService", name, ...spec });
+): ServiceSpec<TName, TDoors, TClients, TOwns>;
+export function defineService(name: string, spec: Body<ServiceSpec, "name">): ServiceSpec {
+  return Object.freeze({ _tag: "PragmaService", name, ...spec });
+}
 
 export const defineZone = (spec: Body<ZoneSpec>): ZoneSpec => Object.freeze({ _tag: "PragmaZone", ...spec });
 

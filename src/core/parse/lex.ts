@@ -32,8 +32,6 @@ const MAX_TEMPLATE_NESTING = 64;
 const REGEX_AFTER_WORD = new Set([
   "return", "throw", "case", "typeof", "void", "delete", "in", "instanceof", "yield", "await", "of", "else", "do",
 ]);
-/** Statements whose `(...)` is a head and not an operand. */
-const HEAD_WORDS = new Set(["if", "while", "for", "with"]);
 const REGEX_AFTER_PUNCT = new Set("(,=:[!&|?{};~^+-*%<>".split(""));
 const PUNCT3 = ["...", "===", "!==", "**=", "<<=", ">>="];
 const PUNCT2 = ["=>", "?.", "??", "&&", "||", "==", "!=", "<=", ">=", "++", "--", "+=", "-=", "*=", "/=", "::"];
@@ -95,17 +93,19 @@ function opensJsxElement(source: string, at: number, jsx: JsxMode): boolean {
   return /^[/{A-Za-z_$]/.test(rest);
 }
 
-/** True when a `(` after these tokens opens the head of a statement, so that what follows its `)` starts an expression. */
-function opensHead(toks: readonly LexTok[]): boolean {
-  const awaited = toks.at(-1)?.kind === "ident" && toks.at(-1)!.value === "await";
-  const at = toks.length - (awaited ? 2 : 1);
-  const [before, t] = [toks[at - 1], toks[at]];
-  if (t?.kind !== "ident" || !(awaited ? t.value === "for" : HEAD_WORDS.has(t.value))) return false;
-  return !(before?.kind === "punct" && [".", "?.", "#"].includes(before.value));
+/** Statements whose `(...)` is a head and not an operand, so what follows its `)` starts an expression. */
+const HEAD = /(?:^|[^.#] )(?:if|while|for|with|for await)$/;
+/** True when a `(` after these tokens opens the head of a statement. */
+const opensHead = (toks: readonly LexTok[]): boolean => HEAD.test(toks.slice(-3).map((t) => (t.kind === "ident" || t.kind === "punct" ? t.value : "0")).join(" "));
+
+/** Every `//` comment by its line, so a marker inside a string is not taken for one. Null when the file cannot be read. */
+export function lineCommentsOf(source: string, path = ""): ReadonlyMap<number, string> | null {
+  const read = (jsx: JsxMode, out = new Map<number, string>()) => lexFrom(source, 0, 1, 0, jsx, out) && out;
+  return read(path.endsWith(".tsx") ? "tsx" : "guess") ?? read("off");
 }
 
 /** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
-function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsx: JsxMode): { readonly toks: LexTok[]; readonly end: number } | null {
+function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsx: JsxMode, comments?: Map<number, string>): { readonly toks: LexTok[]; readonly end: number } | null {
   if (nesting > MAX_TEMPLATE_NESTING) return null;
   const toks: LexTok[] = [];
   const n = source.length;
@@ -150,6 +150,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     }
     if (ch === "/" && source[i + 1] === "/") {
       const end = source.indexOf("\n", i);
+      comments?.set(line, source.slice(i, end < 0 ? n : end));
       i = end < 0 ? n : end;
       continue;
     }
@@ -195,7 +196,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
           continue;
         }
         if (source[k] === "$" && source[k + 1] === "{") {
-          const sub = lexFrom(source, k + 2, at, nesting + 1, jsx);
+          const sub = lexFrom(source, k + 2, at, nesting + 1, jsx, comments);
           if (!sub) return null;
           subs.push(sub.toks);
           for (let j = k; j < sub.end; j++) if (source.charCodeAt(j) === 10) at++;

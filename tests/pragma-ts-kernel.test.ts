@@ -132,7 +132,7 @@ describe("Worker bindings and entrypoint callers", () => {
     ["entrypoint no door declares", { "apps/gateway/cloudflare.config.ts": config('bindings.worker({ worker: "acme-players" })') }, ["acme-gateway:arch-entrypoint-undeclared"]],
     ["Worker with no pragma.ts", { "apps/rogue/cloudflare.config.ts": config('bindings.worker({ worker: "acme-players", exportName: "PlayersInbox" })') }, ["rogue:arch-entrypoint-caller-denied"]],
     ["declared client", { "apps/agents/pragma.ts": [["clients: {", 'clients: { c: defineClient({ to: "srn:door:acme-checks/rpc" }),']] }, ["acme-agents:arch-entrypoint-caller-denied"]],
-    ["foreign Durable Object", { "apps/scoring/cloudflare.config.ts": config('bindings.durableObject({ worker: "acme-checks", exportName: "ChecksTenant" })') }, ["acme-scoring:arch-do-ownership-violation"]],
+    ["foreign Durable Object", { "apps/scoring/cloudflare.config.ts": config('bindings.durableObject({ worker: "acme-checks", exportName: "ChecksTenant" }), ScoringTenant: bindings.durableObject({ worker: "w", exportName: "ScoringTenant" })') }, ["acme-scoring:arch-do-ownership-violation"]],
     ["caller that no longer exists", { [CHECKS]: [['["acme-gateway"]', '["acme-gateway", "acme-legacy"]']] }, ["acme-checks:arch-entrypoint-stale-caller"]],
     ["config that needs running", { "apps/gateway/cloudflare.config.ts": "export default makeConfig();" }, ["acme-gateway:wrangler-invalid"]],
   ];
