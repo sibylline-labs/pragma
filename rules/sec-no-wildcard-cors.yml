@@ -37,7 +37,7 @@ rule:
     # A ready-made CORS middleware answers `*` when it is given no list, or an empty one.
     - kind: call_expression
       all:
-        - has: { field: function, regex: '(^|\.)cors$' }
+        - has: { field: function, regex: '(^|\.)(cors|middlewareCors)$' }
         - any:
             - not:
                 has:
@@ -91,7 +91,7 @@ rule:
     # A ready-made CORS middleware answers `*` when it is given no list, or an empty one.
     - kind: call_expression
       all:
-        - has: { field: function, regex: '(^|\.)cors$' }
+        - has: { field: function, regex: '(^|\.)(cors|middlewareCors)$' }
         - any:
             - not:
                 has:

@@ -23,6 +23,8 @@ invalid:
   - "HttpRouter.cors({ allowedOrigins: [] });"
   - "HttpMiddleware.cors({ allowedMethods: [\"GET\"] });"
   - "headers.set(`access-control-allow-origin`, \"*\");"
+  - "HttpApiBuilder.middlewareCors();"
+  - "HttpApiBuilder.middlewareCors({ allowedOrigins: [\"*\"] });"
 ---
 id: sec-no-wildcard-cors-tsx
 valid:
@@ -49,3 +51,5 @@ invalid:
   - "HttpRouter.cors({ allowedOrigins: [] });"
   - "HttpMiddleware.cors({ allowedMethods: [\"GET\"] });"
   - "headers.set(`access-control-allow-origin`, \"*\");"
+  - "HttpApiBuilder.middlewareCors();"
+  - "HttpApiBuilder.middlewareCors({ allowedOrigins: [\"*\"] });"

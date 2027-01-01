@@ -2,7 +2,7 @@
  * Composite GitHub Action runner (`sibylline-labs/pragma`).
  * Runs all six static gates (G-Boundary through G-Coherence, plus G-Posture
  * base..HEAD diff), writes the sticky Markdown + Mermaid PR comment, and sets
- * GitHub Action outputs without requiring `ast-grep` or `tsc`.
+ * GitHub Action outputs without requiring `tsc`; `ast-grep` is needed only when an archetype attaches rule files.
  */
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";

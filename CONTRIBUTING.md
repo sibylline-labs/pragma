@@ -7,7 +7,7 @@ Contributions are welcome under the MIT License (`LICENSE`).
 Requirements:
 
 - [Bun](https://bun.sh/) matching `.bun-version`
-- [ast-grep](https://ast-grep.github.io/) on `PATH` (only for this repository's own self-lint rules under `rules/`; the `pragma` CLI and Action do not need it)
+- [ast-grep](https://ast-grep.github.io/) on `PATH` (for this repository's self-lint rules under `rules/`, and for `pragma lint` on an estate whose archetypes attach rule files; the Action does not install it)
 
 ```bash
 bun install
