@@ -1,0 +1,109 @@
+# A `*` in Access-Control-Allow-Origin lets any site read the reply. The gateway answers only an
+# origin it has registered, typed `RegisteredOrigin`.
+id: sec-no-wildcard-cors
+language: typescript
+severity: error
+message: "Answer a registered origin, never `*`: set Access-Control-Allow-Origin from a parameter typed `RegisteredOrigin`."
+files:
+  - src/**/*.ts
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/test/**"
+  - "**/tests/**"
+utils:
+  allow-origin:
+    any:
+      - { kind: string, regex: '(?i)^.access-control-allow-origin.$' }
+      - { kind: template_string, regex: '(?i)^.access-control-allow-origin.$' }
+  star:
+    any:
+      - { kind: string, regex: '^.\*.$' }
+      - { kind: template_string, regex: '^.\*.$' }
+  holds-star:
+    any:
+      - matches: star
+      - has: { stopBy: end, matches: star }
+rule:
+  any:
+    # The header's name with a `*` anywhere in what follows it: an argument, a pair's value or a tuple's second half.
+    - all:
+        - matches: allow-origin
+        - precedes: { stopBy: end, matches: holds-star }
+    - kind: assignment_expression
+      all:
+        - has: { field: left, kind: subscript_expression, has: { matches: allow-origin } }
+        - has: { field: right, matches: holds-star }
+    # A ready-made CORS middleware answers `*` when it is given no list, or an empty one.
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: '(^|\.)(cors|middlewareCors)$' }
+        - any:
+            - not:
+                has:
+                  field: arguments
+                  has:
+                    kind: object
+                    has: { kind: pair, has: { field: key, regex: '^(origin|allowedOrigins)$' } }
+            - has:
+                field: arguments
+                has:
+                  stopBy: end
+                  kind: pair
+                  all:
+                    - has: { field: key, regex: '^(origin|allowedOrigins)$' }
+                    - has: { field: value, any: [{ matches: holds-star }, { kind: array, regex: '^\[\s*\]$' }] }
+---
+id: sec-no-wildcard-cors-tsx
+language: tsx
+severity: error
+message: "Answer a registered origin, never `*`: set Access-Control-Allow-Origin from a parameter typed `RegisteredOrigin`."
+files:
+  - src/**/*.tsx
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/test/**"
+  - "**/tests/**"
+utils:
+  allow-origin:
+    any:
+      - { kind: string, regex: '(?i)^.access-control-allow-origin.$' }
+      - { kind: template_string, regex: '(?i)^.access-control-allow-origin.$' }
+  star:
+    any:
+      - { kind: string, regex: '^.\*.$' }
+      - { kind: template_string, regex: '^.\*.$' }
+  holds-star:
+    any:
+      - matches: star
+      - has: { stopBy: end, matches: star }
+rule:
+  any:
+    # The header's name with a `*` anywhere in what follows it: an argument, a pair's value or a tuple's second half.
+    - all:
+        - matches: allow-origin
+        - precedes: { stopBy: end, matches: holds-star }
+    - kind: assignment_expression
+      all:
+        - has: { field: left, kind: subscript_expression, has: { matches: allow-origin } }
+        - has: { field: right, matches: holds-star }
+    # A ready-made CORS middleware answers `*` when it is given no list, or an empty one.
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: '(^|\.)(cors|middlewareCors)$' }
+        - any:
+            - not:
+                has:
+                  field: arguments
+                  has:
+                    kind: object
+                    has: { kind: pair, has: { field: key, regex: '^(origin|allowedOrigins)$' } }
+            - has:
+                field: arguments
+                has:
+                  stopBy: end
+                  kind: pair
+                  all:
+                    - has: { field: key, regex: '^(origin|allowedOrigins)$' }
+                    - has: { field: value, any: [{ matches: holds-star }, { kind: array, regex: '^\[\s*\]$' }] }

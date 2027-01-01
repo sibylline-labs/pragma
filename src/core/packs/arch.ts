@@ -18,6 +18,11 @@ const SECURITY_RULES = [
   "@sibylline-labs/pragma/rules/sec-raw-sql-interpolation.yml",
 ] as const;
 
+const CORS_RULES = [
+  "@sibylline-labs/pragma/rules/sec-no-wildcard-cors.yml",
+  "@sibylline-labs/pragma/rules/sec-no-unvalidated-origin-reflect.yml",
+] as const;
+
 export const OrgTenant = defineTenant("OrgTenant", {
   keyPattern: "org:<ulid>",
   jurisdiction: "us",
@@ -32,7 +37,7 @@ export const EdgeGateway = defineArchetype("EdgeGateway", {
     keys: { allowCategories: ["auth", "routing", "signing"] },
     custody: { forbidTags: ["pci"] },
   },
-  ast: { forbidImports: ["@olympus/core/do"] },
+  ast: { forbidImports: ["@olympus/core/do"], astGrepRules: CORS_RULES },
   overrides: { mode: "warn-and-log" },
 });
 
