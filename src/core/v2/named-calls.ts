@@ -237,23 +237,3 @@ export class NamedCalls {
 
 /** Could a file with these tokens use `name`? */
 export const mentionsName = (toks: readonly LexTok[], name: string): boolean => toks.some((t) => t.value === name);
-
-/**
- * Lines that call `target` with no call of `before` ahead of them in the same or an
- * enclosing block. A `before` inside a branch does not count for code after it.
- */
-export function unprecededCalls(toks: readonly LexTok[], before: string, target: string): readonly number[] {
-  if (!mentionsName(toks, target)) return [];
-  const scopes = new Scopes(toks);
-  const at = (name: string) => new Set(new NamedCalls(toks, scopes, name).uses().map((u) => u.pos));
-  const [first, then] = [at(before), at(target)];
-  const lines: number[] = [];
-  const blocks = [false];
-  toks.forEach((t, i) => {
-    if (punct(t, "{")) blocks.push(blocks[blocks.length - 1]!);
-    else if (punct(t, "}") && blocks.length > 1) blocks.pop();
-    else if (first.has(i)) blocks[blocks.length - 1] = true;
-    else if (then.has(i) && !blocks[blocks.length - 1]) lines.push(t.line);
-  });
-  return lines;
-}

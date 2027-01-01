@@ -32,7 +32,7 @@ export const V2_FIXES = {
   "arch-impure-call": "move the impure call out of the pure module, or pass its result in as an argument",
   "dst-negative-mutants-missing": "list at least one negative mutant for the obligation kind in `dstEvidence`",
   "dst-projection-missing": "point `projectionModule` at a source file under the service directory",
-  "arch-order-violated": "make the required call earlier in the same or an enclosing block",
+  "arch-order-violated": "make the required call in its own awaited statement, earlier in the same or an enclosing block",
   "arch-do-ownership-violation": "call a door of the service that owns the Durable Object",
   "arch-entrypoint-caller-denied": "remove the binding, or add the caller to the door's `allowedCallers`",
   "arch-entrypoint-undeclared": "declare a door for the bound entrypoint, or bind a declared one",

@@ -237,8 +237,14 @@ A door's `allowedCallers` names a service that no `pragma.ts` declares.
 Fix: remove the caller from `allowedCallers`.
 
 ### arch-order-violated
-A call the archetype's `mustPrecede` rule names as `target` has no earlier `before` call in the same or an enclosing block. A `before` call inside a branch does not cover code after the branch. Both names are found as [`finance-amount-unminted`](#finance-amount-unminted) finds its call.
-Fix: make the required call earlier in the same or an enclosing block.
+A call the archetype's `mustPrecede` rule names as `target` is not certain to run after the `before` call. A `before` call counts only for code it must have run ahead of, so it does not cover:
+- code after a branch, loop body, short-circuit or ternary operand, optional call, `switch` case or arrow function that holds it;
+- the arguments beside it, as in `Promise.all([before(), target()])`, except in `pipe`, `flow`, `andThen`, `flatMap` and `tap`;
+- code after a call it is passed into without `await`, other than those and `then`, `all`, `runPromise`, `runSync`, `transact`, `transactSync`, `transaction`, `sync`, `suspend`, `promise` and `tryPromise`;
+- later statements, when it is handed to an operator that is not awaited, or its statement recovers from failure (`.catch`, `catchAll`, `orElse`, `ignore` and the like).
+
+The check reads tokens, so it can refuse correct code, and it does not see a promise that is never awaited or an effect that is never yielded. Both names are found as [`finance-amount-unminted`](#finance-amount-unminted) finds its call.
+Fix: call `before` in its own awaited or yielded statement ahead of `target`, in the same or an enclosing block.
 
 ### custody-scope-violation
 A service holds an object, key or Durable Object tagged with custody data its archetype excludes. No override applies.

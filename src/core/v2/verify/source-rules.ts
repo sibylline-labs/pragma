@@ -4,8 +4,9 @@ import { findPrimitiveCalls, objMember, type StaticExpr } from "../../parse/expr
 import type { LexTok } from "../../parse/lex";
 import type { ParsedZone, SourceUnit } from "../ir";
 import { factoryLookup, forgedCasts, type FactoryLookup } from "../minted";
-import { inlineTemplates, unprecededCalls } from "../named-calls";
+import { inlineTemplates } from "../named-calls";
 import { isWithin } from "../paths";
+import { unprecededCalls } from "../precede";
 import { unbrandedCallArgs } from "../rail-args";
 import { callsOf, importsOf, mentions, unwrappedCalls } from "../tokens";
 import { pureSourceFinding } from "./purity";

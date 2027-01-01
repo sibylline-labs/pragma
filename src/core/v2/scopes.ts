@@ -122,7 +122,8 @@ export class Scopes {
     return i + 1;
   }
 
-  private breaksBefore(i: number): boolean {
+  /** Does a line break before the token at `i` end a statement? */
+  breaksBefore(i: number): boolean {
     const t = this.toks[i]!;
     const prev = this.toks[i - 1]!;
     if (t.line <= prev.line) return false;
