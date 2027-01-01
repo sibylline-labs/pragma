@@ -121,7 +121,7 @@ describe("GitHub Actions workflows in memory", () => {
     expect(workflow("on: pull_request\njobs:\n  call: { uses: ./x.yml, secrets: inherit }\n")).toEqual(["ci-unprotected-secret-workflow:3"]);
   });
 
-  // admits: algorithmic: the expression tokenizer decides what reads the secrets context; each row is a form GitHub accepts or a lookalike that reads nothing.
+  // admits: algorithmic: the expression tokenizer decides what reads the secrets context; each row is a way to read the context, or a lookalike that reads nothing. The double-quoted rows are defensive: GitHub itself requires single quotes.
   test("sees every way an expression reads secrets, and no lookalike", () => {
     const verdict = (value: string) =>
       workflow(BRANCH_SECRET.replace('"${{ secrets.CACHE_KEY }}"', JSON.stringify(value))).length > 0 ? "fail" : "pass";
