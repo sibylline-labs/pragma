@@ -13,6 +13,10 @@ afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 const GOOD = "export const ok = (presented: string, env: Env) => verifySharedSecret(presented, env.WEBHOOK_SECRET);\nexport const q = (id: string) => db.query(\"SELECT id FROM items WHERE id = $1\", [id]);\nexport const hi = (name: string) => `hello ${name}`;";
 const BAD_SECRET = "export const bad = (presented: string, env: Env) => presented === env.WEBHOOK_SECRET;";
+const CORS_ORIGIN = "access-control-allow-origin";
+const GOOD_CORS = `export const allow = (headers: Headers, origin: RegisteredOrigin) => headers.set("${CORS_ORIGIN}", origin);\nexport const drop = (headers: Headers) => headers.delete("${CORS_ORIGIN}");\nexport const seen = (headers: Headers) => headers.get("${CORS_ORIGIN}");`;
+const WILDCARDS = [`headers.set("${CORS_ORIGIN}", "*");`, "app.use(cors());", 'app.use(cors({ origin: "*" }));'];
+const REFLECT = `headers.set("${CORS_ORIGIN}", request.headers.get("origin"));`;
 const BAD_SQL = "export const q = (col: string) => db.all(`SELECT id FROM items ORDER BY ${col}`);";
 
 function repo(files: Readonly<Record<string, string>>): string {
@@ -41,10 +45,14 @@ const findings = (out: string): string[] =>
 
 describe("archetype ast-grep rules", () => {
   // admits: algorithmic: only archetypes that list a rule are scanned, and each scan names the service directory
-  test("the scan list covers the pack's security rules for DomainWorker and OrgPlane only", () => {
+  test("the scan list covers the pack's rules for the archetypes that list one", () => {
     const scans = astGrepPlan(loadV2Workspace(repo(archWith({}))));
     const services = [...new Set(scans.map((s) => s.service))].sort();
-    expect(services).toEqual(["olympus-accounts", "olympus-checks", "olympus-golfer", "olympus-scoring"]);
+    expect(services).toEqual(["olympus-accounts", "olympus-checks", "olympus-gateway", "olympus-golfer", "olympus-scoring"]);
+    expect(scans.filter((s) => s.service === "olympus-gateway").map((s) => s.rule)).toEqual([
+      "@sibylline-labs/pragma/rules/sec-no-wildcard-cors.yml",
+      "@sibylline-labs/pragma/rules/sec-no-unvalidated-origin-reflect.yml",
+    ]);
     expect(scans.filter((s) => s.service === "olympus-checks").map((s) => s.rule)).toEqual([
       "@sibylline-labs/pragma/rules/sec-empty-secret-compare.yml",
       "@sibylline-labs/pragma/rules/sec-raw-sql-interpolation.yml",
@@ -67,6 +75,18 @@ describe("archetype ast-grep rules", () => {
       "olympus-checks:arch-ast-rule-violation:apps/checks/src/db.ts:1",
     ]);
     expect(findings(lint(repo(archWith({ "apps/checks/src/good.ts": GOOD }))).out)).toEqual([]);
+  }, 60_000);
+
+  // admits: boundary-io: the pack's wiring, rule paths and the `.tsx` document must all reach the real binary
+  test("lint reports wildcard and reflected CORS on an EdgeGateway in .ts and .tsx, and passes a RegisteredOrigin write", () => {
+    for (const ext of ["ts", "tsx"]) {
+      const bad = Object.fromEntries([...WILDCARDS, REFLECT].map((line, i) => [`apps/gateway/src/bad${i}.${ext}`, line]));
+      const res = lint(repo(archWith({ ...bad, [`apps/gateway/src/good.${ext}`]: GOOD_CORS })));
+      expect(res.code, res.out + res.err).toBe(1);
+      const files = findings(res.out).map((f) => f.split(":")[2]);
+      expect([...new Set(files)].sort()).toEqual(Object.keys(bad).sort());
+    }
+    expect(findings(lint(repo(archWith({ "apps/gateway/src/good.ts": GOOD_CORS }))).out)).toEqual([]);
   }, 60_000);
 
   // admits: algorithmic: the same override engine as every other finding, so allow works under warn-and-log

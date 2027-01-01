@@ -1,0 +1,105 @@
+# Echoing the request's Origin back is a wildcard by another name. The header is written only from
+# a parameter typed `RegisteredOrigin`, which the gateway mints after a registry lookup.
+id: sec-no-unvalidated-origin-reflect
+language: typescript
+severity: error
+message: "Write Access-Control-Allow-Origin only from a parameter typed `RegisteredOrigin`, minted after a registry lookup. A raw `Origin` lets any site read the reply."
+files:
+  - src/**/*.ts
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/test/**"
+  - "**/tests/**"
+utils:
+  allow-origin:
+    any:
+      - { kind: string, regex: '(?i)^.access-control-allow-origin.$' }
+      - { kind: template_string, regex: '(?i)^.access-control-allow-origin.$' }
+  # `headers.delete(name)`, `.get(name)` and `.has(name)` send nothing.
+  read-or-removed:
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has: { field: function, kind: member_expression, has: { field: property, regex: '^(delete|get|has)$' } }
+  # `[name, value]` writes a header. `[name, "another-name"]` is a list of names.
+  in-name-list:
+    inside: { kind: array, not: { has: { any: [{ kind: identifier }, { kind: call_expression }, { kind: member_expression }, { kind: binary_expression }, { kind: ternary_expression }, { kind: template_string }, { kind: as_expression }, { kind: non_null_expression }] } } }
+rule:
+  any:
+    - all:
+        - matches: allow-origin
+        - not: { matches: read-or-removed }
+        - not: { matches: in-name-list }
+        - not:
+            inside:
+              kind: arguments
+              inside:
+                pattern: $HEADERS.set($NAME, $ORIGIN)
+                inside:
+                  stopBy: end
+                  any: [{ kind: function_declaration }, { kind: arrow_function }, { kind: function_expression }, { kind: method_definition }]
+                  has:
+                    field: parameters
+                    has:
+                      kind: required_parameter
+                      all:
+                        - has: { field: pattern, pattern: $ORIGIN }
+                        - has: { field: type, regex: '^:\s*RegisteredOrigin$' }
+    - kind: as_expression
+      has: { kind: type_identifier, regex: '^RegisteredOrigin$' }
+    - kind: call_expression
+      has: { field: function, regex: '(^|\.)cors$' }
+---
+id: sec-no-unvalidated-origin-reflect-tsx
+language: tsx
+severity: error
+message: "Write Access-Control-Allow-Origin only from a parameter typed `RegisteredOrigin`, minted after a registry lookup. A raw `Origin` lets any site read the reply."
+files:
+  - src/**/*.tsx
+ignores:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/test/**"
+  - "**/tests/**"
+utils:
+  allow-origin:
+    any:
+      - { kind: string, regex: '(?i)^.access-control-allow-origin.$' }
+      - { kind: template_string, regex: '(?i)^.access-control-allow-origin.$' }
+  # `headers.delete(name)`, `.get(name)` and `.has(name)` send nothing.
+  read-or-removed:
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has: { field: function, kind: member_expression, has: { field: property, regex: '^(delete|get|has)$' } }
+  # `[name, value]` writes a header. `[name, "another-name"]` is a list of names.
+  in-name-list:
+    inside: { kind: array, not: { has: { any: [{ kind: identifier }, { kind: call_expression }, { kind: member_expression }, { kind: binary_expression }, { kind: ternary_expression }, { kind: template_string }, { kind: as_expression }, { kind: non_null_expression }] } } }
+rule:
+  any:
+    - all:
+        - matches: allow-origin
+        - not: { matches: read-or-removed }
+        - not: { matches: in-name-list }
+        - not:
+            inside:
+              kind: arguments
+              inside:
+                pattern: $HEADERS.set($NAME, $ORIGIN)
+                inside:
+                  stopBy: end
+                  any: [{ kind: function_declaration }, { kind: arrow_function }, { kind: function_expression }, { kind: method_definition }]
+                  has:
+                    field: parameters
+                    has:
+                      kind: required_parameter
+                      all:
+                        - has: { field: pattern, pattern: $ORIGIN }
+                        - has: { field: type, regex: '^:\s*RegisteredOrigin$' }
+    - kind: as_expression
+      has: { kind: type_identifier, regex: '^RegisteredOrigin$' }
+    - kind: call_expression
+      has: { field: function, regex: '(^|\.)cors$' }

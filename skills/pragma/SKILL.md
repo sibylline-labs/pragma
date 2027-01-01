@@ -64,7 +64,7 @@ A `pragma.ts` declares a service (`defineService`), the archetype it must obey (
 
 ## Verify Before Opening a PR
 
-Run `pragma` locally (no `tsc`, `mypy` or `ast-grep` required; `pragma-v1` and `pragma v1 <cmd>` are aliases):
+Run `pragma` locally (no `tsc` or `mypy` required; `ast-grep` on `PATH` only when an archetype attaches rule files, as `EdgeGateway`, `OrgPlane` and `DomainWorker` do; `pragma-v1` and `pragma v1 <cmd>` are aliases):
 
 ```bash
 pragma lint .                                # text findings (add --json, --strict for CI pins)
