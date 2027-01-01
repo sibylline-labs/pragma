@@ -44,6 +44,8 @@ export interface CustodyRules {
 export interface MoneyDoorRules {
   readonly requireMandate?: boolean;
   readonly forbidOpen?: boolean;
+  /** The entrypoint method behind a money door may not decode its input with an open `Schema.Struct`. */
+  readonly closedInput?: boolean;
 }
 
 export interface ArchetypeGraphRules {
@@ -54,6 +56,8 @@ export interface ArchetypeGraphRules {
   readonly calls?: CallRules;
   readonly custody?: CustodyRules;
   readonly moneyDoor?: MoneyDoorRules;
+  /** Every public method of an exported Worker entrypoint, Durable Object or `RpcTarget` class needs a door. */
+  readonly handlerMethods?: "declared";
 }
 
 /** A member call on an owned Durable Object binding must go through `via(...)`. */

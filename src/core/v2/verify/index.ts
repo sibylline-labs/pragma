@@ -7,6 +7,7 @@ import type { V2Workspace } from "../ir";
 import { verifyAstGrep, type AstGrepHit } from "./ast-grep";
 import { verifyAuthority, verifyAuthorityMonotonic } from "./authority";
 import { VerifyContext } from "./context";
+import { verifyHandlers } from "./handlers";
 import { verifyManifest, verifyResolved } from "./manifest";
 import { collectObligations } from "./obligations";
 import { verifyReconcile } from "./reconcile";
@@ -14,6 +15,7 @@ import { verifyOwnership } from "./ownership";
 import { verifySecurity } from "./security";
 import { verifySources } from "./source-rules";
 import { verifyTopology } from "./topology";
+import { verifyWaivers } from "./waivers";
 
 export { waiveSourceFindings, type SourceWaiverResult } from "./source-waiver";
 
@@ -40,9 +42,10 @@ export interface VerifyV2Result {
   readonly obligations: readonly V2DstObligation[];
 }
 
-function result(ctx: VerifyContext): VerifyV2Result {
+function result(ctx: VerifyContext, opts: VerifyV2Options = {}): VerifyV2Result {
   const obligations = collectObligations(ctx);
   verifyResolved(ctx);
+  verifyWaivers(ctx, opts);
   const { findings, overrides } = ctx.results();
   return {
     findings, overrides, obligations,
@@ -57,12 +60,13 @@ export function verifyV2(ws: V2Workspace, opts: VerifyV2Options = {}): VerifyV2R
   verifyTopology(ctx);
   if (opts.graph) verifyReconcile(ctx);
   verifyOwnership(ctx);
+  verifyHandlers(ctx);
   verifyAuthority(ctx);
   verifySecurity(ctx);
   verifySources(ctx);
   if (opts.astGrepHits) verifyAstGrep(ctx, opts.astGrepHits);
   if (opts.base) verifyAuthorityMonotonic(ctx, opts.base);
-  return result(ctx);
+  return result(ctx, opts);
 }
 
 /**

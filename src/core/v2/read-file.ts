@@ -2,7 +2,7 @@
 
 import type { EstateSpec, HalCandidateSpec, HalHydratorSpec, PropertyPackSpec, ZoneSpec } from "../../contracts/v2/descriptors";
 import { findPrimitiveCalls, type PrimitiveCallSite } from "../parse/expr-eval";
-import { lexTs, type LexTok } from "../parse/lex";
+import { lexTs, lineCommentsOf, type LexTok } from "../parse/lex";
 import { lexPy } from "../parse/py-lex";
 import type { AllowComment, ParsedEstate, ParsedHydrator, ParsedPack, ParsedZone, PragmaFile, Ref } from "./ir";
 import { dirName } from "./paths";
@@ -26,7 +26,7 @@ const PY_ALLOW_RE = /^#\s*@pragma-allow\s+([a-z0-9-]+)\s*:\s*(\S.*)$/;
 
 /**
  * `// @pragma-allow <slug>: <reason>` comments, and `# @pragma-allow <slug>: <reason>` in `.py`
- * files. One without a reason does not count; a marker inside a Python string is not a comment.
+ * files. One without a reason does not count; a marker inside a string is not a comment.
  */
 export function readAllows(source: string, file: string): AllowComment[] {
   if (!source.includes("@pragma-allow")) return [];
@@ -39,9 +39,11 @@ export function readAllows(source: string, file: string): AllowComment[] {
       return m ? [{ slug: m[1]!, reason: m[2]!.trim(), file, line }] : [];
     });
   }
-  return source.split(/\r?\n/).flatMap((text, i) => {
-    const m = ALLOW_RE.exec(text);
-    return m ? [{ slug: m[1]!, reason: m[2]!.trim(), file, line: i + 1 }] : [];
+  // A file that cannot be read keeps its comments, so the finding that says so can still carry one.
+  const comments = lineCommentsOf(source, file) ?? new Map(source.split("\n").map((text, i) => [i + 1, text] as const));
+  return [...comments].flatMap(([line, text]) => {
+    const m = ALLOW_RE.exec(text.trimEnd());
+    return m ? [{ slug: m[1]!, reason: m[2]!.trim(), file, line }] : [];
   });
 }
 

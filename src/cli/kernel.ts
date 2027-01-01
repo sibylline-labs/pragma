@@ -6,11 +6,16 @@ import type { AstGrepHit } from "../core/v2/verify/ast-grep";
 import { checkV2Change, verifyV2, type V2Workspace, type VerifyV2Result } from "../core/index";
 import { isWithin } from "../core/v2/paths";
 
+/** Is a finding in the directories `--only` names? Everything is when it names none. */
+export function withinOnly(onlyDirs: readonly string[] | undefined): (x: { readonly file: string }) => boolean {
+  const dirs = (onlyDirs ?? []).map((d) => d.replace(/^\.?\/+|\/+$/g, ""));
+  return (x) => dirs.length === 0 || dirs.some((d) => isWithin(x.file, d));
+}
+
 /** `--only` narrows what is reported. Reading stays repository-wide, since rules cascade. */
 function limitTo(result: VerifyV2Result, onlyDirs: readonly string[] | undefined): VerifyV2Result {
   if (!onlyDirs?.length) return result;
-  const dirs = onlyDirs.map((d) => d.replace(/^\.?\/+|\/+$/g, ""));
-  const keep = (x: { file: string }): boolean => dirs.some((d) => isWithin(x.file, d));
+  const keep = withinOnly(onlyDirs);
   return {
     ...result,
     findings: result.findings.filter(keep),

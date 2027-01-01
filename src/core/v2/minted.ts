@@ -3,7 +3,7 @@
 import type { LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
 import { TokenCursor } from "../parse/static-value";
-import { dirName } from "./paths";
+import { relativeModule } from "./modules";
 import { Scopes, type Decl, type Span } from "./scopes";
 import { callsOf } from "./tokens";
 
@@ -231,16 +231,7 @@ export function factoryLookup(sources: readonly { readonly path: string; readonl
     return known;
   };
   return (path) => (from, name) => {
-    if (!from.startsWith(".")) return false;
-    const parts = dirName(path).split("/").filter(Boolean);
-    for (const part of from.split("/")) {
-      if (part === "..") parts.pop();
-      else if (part !== ".") parts.push(part);
-    }
-    const base = parts.join("/");
-    const stem = base.replace(/\.([cm]?)[jt]sx?$/, "");
-    const file = [base, ...["ts", "tsx", "mts", "cts", "js", "jsx", "mjs"].flatMap((x) => [`${stem}.${x}`, `${base}.${x}`]), `${base}/index.ts`, `${base}/index.tsx`]
-      .find((p) => byPath.has(p));
+    const file = relativeModule(path, from, (p) => byPath.has(p));
     return file !== undefined && factoriesOf(file).has(name);
   };
 }

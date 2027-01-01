@@ -19,14 +19,14 @@ type VendorFields = { max?: number; allow?: readonly string[] };
 
 const ARCHETYPE: FieldsOf<Omit<ArchetypeSpec, "name">> = { summary: true, graph: true, ast: true, dst: true, dstEvidence: true, overrides: true };
 const GRAPH: FieldsOf<ArchetypeGraphRules> = {
-  vendors: true, owns: true, keys: true, mustTerminateOn: true, calls: true, custody: true, moneyDoor: true,
+  vendors: true, owns: true, keys: true, mustTerminateOn: true, calls: true, custody: true, moneyDoor: true, handlerMethods: true,
 };
 const VENDORS: FieldsOf<VendorFields> = { max: true, allow: true };
 const OWNS: FieldsOf<OwnsRules> = { maxDomains: true, allowDomains: true, tenant: true, durableObjects: true };
 const KEYS: FieldsOf<KeyRules> = { allowCategories: true, forbidPrefixes: true };
 const CALLS: FieldsOf<CallRules> = { allowArchetypes: true, forbidArchetypes: true, allowServices: true };
 const CUSTODY: FieldsOf<CustodyRules> = { forbidTags: true, allowTags: true };
-const MONEY: FieldsOf<MoneyDoorRules> = { requireMandate: true, forbidOpen: true };
+const MONEY: FieldsOf<MoneyDoorRules> = { requireMandate: true, forbidOpen: true, closedInput: true };
 const AST: FieldsOf<ArchetypeAstRules> = {
   forbidImports: true, requireWrapper: true, mustPrecede: true, forbidSinkTags: true, mintedArgs: true,
   astGrepRules: true, purePaths: true, forbidImpureCalls: true,
@@ -98,7 +98,8 @@ function readGraph(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, 
       allowServices: calls.strs("allowServices"),
     }),
     custody: custody && defined({ forbidTags: custody.manyOf("forbidTags", CUSTODY_TAGS), allowTags: custody.manyOf("allowTags", CUSTODY_TAGS) }),
-    moneyDoor: money && defined({ requireMandate: money.bool("requireMandate"), forbidOpen: money.bool("forbidOpen") }),
+    moneyDoor: money && defined({ requireMandate: money.bool("requireMandate"), forbidOpen: money.bool("forbidOpen"), closedInput: money.bool("closedInput") }),
+    handlerMethods: g.oneOf("handlerMethods", ["declared"]),
   });
 }
 

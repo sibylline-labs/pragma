@@ -101,8 +101,14 @@ function endsOperand(t: LexTok | undefined): boolean {
   return t.kind === "string" || t.kind === "number" || t.kind === "template";
 }
 
+/** Every `//` comment by its line, so a marker inside a string is not taken for one. Null when the file cannot be read. */
+export function lineCommentsOf(source: string, path = ""): ReadonlyMap<number, string> | null {
+  const read = (jsx: JsxMode, out = new Map<number, string>()) => lexFrom(source, 0, 1, 0, jsx, out) && out;
+  return read(path.endsWith(".tsx") ? "tsx" : "guess") ?? read("off");
+}
+
 /** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
-function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsx: JsxMode): { readonly toks: LexTok[]; readonly end: number } | null {
+function lexFrom(source: string, from: number, fromLine: number, nesting: number, jsx: JsxMode, comments?: Map<number, string>): { readonly toks: LexTok[]; readonly end: number } | null {
   if (nesting > MAX_TEMPLATE_NESTING) return null;
   const toks: LexTok[] = [];
   const n = source.length;
@@ -145,6 +151,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     }
     if (ch === "/" && source[i + 1] === "/") {
       const end = source.indexOf("\n", i);
+      comments?.set(line, source.slice(i, end < 0 ? n : end));
       i = end < 0 ? n : end;
       continue;
     }
@@ -190,7 +197,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
           continue;
         }
         if (source[k] === "$" && source[k + 1] === "{") {
-          const sub = lexFrom(source, k + 2, at, nesting + 1, jsx);
+          const sub = lexFrom(source, k + 2, at, nesting + 1, jsx, comments);
           if (!sub) return null;
           subs.push(sub.toks);
           for (let j = k; j < sub.end; j++) if (source.charCodeAt(j) === 10) at++;
