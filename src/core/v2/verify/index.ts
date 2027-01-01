@@ -9,7 +9,7 @@ import { verifyAuthority, verifyAuthorityMonotonic } from "./authority";
 import { VerifyContext } from "./context";
 import { verifyManifest, verifyResolved } from "./manifest";
 import { collectObligations } from "./obligations";
-import { verifyReconcile } from "./reconcile";
+import { verifyDurableReconcile, verifyReconcile } from "./reconcile";
 import { verifyOwnership } from "./ownership";
 import { verifySecurity } from "./security";
 import { verifySources } from "./source-rules";
@@ -56,6 +56,7 @@ export function verifyV2(ws: V2Workspace, opts: VerifyV2Options = {}): VerifyV2R
   verifyManifest(ctx);
   verifyTopology(ctx);
   if (opts.graph) verifyReconcile(ctx);
+  verifyDurableReconcile(ctx);
   verifyOwnership(ctx);
   verifyAuthority(ctx);
   verifySecurity(ctx);

@@ -34,6 +34,12 @@ export interface WranglerScopeBindings {
   readonly kv_namespaces: readonly { binding: string }[];
   readonly d1_databases: readonly { binding: string; database_name: string }[];
   readonly durable_objects: readonly { name: string; class_name: string; script_name?: string }[];
+  /** Classes the config exports as Durable Objects, bound or not. */
+  readonly durable_exports?: readonly string[];
+  /** Classes a wrangler migration creates. They may be reached with no binding. */
+  readonly durable_migrated?: readonly string[];
+  /** The config builds `exports` at run time, so what it exports is unknown. */
+  readonly durable_exports_unknown?: boolean;
   readonly queue_producers: readonly WranglerQueueProducer[];
   readonly queue_consumers: readonly WranglerQueueConsumer[];
 }

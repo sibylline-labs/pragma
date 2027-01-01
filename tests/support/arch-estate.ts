@@ -90,7 +90,7 @@ export default defineService("olympus-scoring", {
   "apps/scoring/cloudflare.config.ts": `
 import { bindings, defineConfig } from "cf/config";
 export default defineConfig({
-  worker: { name: "olympus-scoring", env: { GOLFER_INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }) } },
+  worker: { name: "olympus-scoring", env: { GOLFER_INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }), ScoringTenant: bindings.durableObject({ worker: "olympus-scoring", exportName: "ScoringTenant" }) } },
 });
 `,
   "apps/ingest-logfire/pragma.ts": `

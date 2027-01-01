@@ -72,7 +72,16 @@ class WorkerReader {
       ...(previewUrls !== undefined ? { preview_urls: previewUrls } : {}),
       routes,
       ...this.bindings(worker, consumers),
+      ...this.exportsOf(worker.exports),
     };
+  }
+
+  /** Never refuses: only the Durable Object comparison reads `exports`, and it allows for an unknown one. */
+  private exportsOf(v: unknown): Record<string, unknown> {
+    if (v === undefined) return {};
+    const known = isRecord(v) && !this.ev.isPartial(v) &&
+      Object.values(v).every((e) => isRecord(e) && !this.ev.isPartial(e) && typeof e.type === "string");
+    return known ? { exports: v } : { durable_exports_unknown: true };
   }
 
   private bindings(worker: Record<string, unknown>, consumers: object[]): Record<string, unknown> {

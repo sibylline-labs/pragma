@@ -57,6 +57,16 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 }
 
+/** A `deleted`, `renamed` or `transferred` entry is a tombstone: the Worker no longer has that class. */
+const TOMBSTONES = new Set(["deleted", "renamed", "transferred"]);
+
+function liveDurableExports(exports: unknown): string[] {
+  return Object.entries(asObj(exports) ?? {}).flatMap(([name, value]) => {
+    const e = asObj(value);
+    return e?.type === "durable-object" && !TOMBSTONES.has(str(e.state) ?? "") ? [name] : [];
+  });
+}
+
 function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeBindings {
   const services = asArr(raw.services).flatMap((x) => {
     const binding = str(x.binding);
@@ -84,6 +94,11 @@ function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeB
     const scriptName = str(x.script_name);
     return name && className ? [{ name, class_name: className, ...(scriptName ? { script_name: scriptName } : {}) }] : [];
   });
+  const durable_exports = liveDurableExports(raw.exports);
+  const durable_migrated = asArr(raw.migrations).flatMap((m) => [
+    ...[m.new_classes, m.new_sqlite_classes].flatMap((list) => (Array.isArray(list) ? list.filter((c) => typeof c === "string") : [])),
+    ...[...asArr(m.renamed_classes), ...asArr(m.transferred_classes)].flatMap((x) => str(x.to) ?? []),
+  ]);
   const queues = asObj(raw.queues);
   const queue_producers = asArr(queues?.producers).flatMap((x) => {
     const binding = str(x.binding);
@@ -112,6 +127,9 @@ function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeB
     kv_namespaces,
     d1_databases,
     durable_objects,
+    durable_exports,
+    durable_migrated,
+    ...(raw.durable_exports_unknown === true ? { durable_exports_unknown: true } : {}),
     queue_producers,
     queue_consumers,
   };
