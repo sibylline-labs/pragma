@@ -68,7 +68,7 @@ export interface WrapperRule {
   readonly message: string;
 }
 
-/** Every call to `target` must follow a call to `before` in the same or an enclosing block. */
+/** Every call to `target` must be certain to run after a call to `before`. */
 export interface PrecedeRule {
   readonly before: string;
   readonly target: string;

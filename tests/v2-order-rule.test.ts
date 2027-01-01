@@ -16,6 +16,7 @@ describe("the reconcile key must be certain to be written before the payment", (
     ["an unbraced if on its own line", `if (raw)\n  await ${W};\n${E};`],
     ["an unbraced else without semicolons", `if (raw) log()\nelse await ${W}\n${E}`],
     ["an unbraced loop", `for (const x of raw) await ${W}; ${E};`],
+    ["an unbraced async loop", `for await (const x of raw) await ${W}; ${E};`],
     ["an arrow never run", `const p = () => ${W}; ${E};`],
     ["an arrow never run, without semicolons", `const p = () => ${W}\n${E}`],
     ["a short circuit", `raw && (await ${W}); ${E};`],

@@ -87,8 +87,9 @@ class Order {
   private leave(open: number, pos: number, awaited: boolean, gaps: Span[], end: (at: number) => void): void {
     const close = this.scopes.match(open);
     const before = this.toks[open - 1];
-    if (word(before, "if", "while", "switch")) return;
-    if (word(before, "for")) return end(close);
+    const header = this.header(open);
+    if (header === "if" || header === "while" || header === "switch") return;
+    if (header === "for") return end(close);
     const call = punct(this.toks[open], "(") && this.isCallee(open - 1);
     const name = call ? this.callee(open) : "";
     // A parameter default or a destructuring default runs only when its value is missing.
@@ -129,8 +130,14 @@ class Order {
     return after === arrow || punct(this.toks[after], ":");
   }
 
+  /** The word that opens the `(` at `open`, reading `for await (` as `for`. */
+  private header(open: number): string {
+    const at = word(this.toks[open - 1], "await") && word(this.toks[open - 2], "for") ? open - 2 : open - 1;
+    return this.toks[at]?.value ?? "";
+  }
+
   private closesControlHeader(i: number): boolean {
-    return punct(this.toks[i], ")") && word(this.toks[this.scopes.match(i) - 1], "if", "while", "for");
+    return punct(this.toks[i], ")") && ["if", "while", "for"].includes(this.header(this.scopes.match(i)));
   }
 
   /** Does the `}` at `i` close a statement block, as opposed to an object? */
