@@ -24,11 +24,10 @@ import {
   stripSrnVersion,
   svcSrn,
 } from "./srn";
+import { computeStateAnchors } from "./state-anchors";
 import {
   applyAnchorObservations,
   collectAnchorLeaves,
-  combineAllOf,
-  combineAnyOf,
   formatAnchorFormula,
   isEstateHeldLeaf,
   isSelfForgeable,
@@ -36,47 +35,6 @@ import {
 } from "./trust-anchors";
 import { isValidProbeSpec, V1_PROBE_GRAMMAR_HINT } from "./vocab";
 import { checkCoherenceInvariants } from "./validate-coherence";
-
-function computeStateAnchors(
-  transitions: readonly V1Transition[],
-  nodesById: ReadonlyMap<string, V1Node>,
-): Map<string, TrustAnchorExpr | null> {
-  const anchors = new Map<string, TrustAnchorExpr | null>();
-  const unanchored = new Set<string>();
-  const isEntry = (srn: string): boolean => {
-    const base = baseObjectSrn(srn);
-    const st = objectStateOf(srn);
-    return Boolean(base && st && nodesById.get(base)?.states?.[st]?.kind === "entry");
-  };
-  for (let iter = 0; iter < 12; iter++) {
-    let changed = false;
-    const grouped = new Map<string, (TrustAnchorExpr | null)[]>();
-    for (const t of transitions) {
-      const key = stripSrnVersion(t.to);
-      const list = grouped.get(key) ?? [];
-      if (t.anchor === null) {
-        unanchored.add(key);
-        list.push(null);
-      } else {
-        const up = t.from
-          .filter((f) => !isEntry(f))
-          .map((f) => anchors.get(stripSrnVersion(f)))
-          .filter((a): a is TrustAnchorExpr => Boolean(a));
-        list.push(up.length > 0 ? combineAllOf([...up, t.anchor]) : normalizeAnchorExpr(t.anchor));
-      }
-      grouped.set(key, list);
-    }
-    for (const [key, exprs] of grouped) {
-      const next = unanchored.has(key) ? null : combineAnyOf(exprs);
-      if (JSON.stringify(anchors.get(key) ?? null) !== JSON.stringify(next ?? null) || !anchors.has(key)) {
-        anchors.set(key, next);
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-  return anchors;
-}
 
 function isAnchoredMintingBoundary(door: V1Node, transitions: readonly V1Transition[]): boolean {
   const accepted = new Set((door.accepts ?? []).map(stripSrnVersion));
