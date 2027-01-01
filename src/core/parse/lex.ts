@@ -32,6 +32,8 @@ const MAX_TEMPLATE_NESTING = 64;
 const REGEX_AFTER_WORD = new Set([
   "return", "throw", "case", "typeof", "void", "delete", "in", "instanceof", "yield", "await", "of", "else", "do",
 ]);
+/** Statements whose `(...)` is a head and not an operand. */
+const HEAD_WORDS = new Set(["if", "while", "for", "with"]);
 const REGEX_AFTER_PUNCT = new Set("(,=:[!&|?{};~^+-*%<>".split(""));
 const PUNCT3 = ["...", "===", "!==", "**=", "<<=", ">>="];
 const PUNCT2 = ["=>", "?.", "??", "&&", "||", "==", "!=", "<=", ">=", "++", "--", "+=", "-=", "*=", "/=", "::"];
@@ -93,12 +95,13 @@ function opensJsxElement(source: string, at: number, jsx: JsxMode): boolean {
   return /^[/{A-Za-z_$]/.test(rest);
 }
 
-/** True when a token can end an operand, so a following `!` is a postfix non-null assertion and not logical negation. */
-function endsOperand(t: LexTok | undefined): boolean {
-  if (t === undefined) return false;
-  if (t.kind === "ident") return !REGEX_AFTER_WORD.has(t.value);
-  if (t.kind === "punct") return t.value === ")" || t.value === "]";
-  return t.kind === "string" || t.kind === "number" || t.kind === "template";
+/** True when a `(` after these tokens opens the head of a statement, so that what follows its `)` starts an expression. */
+function opensHead(toks: readonly LexTok[]): boolean {
+  const awaited = toks.at(-1)?.kind === "ident" && toks.at(-1)!.value === "await";
+  const at = toks.length - (awaited ? 2 : 1);
+  const [before, t] = [toks[at - 1], toks[at]];
+  if (t?.kind !== "ident" || !(awaited ? t.value === "for" : HEAD_WORDS.has(t.value))) return false;
+  return !(before?.kind === "punct" && [".", "?.", "#"].includes(before.value));
 }
 
 /** Reads to the end of file or, inside a template substitution, to the `}` that closes it. */
@@ -111,6 +114,8 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
   let regexAllowed = true;
   let depth = 0;
   const frames: JsxFrame[] = [];
+  /** For each open `(`, whether it opened a statement head. */
+  const heads: boolean[] = [];
 
   const advance = (to: number): void => {
     for (let k = i; k < to; k++) if (source.charCodeAt(k) === 10) line++;
@@ -271,12 +276,14 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     const p3 = PUNCT3.find((p) => source.startsWith(p, i));
     const p2 = p3 === undefined ? PUNCT2.find((p) => source.startsWith(p, i)) : undefined;
     const p = p3 ?? p2 ?? ch;
+    if (p === "(") heads.push(opensHead(toks));
     toks.push({ kind: "punct", value: p, line: startLine });
     if (p === "(" || p === "[" || p === "{") depth++;
     else if (p === ")" || p === "]" || p === "}") depth--;
     i += p.length;
-    regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
-    if (p === "!" && endsOperand(toks[toks.length - 2])) regexAllowed = false;
+    if (p === ")") regexAllowed = heads.pop() ?? false;
+    // After an operand `!` is a postfix non-null assertion, and a `/` after it divides.
+    else if (p !== "!") regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
   }
   return depth === 0 && nesting === 0 && frames.length === 0 ? { toks, end: n } : null;
 }
