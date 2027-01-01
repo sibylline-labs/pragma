@@ -6,10 +6,12 @@ import { Scopes, type Span } from "./scopes";
 
 /** Callees whose arguments run left to right. */
 const IN_ORDER = new Set(["pipe", "flow", "andThen", "flatMap", "tap"]);
+/** Callees that run a callback they are given before they finish: transactions and effect constructors. */
+const RUNS_CALLBACK = ["transact", "transactSync", "transaction", "sync", "suspend", "promise", "tryPromise"];
 /** Callees that finish only after what they are given has run. Any other call may drop, defer or fork it. */
-const RUNS_ARGUMENTS = new Set([...IN_ORDER, "then", "all", "runPromise", "runSync"]);
-/** Operators that run a function handed to them once their input succeeds. */
-const RUNS_HANDED = new Set(["tap", "flatMap", "andThen", "then"]);
+const RUNS_ARGUMENTS = new Set([...IN_ORDER, ...RUNS_CALLBACK, "then", "all", "runPromise", "runSync"]);
+/** Callees that run a function handed to them, once any input of theirs succeeds. */
+const RUNS_HANDED = new Set(["tap", "flatMap", "andThen", "then", ...RUNS_CALLBACK]);
 const RECOVERS = new Set(["catch", "catchAll", "catchAllCause", "catchCause", "catchTag", "catchTags", "orElse", "ignore", "either", "exit", "option"]);
 const SHORT_CIRCUIT = ["&&", "||", "??", "&&=", "||=", "??=", "?", "?."];
 
