@@ -3,9 +3,11 @@
 import { findPrimitiveCalls, objMember, type StaticExpr } from "../../parse/expr-eval";
 import type { LexTok } from "../../parse/lex";
 import type { ParsedZone, SourceUnit } from "../ir";
-import { factoryLookup, forgedCasts, unbrandedCallArgs, type FactoryLookup } from "../minted";
+import { factoryLookup, forgedCasts, type FactoryLookup } from "../minted";
+import { inlineTemplates, unprecededCalls } from "../named-calls";
 import { isWithin } from "../paths";
-import { callsOf, importsOf, mentions, unprecededCalls, unwrappedCalls } from "../tokens";
+import { unbrandedCallArgs } from "../rail-args";
+import { callsOf, importsOf, mentions, unwrappedCalls } from "../tokens";
 import { pureSourceFinding } from "./purity";
 import type { ServiceFacts, VerifyContext, ZoneFacts } from "./context";
 
@@ -36,16 +38,17 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
       }
     }
   }
+  const inlined = ast?.mustPrecede?.length || ast?.mintedArgs?.length ? inlineTemplates(toks) : toks;
   for (const rule of ast?.mustPrecede ?? []) {
-    for (const line of unprecededCalls(toks, rule.before, rule.target)) {
+    for (const line of unprecededCalls(inlined, rule.before, rule.target)) {
       ctx.emit({ ...base, gate: "G-Value", slug: "arch-order-violated", symbol: rule.target, message: `${rule.message} ('${rule.target}' without an earlier '${rule.before}')` }, at(line), mode);
     }
   }
   for (const rule of ast?.mintedArgs ?? []) {
-    for (const line of unbrandedCallArgs(toks, rule.call, rule.brand, imported)) {
+    for (const line of unbrandedCallArgs(inlined, rule.call, rule.brand, imported)) {
       ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.call, message: `${rule.message} ('${rule.call}' argument is not rooted in a '${rule.brand}' value of its own scope)` }, at(line), mode);
     }
-    for (const line of forgedCasts(toks, rule.brand)) {
+    for (const line of forgedCasts(inlined, rule.brand)) {
       ctx.emit({ ...base, gate: "G-Value", slug: "finance-amount-unminted", symbol: rule.brand, message: `${rule.message} (cast to '${rule.brand}' forges a mint)` }, at(line), mode);
     }
   }

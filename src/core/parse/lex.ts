@@ -93,13 +93,10 @@ function opensJsxElement(source: string, at: number, jsx: JsxMode): boolean {
   return /^[/{A-Za-z_$]/.test(rest);
 }
 
-/** True when a token can end an operand, so a following `!` is a postfix non-null assertion and not logical negation. */
-function endsOperand(t: LexTok | undefined): boolean {
-  if (t === undefined) return false;
-  if (t.kind === "ident") return !REGEX_AFTER_WORD.has(t.value);
-  if (t.kind === "punct") return t.value === ")" || t.value === "]";
-  return t.kind === "string" || t.kind === "number" || t.kind === "template";
-}
+/** Statements whose `(...)` is a head and not an operand, so what follows its `)` starts an expression. */
+const HEAD = /(?:^|[^.#] )(?:if|while|for|with|for await)$/;
+/** True when a `(` after these tokens opens the head of a statement. */
+const opensHead = (toks: readonly LexTok[]): boolean => HEAD.test(toks.slice(-3).map((t) => (t.kind === "ident" || t.kind === "punct" ? t.value : "0")).join(" "));
 
 /** Every `//` comment by its line, so a marker inside a string is not taken for one. Null when the file cannot be read. */
 export function lineCommentsOf(source: string, path = ""): ReadonlyMap<number, string> | null {
@@ -117,6 +114,8 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
   let regexAllowed = true;
   let depth = 0;
   const frames: JsxFrame[] = [];
+  /** For each open `(`, whether it opened a statement head. */
+  const heads: boolean[] = [];
 
   const advance = (to: number): void => {
     for (let k = i; k < to; k++) if (source.charCodeAt(k) === 10) line++;
@@ -278,12 +277,14 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     const p3 = PUNCT3.find((p) => source.startsWith(p, i));
     const p2 = p3 === undefined ? PUNCT2.find((p) => source.startsWith(p, i)) : undefined;
     const p = p3 ?? p2 ?? ch;
+    if (p === "(") heads.push(opensHead(toks));
     toks.push({ kind: "punct", value: p, line: startLine });
     if (p === "(" || p === "[" || p === "{") depth++;
     else if (p === ")" || p === "]" || p === "}") depth--;
     i += p.length;
-    regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
-    if (p === "!" && endsOperand(toks[toks.length - 2])) regexAllowed = false;
+    if (p === ")") regexAllowed = heads.pop() ?? false;
+    // After an operand `!` is a postfix non-null assertion, and a `/` after it divides.
+    else if (p !== "!") regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
   }
   return depth === 0 && nesting === 0 && frames.length === 0 ? { toks, end: n } : null;
 }

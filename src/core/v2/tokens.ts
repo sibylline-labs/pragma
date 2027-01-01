@@ -59,24 +59,6 @@ export function callsOf(toks: readonly LexTok[]): readonly CallFact[] {
   return out;
 }
 
-/**
- * Lines of `target(...)` calls with no `before(...)` call ahead of them in the same or
- * an enclosing block. A `before` inside a branch does not count for code after it.
- */
-export function unprecededCalls(toks: readonly LexTok[], before: string, target: string): readonly number[] {
-  const lines: number[] = [];
-  const blocks = [false];
-  toks.forEach((t, i) => {
-    if (isPunct(t, "{")) blocks.push(blocks[blocks.length - 1]!);
-    else if (isPunct(t, "}") && blocks.length > 1) blocks.pop();
-    else if (t.kind === "ident" && isPunct(toks[i + 1], "(") && toks[i - 1]?.value !== "function") {
-      if (t.value === before) blocks[blocks.length - 1] = true;
-      else if (t.value === target && !blocks[blocks.length - 1]) lines.push(t.line);
-    }
-  });
-  return lines;
-}
-
 /** Position after `x`, `x!` and `(x as T)`; null once `x` is an argument of a call. */
 function pastCasts(toks: readonly LexTok[], start: number, end: number): number | null {
   let from = start;

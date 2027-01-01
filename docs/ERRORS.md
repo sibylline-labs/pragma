@@ -237,7 +237,7 @@ A door's `allowedCallers` names a service that no `pragma.ts` declares.
 Fix: remove the caller from `allowedCallers`.
 
 ### arch-order-violated
-A call the archetype's `mustPrecede` rule names as `target` has no earlier `before` call in the same or an enclosing block. A `before` call inside a branch does not cover code after the branch.
+A call the archetype's `mustPrecede` rule names as `target` has no earlier `before` call in the same or an enclosing block. A `before` call inside a branch does not cover code after the branch. Both names are found as [`finance-amount-unminted`](#finance-amount-unminted) finds its call.
 Fix: make the required call earlier in the same or an enclosing block.
 
 ### custody-scope-violation
@@ -273,7 +273,7 @@ A client with `paymentRail: true` does not name a `#reserved` object state in `a
 Fix: set `amountFrom` to a `#reserved` object state.
 
 ### finance-amount-unminted
-A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `FinancialWorker`) is handed a literal, arithmetic, spread, cast or a value that is not minted in its own scope. A name is minted when its innermost declaration is annotated `Minted<...>`, is a `const` read from a `verifier(...)` call with `yield*` or `await`, or is the callback parameter that receives one (`flatMap`, `map`, `tap`, `andThen`); or the service's files contain `as Minted<...>` or `<Minted<...>>x`, which claim a mint without performing it. The verifier may be a constant of the same file or a relative import of the file that exports it; a re-export or a package import is not followed. Tuples, helpers that return a mint and operators not known to keep the value count as unminted. No override applies.
+A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `FinancialWorker`) is handed a number or a literal that could state an amount, arithmetic, a spread, a cast, `.apply`, or a value that is not minted in its own scope. A name is minted when its innermost declaration is annotated `Minted<...>`, is a `const` read from a `verifier(...)` call with `yield*` or `await`, or is the callback parameter that receives one (`flatMap`, `map`, `tap`, `andThen`, `then`, or the first function of a `pipe`); or the service's files contain `as Minted<...>` or `<Minted<...>>x`, which claim a mint without performing it. The call is found by what its name refers to: an import or `const` alias, a destructured or bound name, a branch of a conditional, a default, a bracket index, a cast or parenthesised callee and a call inside a template substitution all count, and so does handing the function by name to `flatMap`, `andThen`, `map`, `tap`, `then`, `forEach` or `pipe`. Declaring a function, or a class, interface or object method, of that name is not a call. A field may hold a literal beside a minted value when the literal has no digit and no key around it names an amount, as in `currency: "usd"`. A function stored in an object or field, exported under another name or passed to any other function is not followed. The verifier may be a constant of the same file or a relative import of the file that exports it; a re-export or a package import is not followed. Tuples, helpers that return a mint and operators not known to keep the value count as unminted. No override applies.
 Fix: pass the payment call a `Minted<...>` value from the mint, with no cast. Where the value is minted and the check cannot see it, annotate the name `Minted<...>`.
 
 ### finance-anchor-frozen

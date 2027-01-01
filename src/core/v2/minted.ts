@@ -5,7 +5,6 @@ import { extractModuleEdges } from "../parse/module-edges";
 import { TokenCursor } from "../parse/static-value";
 import { relativeModule } from "./modules";
 import { Scopes, type Decl, type Span } from "./scopes";
-import { callsOf } from "./tokens";
 
 /** A minted `value`, or the `effect` that answers one when it is run. */
 type Held = "value" | "effect" | null;
@@ -16,7 +15,9 @@ export type FactoryLookup = (from: string, name: string) => boolean;
 /** The brand a verifier's result carries. */
 const VERIFIER_BRAND = "Minted";
 /** Operators that hand their callback the value of the effect before them. */
-const TAKES_VALUE = new Set(["flatMap", "andThen", "map", "tap"]);
+const TAKES_VALUE = new Set(["flatMap", "andThen", "map", "tap", "then"]);
+/** `Effect.succeed(x)` and `Promise.resolve(x)`. */
+const WRAPS_VALUE = new Set(["succeed", "resolve"]);
 /** Operators whose result still answers the value of the effect before them. */
 const KEEPS_VALUE = new Set([
   "tap", "tapError", "tapErrorTag", "tapDefect", "tapCause", "mapError", "withSpan", "withLogSpan", "annotateLogs", "annotateSpans",
@@ -28,7 +29,7 @@ const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind ==
 
 export class BrandedNames {
   private readonly toks: readonly LexTok[];
-  private readonly scopes: Scopes;
+  readonly scopes: Scopes;
   /** Positions of callback parameters that receive a minted value. */
   private readonly receives = new Set<number>();
   private readonly visiting = new Set<Decl>();
@@ -46,6 +47,11 @@ export class BrandedNames {
   holds(name: string, pos: number): boolean {
     const d = this.scopes.find(name, pos);
     return d !== undefined && this.declHeld(d) === "value";
+  }
+
+  /** Does the callback written at `from` receive a branded value? */
+  receivedBy(from: number): boolean {
+    return this.receives.has(this.firstParam(from));
   }
 
   /** Names of the module-level `verifier(...)` constants the file exports. */
@@ -124,17 +130,23 @@ export class BrandedNames {
       const held = d ? this.declHeld(d) : null;
       return { held: held === "effect" && names.length > 1 ? null : held, end: punct(this.toks[i], "!") ? i + 1 : i };
     }
-    const piped = names.length > 1 && names[names.length - 1] === "pipe";
-    const root = piped && names.length === 2 ? this.scopes.find(names[0]!, from) : undefined;
-    let held = piped ? this.fold(root ? this.declHeld(root) : null, args.parts) : this.call(names, from, args.parts);
+    const method = names.length > 1 ? names[names.length - 1]! : "";
+    const root = names.length === 2 ? this.scopes.find(names[0]!, from) : undefined;
+    let held = this.follow(method, root ? this.declHeld(root) : null, args.parts) ?? (method === "pipe" ? null : this.call(names, from, args.parts));
     i = args.end;
     while (punct(this.toks[i], ".", "?.") && word(this.toks[i + 1])) {
       const method = this.toks[i + 1]!.value;
       args = this.argsAt(i + 2);
-      held = args && method === "pipe" ? this.fold(held, args.parts) : null;
+      held = args ? this.follow(method, held, args.parts) : null;
       i = args ? args.end : i + 2;
     }
     return { held, end: i };
+  }
+
+  /** What `value.method(...)` holds. */
+  private follow(method: string, held: Held, args: readonly Span[]): Held {
+    if (method === "pipe") return this.fold(held, args);
+    return method === "then" ? this.operate(method, held, args) : null;
   }
 
   private argsAt(i: number): { readonly parts: readonly Span[]; readonly end: number } | null {
@@ -151,6 +163,9 @@ export class BrandedNames {
     const [first, ...rest] = args;
     if (!first) return null;
     if (last === "pipe") return this.fold(this.held(first), rest);
+    // `flow` answers a function; folding it notes which of its steps a minted value reaches.
+    if (last === "flow") return this.fold(null, args), null;
+    if (names.length === 2 && WRAPS_VALUE.has(last)) return this.held(first) === "value" ? "effect" : null;
     if (last === "runPromise") return this.held(first) === "effect" ? "effect" : null;
     if (last === "runSync") return this.held(first) === "effect" ? "value" : null;
     return rest.length > 0 && names.length > 1 ? this.operate(last, this.held(first), rest) : null;
@@ -158,6 +173,8 @@ export class BrandedNames {
 
   private fold(start: Held, operators: readonly Span[]): Held {
     return operators.reduce<Held>((held, { from, to }) => {
+      if (held === "value") this.receives.add(this.firstParam(from));
+      if (this.names({ from, to }, (names) => this.isMint(names, from))) return "effect";
       let i = from;
       while (word(this.toks[i]) && punct(this.toks[i + 1], ".")) i += 2;
       if (!word(this.toks[i])) return null;
@@ -246,24 +263,4 @@ export function forgedCasts(toks: readonly LexTok[], brand: string): readonly nu
     if (prev?.kind === "ident" && prev.value === "as" || angle) lines.push(t.line);
   });
   return lines;
-}
-
-/**
- * Lines of `call(...)` whose arguments are anything but property paths rooted in a branded name: a
- * literal, arithmetic, a spread, a cast or a name whose own declaration holds no branded value.
- */
-export function unbrandedCallArgs(toks: readonly LexTok[], call: string, brand: string, imported?: FactoryLookup): readonly number[] {
-  const calls = callsOf(toks).filter((c) => c.chain[c.chain.length - 1] === call);
-  if (calls.length === 0) return [];
-  const names = new BrandedNames(toks, brand, imported);
-  return calls.flatMap((c) => {
-    const raw = c.args.some((a, i) => {
-      if (a.kind === "punct") return !["{", "}", ":", ",", ".", "?.", "!"].includes(a.value);
-      if (a.kind !== "ident") return true;
-      const member = punct(c.args[i - 1], ".", "?.");
-      const key = punct(c.args[i + 1], ":");
-      return !member && !key && !names.holds(a.value, c.at + i);
-    });
-    return c.args.length === 0 || raw ? [c.line] : [];
-  });
 }
