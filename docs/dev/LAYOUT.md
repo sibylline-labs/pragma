@@ -18,7 +18,7 @@ src/
     graph/                Two-edge graph assembler and trust-anchor propagation
     verify/               Six gates: boundary, mint, trust, contract, posture, coherence
     render/               JSON, Mermaid, HTML, and diff renderers
-    v2/                   `pragma.ts` kernel: descriptor reader, directory cascade, graph projection, name scopes, minted-value and client scans, verify/ gates, inspect slice, entry insertion
+    v2/                   `pragma.ts` kernel: descriptor reader, directory cascade, graph projection, name scopes, minted-value, client and handler-class scans, verify/ gates, inspect slice, entry insertion
     packs/                Shipped property packs as plain data (`./arch` export); resolved without host input
     browser.ts            In-memory entry (`./browser` export; no Node or Bun API)
     workflows.ts          GitHub Actions workflow checks, exported from `./browser` only

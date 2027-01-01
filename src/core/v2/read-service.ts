@@ -11,7 +11,7 @@ import { defined, type DescriptorReader, type Fields, type FieldsOf } from "./re
 
 const OBJECT: FieldsOf<ObjectSpec> = { id: true, domain: true, states: true, custody: true, privateFields: true };
 const DOOR: FieldsOf<DoorSpec> = {
-  door: true, entrypoint: true, exposure: true, via: true, from: true, accepts: true, returns: true, envelope: true,
+  door: true, entrypoint: true, methods: true, exposure: true, via: true, from: true, accepts: true, returns: true, envelope: true,
   allowedCallers: true, guards: true, open: true, impactFloor: true, money: true, admin: true, deprecated: true, queryObject: true, filterableFields: true,
   sortableFields: true, mandateScope: true, anchor: true,
 };
@@ -86,6 +86,7 @@ function readDoor(r: DescriptorReader, key: string, expr: StaticExpr): ParsedDoo
     accepts: d.need("accepts", d.strs("accepts"), []),
     ...defined({
       entrypoint: d.str("entrypoint"),
+      methods: d.strs("methods"),
       exposure: d.oneOf("exposure", ["public", "webhook", "binding", "queue", "cron"]),
       via: d.oneOf("via", ["https", "ws"]),
       from: d.str("from"),

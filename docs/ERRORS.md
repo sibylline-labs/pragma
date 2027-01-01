@@ -133,6 +133,10 @@ Fix: declare the symbol in this pragma.ts or an ancestor directory's, or pass it
 Two declarations share an archetype name, object id, service name or door SRN. No override applies.
 Fix: keep one declaration and delete or rename the other.
 
+### pragma-allow-unused
+An `@pragma-allow` comment matches no finding on its line or the line below it: the code it excused is gone, or its slug is misspelled. Left in place it would quiet the next finding of that slug there. It is a warning. `pragma lint` reports it; `check`, `diff` and a [browser run](PRAGMA-TS.md#in-the-browser) without a `graph` do not, since they skip some of the checks that could match it.
+Fix: delete the comment, or correct its slug or line.
+
 ### source-unreadable
 A scanned TypeScript or Python file has an unclosed string, comment or bracket, so none of its declarations could be read. `G-Boundary` reports it as an error. `G-Manifest` also reports a source file governed by a zone or by archetype source rules, and any Python file below a directory with a `pragma.ts`: an error inside a zone and under an archetype with `overrides: { mode: "deny" }`, a warning elsewhere.
 Fix: fix the unbalanced string, comment or bracket so the file can be read statically.
@@ -160,6 +164,7 @@ Fix: declare the vendor, client, key or Durable Object in the service's defineSe
 
 ### arch-declaration-stale
 A vendor, client or key the service's `pragma.ts` declares has no counterpart left in its source. For a service built with `Hera.createWorker`, a client is in use when a handler reads it from `clients`; its factory alone is not a use. A service with neither `createWorker` nor a client in source is judged by its declared clients, so only a vendor that no client names is stale. A service with `planned` set is skipped.
+`G-Entrypoint` reports the same slug for a name in a door's `methods` that the entrypoint class does not have.
 A declared Durable Object is stale when no mode of the service's Worker config binds it to itself, exports it or creates it in a migration. A service with no Worker config is skipped, as is one that builds `exports` at run time.
 Fix: delete the declaration, or restore the source or Worker config that uses it.
 
@@ -223,6 +228,10 @@ Fix: remove the binding, or add the caller to the door's `allowedCallers`.
 A Worker binds an entrypoint that no door of the target service declares, while the target restricts callers on another door. No override applies.
 Fix: declare a door for the bound entrypoint, or bind a declared one.
 
+### arch-method-undeclared
+Workers RPC lets any holder of a binding call every method on an exported `WorkerEntrypoint`, Durable Object or `RpcTarget` class, and no door of the service covers this one, so no door rule was applied to it. Checked where the archetype sets `graph.handlerMethods: "declared"`, and for any class whose door lists `methods`. TypeScript `private` and `protected` do not hide a method, since they are erased at run time. It is a warning when a door stands for a whole class of several methods without listing them. [Which door covers a method](PRAGMA-TS.md#handler-methods).
+Fix: declare a door for the method or list it in a door's `methods`, or make it `#private`.
+
 ### arch-entrypoint-stale-caller
 A door's `allowedCallers` names a service that no `pragma.ts` declares.
 Fix: remove the caller from `allowedCallers`.
@@ -250,6 +259,10 @@ Fix: accept a verified mandate state and declare `mandateScope`.
 ### finance-authority-widened
 Between base and head, a door's `mandateScope` lost its family, a predicate, `directRootOnly` or the whole scope. Compared only when `--base` is a git ref. No override applies.
 Fix: restore the scope the base declares.
+
+### finance-money-input-open
+The method behind a `money: true` door decodes its `Hera.rpcMethod` input with an open `Schema.Struct`, which drops a key it does not declare and reports nothing, so a caller's extra field is ignored without either side knowing. Checked where the archetype sets `graph.moneyDoor.closedInput`. Only the outermost schema is judged, and one that cannot be followed is not reported. No override applies.
+Fix: decode the input with `HeraSchema.closedStruct`, which refuses an undeclared key.
 
 ### finance-retry-forbidden
 A client with `paymentRail: true` does not set `maxRetries: 0`. No override applies.
