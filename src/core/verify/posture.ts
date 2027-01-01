@@ -15,8 +15,9 @@ import {
   type V1Finding,
   type V1Node,
   type V1ReadEdge,
+  type V1Transition,
 } from "../../contracts/index";
-import { checkStateWidening, diffFields, type EntityChange, type FieldDelta } from "./posture-helpers";
+import { anyOfAnchors, checkStateWidening, diffFields, type EntityChange, type FieldDelta } from "./posture-helpers";
 import { findUnanchoredExternalPaths } from "./trust";
 
 export type { EntityChange, FieldDelta } from "./posture-helpers";
@@ -121,17 +122,23 @@ export function diffV1Graphs(
       });
     }
   }
-  const baseTrByTo = new Map(base.transitions.map((t) => [stripSrnVersion(t.to), t]));
+  const baseTrByState = new Map<string, V1Transition[]>();
+  for (const t of base.transitions) {
+    const state = stripSrnVersion(t.to);
+    baseTrByState.set(state, [...(baseTrByState.get(state) ?? []), t]);
+  }
   for (const ht of head.transitions) {
-    const bt = baseTrByTo.get(stripSrnVersion(ht.to));
-    if (!bt) continue;
-    const chk = isTrustAnchorWeakened(bt.anchor, ht.anchor, baseReads, headReads);
+    const sameState = baseTrByState.get(stripSrnVersion(ht.to));
+    if (!sameState) continue;
+    const named = sameState.filter((t) => t.name === ht.name);
+    const before = anyOfAnchors(named.length > 0 ? named : sameState);
+    const chk = isTrustAnchorWeakened(before, ht.anchor, baseReads, headReads);
     if (chk.weakened) {
       const decl = ht.declarations[0];
       findings.push({
         gate: "G-Posture", slug: "posture-trust-lost", tier: "error",
         file: decl?.path ?? "<diff>", line: decl?.line ?? 1, symbol: ht.name,
-        message: `Transition '${ht.name}' (${ht.to}) weakened anchor (${formatAnchorFormula(bt.anchor)} -> ${formatAnchorFormula(ht.anchor)}): ${chk.reason}`,
+        message: `Transition '${ht.name}' (${ht.to}) weakened anchor (${formatAnchorFormula(before)} -> ${formatAnchorFormula(ht.anchor)}): ${chk.reason}`,
         fix: "Restore the prior mandatory anchor requirements on this transition",
       });
     }

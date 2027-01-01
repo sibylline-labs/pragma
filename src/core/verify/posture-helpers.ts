@@ -2,7 +2,16 @@
  * Pure field-diff and principal/state-widening helpers for `diffV1Graphs`. Zero I/O.
  */
 
-import { baseObjectSrn, objectStateOf, stripSrnVersion, type V1Finding, type V1Node } from "../../contracts/index";
+import {
+  baseObjectSrn,
+  combineAnyOf,
+  objectStateOf,
+  stripSrnVersion,
+  type TrustAnchorExpr,
+  type V1Finding,
+  type V1Node,
+  type V1Transition,
+} from "../../contracts/index";
 
 export interface FieldDelta {
   readonly field: string;
@@ -25,6 +34,12 @@ export function diffFields(before: Record<string, unknown>, after: Record<string
     }
   }
   return out;
+}
+
+/** What any one of `transitions` accepts; `null` when one of them needs no proof. */
+export function anyOfAnchors(transitions: readonly V1Transition[]): TrustAnchorExpr | null {
+  if (transitions.some((t) => t.anchor === null)) return null;
+  return combineAnyOf(transitions.map((t) => t.anchor));
 }
 
 export function isStateStrictlyWeaker(
