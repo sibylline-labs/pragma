@@ -137,6 +137,7 @@ export const V1_FINDING_SLUGS = [
   "boundary-type-missing",
   "obj-type-unresolvable",
   "via-config-mismatch",
+  "ingress-backdoor-url",
   "source-unreadable",
   "mint-owner-violation",
   "obj-state-owner-conflict",

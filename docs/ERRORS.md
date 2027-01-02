@@ -21,6 +21,14 @@ Fix: annotate the type with `/** @pragma:obj srn:obj:<owner>/<Name> */` / `/** @
 A door's `exposure` / queue consumer binding or a client's `via` / queue producer binding contradicts (error) or redundantly restates (warn) `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}`.
 Fix: align `cloudflare.config.ts` / `wrangler.*` with the declared transport, or omit redundant `exposure`/`via` fields so infrastructure config remains the single source of truth.
 
+### ingress-backdoor-url
+A `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` scope leaves an account-subdomain (`workers_dev`) or Version URL that reaches the Worker outside its zone's WAF and rate limits. Reported per scope, env or mode, whatever doors the Worker declares:
+- a scope with a route or custom domain must state both `workers_dev: false` and `preview_urls: false` (`workersDev` / `previewUrls` in `cloudflare.config.ts`);
+- a scope with `workers_dev: false` and no route must state `preview_urls: false`.
+
+Omitting `preview_urls` keeps whatever Version URL setting the deployed Worker already has, and `workers_dev: false` does not change it. An omitted `workers_dev` leaves the dashboard able to turn the URL on between deploys. A Worker with no route that is served from its account subdomain is not reported.
+Fix: set `workers_dev: false` and `preview_urls: false` in the named scope.
+
 ### mint-owner-violation
 A transition, verifier, or direct Python construction (`Cls(...)`, `.model_validate*`, `.model_construct`, `.parse_*`, `.from_orm`, `TypeAdapter`, `cast`, `.model_copy`, `__new__`, or foreign subclassing) in one service attempted to construct or mint a `minted` object state owned by a different service. Note: indirect nested Pydantic `BaseModel` field deserialization is outside single-pass pure-AST scope; keep minted states at explicit boundary signatures.
 Fix: move the minting transition or construction into the state's owning service or obtain the state through `defineClient` / `@client`.

@@ -7,12 +7,14 @@
 
 import { isQueueResSrn, srnOwner, type V1Finding } from "../../contracts/index";
 import type { AssembledV1 } from "../graph/assemble";
+import { verifyIngress } from "./ingress";
 import type { ParsedWorkspaceV1 } from "../parse/ir";
 
 export function verifyBoundary(workspace: ParsedWorkspaceV1, assembled: AssembledV1): V1Finding[] {
   const findings: V1Finding[] = [
     ...workspace.parseFindings.filter((f) => f.gate === "G-Boundary"),
     ...assembled.assemblyFindings.filter((f) => f.gate === "G-Boundary"),
+    ...verifyIngress(workspace),
   ];
 
   const servicesWithPublicDoor = new Set(
