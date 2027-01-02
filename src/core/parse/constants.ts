@@ -6,7 +6,7 @@
 import { objMember, readExpr, type StaticExpr } from "./expr-eval";
 import type { LexTok } from "./lex";
 import type { FileImport, FileReExport, LocalExportAlias } from "./module-edges";
-import { CLOSERS, CONTROL_WORDS, fnBodySpan, isMethodPrefix, OPENERS, patternNames, readParamList, skipTypeUntil } from "./param-scope";
+import { ARROW_RET_END, CLOSERS, CONTROL_WORDS, FN_RET_END, fnBodySpan, isMethodPrefix, OPENERS, patternNames, readParamList, skipTypeUntil } from "./param-scope";
 import { TokenCursor } from "./static-value";
 
 const ANNOTATION_END = new Set(["=", ";"]);
@@ -59,10 +59,23 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     if (!span) return;
     for (const name of names) pushDecl(name, { expr: null, param: true, from: span.from, to: span.to });
   };
+  const handledParamOpens = new Set<number>();
   const readHeader = (c: TokenCursor, arrow: boolean): void => {
+    if (!arrow) handledParamOpens.add(c.pos);
     const p = readParamList(c);
-    const span = p ? fnBodySpan(c, arrow) : null;
-    if (p && span) { typeRanges.push(...p.typeRanges); declareParams(p.names, span); }
+    if (!p) return;
+    const retStart = c.pos;
+    if (c.isPunct(":")) {
+      c.pos++;
+      skipTypeUntil(c, arrow ? ARROW_RET_END : FN_RET_END);
+    }
+    const retEnd = c.pos;
+    const span = fnBodySpan(c, arrow);
+    if (!arrow || span) {
+      typeRanges.push(...p.typeRanges);
+      if (retEnd > retStart) typeRanges.push([retStart, retEnd]);
+    }
+    if (span) declareParams(p.names, span);
   };
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i]!;
@@ -70,7 +83,10 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     else if (t.kind === "punct" && t.value === "}" && blocks.length > 1) blocks.pop()!.to = t.line;
     if (inTypePos(i)) continue;
     const prev = toks[i - 1];
-    if (t.kind === "punct" && t.value === "(") { readHeader(new TokenCursor(toks, i), true); continue; }
+    if (t.kind === "punct" && t.value === "(") {
+      if (!handledParamOpens.has(i)) readHeader(new TokenCursor(toks, i), true);
+      continue;
+    }
     const next = toks[i + 1];
     if (t.kind !== "ident" || !next) continue;
     if (next.kind === "punct" && next.value === "=>" && prev?.value !== "." && prev?.value !== "?.") {
@@ -79,7 +95,7 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     }
     if (isMethodPrefix(prev) && !CONTROL_WORDS.has(t.value) && (next.value === "(" || next.value === "<")) {
       const c = new TokenCursor(toks, i + 1);
-      if (!c.isPunct("<") || c.skipAngles()) readHeader(c, false);
+      if ((!c.isPunct("<") || c.skipAngles()) && !handledParamOpens.has(c.pos)) readHeader(c, false);
     }
     const isFunction = t.value === "function";
     if (!isFunction && t.value !== "const" && t.value !== "let" && t.value !== "var") continue;
@@ -98,7 +114,7 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
       const fc = new TokenCursor(toks, i + 1);
       if (fc.isPunct("*")) fc.pos++;
       if (fc.peek()?.kind === "ident") fc.pos++;
-      if (!fc.isPunct("<") || fc.skipAngles()) readHeader(fc, false);
+      if ((!fc.isPunct("<") || fc.skipAngles()) && !handledParamOpens.has(fc.pos)) readHeader(fc, false);
     }
     if (next.kind !== "ident") continue;
     const c = new TokenCursor(toks, isFunction ? i : i + 2);

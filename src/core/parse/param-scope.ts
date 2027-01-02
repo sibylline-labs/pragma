@@ -12,8 +12,8 @@ export const OPENERS = new Set(["(", "[", "{", "<"]);
 export const CLOSERS = new Set([")", "]", "}", ">"]);
 const DEFAULT_END = new Set([","]);
 const PARAM_TYPE_END = new Set([",", "="]);
-const ARROW_RET_END = new Set(["=>", ";", ","]);
-const FN_RET_END = new Set(["{", ";", ","]); // "{" stops at the function body unless isTypeObjectBrace sees type position
+export const ARROW_RET_END = new Set(["=>", ";", ","]);
+export const FN_RET_END = new Set(["{", ";", ","]); // "{" stops at the function body unless isTypeObjectBrace sees type position
 const TYPE_BRACE_PREV_PUNCT = new Set([":", "|", "&", "?", "=>"]);
 const TYPE_BRACE_PREV_KW = new Set(["is", "keyof", "extends", "readonly"]);
 /** No real pattern nests this far; bounds the recursion on hostile input. */
