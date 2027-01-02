@@ -14,24 +14,24 @@ import {
   type V1ImpactFloor,
 } from "../../contracts/index";
 import { lexTs } from "./lex";
-import { findPrimitiveCalls, objMember, type StaticExpr } from "./expr-eval";
+import { findPrimitiveCalls, objMember } from "./expr-eval";
 import type { ServiceInfraFacts } from "./infra";
 import type {
   ParsedClientDecl,
   ParsedDoorDecl,
-  ParsedDoorMint,
   ParsedEnvelopeDecl,
   ParsedObjectDecl,
   ParsedReadDecl,
   ParsedTransitionDecl,
 } from "./ir";
 import { parseOpenReason } from "./open-reason";
-import { expandList, readConfig, readFieldValue, readSrnField, type ReadSite } from "./by-name";
+import { readConfig, readFieldValue, readSrnField, type ReadSite } from "./by-name";
 import {
   extractBoundaryMethods,
   normalizeCronTarget,
   normalizeQueueTarget,
   parseAnchorExpr,
+  parseDoorMints,
   parseKnownVia,
   parseOrder,
   parseRefusals,
@@ -166,32 +166,14 @@ export function extractTsPrimitives(
       const open = parseOpenReason(cfg, { file: file.path, line: c.line, symbol: c.symbol || door, kind: "Door" }, findings);
       const floorRaw = strVal(objMember(cfg, "impact_floor"));
       const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
-      const mintsExpr = objMember(cfg, "mints");
-      let mints: ParsedDoorMint[] | undefined;
-      const mintItems = mintsExpr ? expandList(mintsExpr, { ...site, file: at("mints") }) : [];
-      if (mintItems.length > 0) {
-        mints = [];
-        for (const { expr: item, file: at } of mintItems) {
-          if (item.t !== "obj") {
-            const to = resolveObjOrStr(item, at, idx);
-            if (to) mints.push({ to });
-          } else {
-            const to = resolveObjOrStr(objMember(item, "to"), at, idx);
-            if (!to) continue;
-            const mFrom = readSrnField(objMember(item, "from"), { ...site, file: at });
-            const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;
-            const env = strVal(objMember(item, "env"));
-            mints.push({ to, ...(mFrom ? { from: mFrom } : {}), ...(anchor !== undefined ? { anchor } : {}), ...(env ? { env } : {}) });
-          }
-        }
-      }
+      const mints = parseDoorMints(objMember(cfg, "mints"), { ...site, file: at("mints") });
       doors.push({
         door, service: file.service, file: file.path, line: c.line, symbol: c.symbol || door, primitive: c.callee,
         ...(authoredExposure ? { authoredExposure } : {}), ...(authoredVia ? { authoredVia } : {}),
         ...(from ? { from } : {}), accepts, ...(returns !== undefined ? { returns } : {}),
         ...(envSrn ? { envelope: envSrn } : {}), ...(guards !== undefined ? { guards } : {}),
         ...(open ? { open } : {}),
-        ...(impactFloor ? { impact_floor: impactFloor } : {}), ...(mints && mints.length > 0 ? { mints } : {}),
+        ...(impactFloor ? { impact_floor: impactFloor } : {}), ...(mints ? { mints } : {}),
       });
     } else if (CLIENT_CALLEES.has(c.callee)) {
       const toRaw = srnVal(objMember(cfg, "to")) ?? srnVal(objMember(cfg, "queue"));

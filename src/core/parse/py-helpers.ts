@@ -12,17 +12,16 @@ import {
   type V1Finding,
   type V1ImpactFloor,
 } from "../../contracts/index";
-import { expandList, readSrnField, type ReadSite } from "./by-name";
+import { readSrnField, type ReadSite } from "./by-name";
 import { objMember, type StaticExpr } from "./expr-eval";
-import type { ParsedClientDecl, ParsedDoorDecl, ParsedDoorMint } from "./ir";
+import type { ParsedClientDecl, ParsedDoorDecl } from "./ir";
 import { parseOpenReason } from "./open-reason";
 import {
   checkBoundaryType,
   normalizeCronTarget,
   normalizeQueueTarget,
-  parseAnchorExpr,
+  parseDoorMints,
   parseKnownVia,
-  resolveObjOrStr,
   resolveWireOrStr,
   strVal,
 } from "./primitive-helpers";
@@ -131,25 +130,6 @@ function checkEnvelopes(
     });
   }
   return authoredEnv ?? (envs.size === 1 ? [...envs][0] : undefined);
-}
-
-function parseDoorMints(mintsExpr: StaticExpr | undefined, site: ReadSite): ParsedDoorMint[] | undefined {
-  if (!mintsExpr) return undefined;
-  const out: ParsedDoorMint[] = [];
-  for (const { expr: item, file } of expandList(mintsExpr, site)) {
-    if (item.t !== "obj") {
-      const to = resolveObjOrStr(item, file, site.idx);
-      if (to) out.push({ to });
-    } else {
-      const to = resolveObjOrStr(objMember(item, "to"), file, site.idx);
-      if (!to) continue;
-      const mFrom = readSrnField(objMember(item, "from"), { ...site, file });
-      const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;
-      const env = strVal(objMember(item, "env"));
-      out.push({ to, ...(mFrom ? { from: mFrom } : {}), ...(anchor !== undefined ? { anchor } : {}), ...(env ? { env } : {}) });
-    }
-  }
-  return out.length > 0 ? out : undefined;
 }
 
 export function buildPyDoorDecl(
