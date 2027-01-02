@@ -4,15 +4,13 @@
  */
 
 import { literalOf, type LexTok } from "../parse/lex";
+import { punct, word } from "../parse/static-value";
 import type { ParsedService, SourceUnit, V2Workspace } from "./ir";
 import { inlineTemplates } from "./named-calls";
 import { Scopes, type Decl, type Span } from "./scopes";
 import { callsOf, importsOf } from "./tokens";
 
 const BAG = "clients";
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 
 class HandlerFile {
   private readonly scopes: Scopes;
