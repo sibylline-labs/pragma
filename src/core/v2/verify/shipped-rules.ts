@@ -1,5 +1,5 @@
 /**
- * The shipped security ast-grep rules, matched over the kernel's own tokens so a host with no
+ * The shipped ast-grep rules, matched over the kernel's own tokens so a host with no
  * `ast-grep` binary can still run them. `rules/*.yml` stays the definition and `pragma lint` runs
  * it natively; a test compares the two, so change a rule and its matcher together.
  */
@@ -7,6 +7,8 @@
 import type { LexTok } from "../../parse/lex";
 import type { V2Workspace } from "../ir";
 import { astGrepPlan, type AstGrepHit } from "./ast-grep";
+import { Scopes } from "../scopes";
+import { bareCastOf } from "./shipped-casts";
 import { CorsFile } from "./shipped-cors";
 
 interface ShippedRule {
@@ -151,6 +153,25 @@ function rawSqlTemplates(toks: readonly LexTok[]): readonly number[] {
   });
 }
 
+const CUSTODY_CAST_TYPES = new Set(["any", "CustodyTagged"]);
+
+/** Ends each import with a `;`, so a line after a semicolon-free one does not read as applied to its path. */
+function endImports(toks: readonly LexTok[]): readonly LexTok[] {
+  return toks.flatMap((t, i) => {
+    const path = t.kind === "string" && toks[i - 1]?.kind === "ident" && ["from", "import"].includes(toks[i - 1]!.value);
+    return path && !isPunct(toks[i + 1], ";") ? [t, { kind: "punct" as const, value: ";", line: t.line }] : [t];
+  });
+}
+
+function custodyCasts(source: readonly LexTok[]): readonly number[] {
+  const toks = endImports(source);
+  const scopes = new Scopes(toks);
+  return toks.flatMap((_, i) => {
+    const start = bareCastOf(toks, scopes, i, CUSTODY_CAST_TYPES);
+    return start === null ? [] : [toks[start]!.line];
+  });
+}
+
 const RULES: Readonly<Record<string, ShippedRule>> = {
   "@sibylline-labs/pragma/rules/sec-empty-secret-compare.yml": {
     id: "sec-empty-secret-compare",
@@ -161,6 +182,11 @@ const RULES: Readonly<Record<string, ShippedRule>> = {
     id: "sec-raw-sql-interpolation",
     message: "Do not interpolate dynamic expressions into SQL template strings; use parameterized queries and static identifier allowlists.",
     match: rawSqlTemplates,
+  },
+  "@sibylline-labs/pragma/rules/finance-no-custody-cast.yml": {
+    id: "finance-no-custody-cast",
+    message: "Do not cast to `any` or `CustodyTagged`; only a PciVaultWorker may reinterpret custody-tagged data.",
+    match: custodyCasts,
   },
   "@sibylline-labs/pragma/rules/sec-no-wildcard-cors.yml": {
     id: "sec-no-wildcard-cors",
