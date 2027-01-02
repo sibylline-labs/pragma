@@ -110,13 +110,15 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
       if (!inLoopHead) for (const name of patternNames(new TokenCursor(toks, i + 1))) declare(name, null);
       continue;
     }
+    let declName = next.kind === "ident" ? next.value : null;
     if (isFunction) {
       const fc = new TokenCursor(toks, i + 1);
       if (fc.isPunct("*")) fc.pos++;
-      if (fc.peek()?.kind === "ident") fc.pos++;
+      declName = fc.peek()?.kind === "ident" ? fc.peek()!.value : null;
+      if (declName !== null) fc.pos++;
       if ((!fc.isPunct("<") || fc.skipAngles()) && !handledParamOpens.has(fc.pos)) readHeader(fc, false);
     }
-    if (next.kind !== "ident") continue;
+    if (declName === null) continue;
     const c = new TokenCursor(toks, isFunction ? i : i + 2);
     if (!isFunction) {
       if (c.isPunct(":")) {
@@ -130,7 +132,7 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     const expr = readExpr(c);
     // An overload signature has no body and reads as no function.
     if (isFunction && expr.t !== "fn") continue;
-    declare(next.value, expr);
+    declare(declName, expr);
   }
   return out;
 }

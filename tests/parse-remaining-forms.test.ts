@@ -318,7 +318,49 @@ describe("a parameter shadowing a module constant", () => {
     [
       "generator function with function-type return annotation",
       `function* go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`,
-      null,
+      "go",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "async generator function declaration",
+      `async function* go(base: any): AsyncGenerator<number> { yield 1; }`,
+      "go",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "arrow with function-type return annotation",
+      `const f = (base: any): (x: number) => void => { return defineDoor({ door: "a", calls: base }); };`,
+      "f",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "arrow with chained function-type return annotation",
+      `const f = (base: any): (x: number) => (y: string) => void => defineDoor({ door: "a", calls: base });`,
+      "f",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "arrow with zero-arg function-type return annotation",
+      `const f = (base: any): () => void => defineDoor({ door: "a", calls: base });`,
+      "f",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "arrow with generic function-type return annotation",
+      `const f = (base: any): <T>(x: T) => T => defineDoor({ door: "a", calls: base });`,
+      "f",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "arrow with function-type return annotation returning object",
+      `const f = (base: any): () => { ok: true } => { return defineDoor({ door: "a", calls: base }); };`,
+      "f",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "arrow with object return type containing function-type property",
+      `const f = (base: any): { cb: (x: number) => void } => { return defineDoor({ door: "a", calls: base }); };`,
+      "f",
       [{ param: true, from: 1, to: 1 }],
     ],
     [
@@ -357,9 +399,138 @@ describe("a parameter shadowing a module constant", () => {
     }
   });
 
-  // admits: integration: parseV1Sources keeps base shadowed and defines door a for function-type return annotation
-  test("does not read module constant for TS function-type return function decl", () => {
-    const { door, slugs } = pay(`function go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`);
+  // admits: algorithmic: return-type params must not leak for arrow or method headers
+  test.each([
+    [
+      "arrow with function-type return annotation returning nested arrow",
+      `const f = (base: any): (x: number) => void => (y: string) => defineDoor({ door: "a", calls: base });`,
+      "(x:number)=>void",
+      false,
+    ],
+    [
+      "arrow with function-type return annotation returning block",
+      `const f = (base: any): (x: number) => void => { return defineDoor({ door: "a", calls: base }); };`,
+      "(x:number)=>void",
+      true,
+    ],
+    [
+      "arrow with chained function-type return annotation",
+      `const f = (base: any): (x: number) => (y: string) => void => { return defineDoor({ door: "a", calls: base }); };`,
+      "(x:number)=>(y:string)=>void",
+      true,
+    ],
+    [
+      "arrow with function-type return annotation returning object",
+      `const f = (base: any): () => { ok: true } => { return defineDoor({ door: "a", calls: base }); };`,
+      "()=>{ ok:true }",
+      true,
+    ],
+    [
+      "arrow with object return type containing function-type property",
+      `const f = (base: any): { cb: (x: number) => void } => { return defineDoor({ door: "a", calls: base }); };`,
+      "{ cb:(x:number)=>void }",
+      true,
+    ],
+    [
+      "arrow with parenthesized union return type",
+      `const f = (base: any): (Foo | Bar) => { return defineDoor({ door: "a", calls: base }); };`,
+      "(Foo | Bar)",
+      true,
+    ],
+    [
+      "arrow with parenthesized conditional return type",
+      `const f = (base: any): (T extends U ? A : B) => { return defineDoor({ door: "a", calls: base }); };`,
+      "(T extends U?A:B)",
+      true,
+    ],
+    [
+      "arrow with parenthesized function return type",
+      `const f = (base: any): ((x: number) => void) => { return defineDoor({ door: "a", calls: base }); };`,
+      "((x:number)=>void)",
+      true,
+    ],
+    [
+      "arrow with parenthesized tuple return type",
+      `const f = (base: any): ([string, number]) => { return defineDoor({ door: "a", calls: base }); };`,
+      "([string, number])",
+      true,
+    ],
+    [
+      "arrow with parenthesized object return type",
+      `const f = (base: any): ({ a: number }) => { return defineDoor({ door: "a", calls: base }); };`,
+      "({ a:number })",
+      true,
+    ],
+  ])("collectConstants records arrow returnType and body for %s", (_n, source, expectedRet, hasBlock) => {
+    const consts = collectConstants(lexTs(source)!);
+    const expr = consts.get("f")?.[0]?.expr;
+    expect(expr?.t).toBe("fn");
+    if (expr?.t === "fn") {
+      expect(expr.returnType).toBe(expectedRet);
+      expect(Boolean(expr.block)).toBe(hasBlock);
+    }
+    expect(consts.get("void")).toBeUndefined();
+    expect(consts.get("x")).toBeUndefined();
+  });
+
+  // admits: algorithmic: anonymous generators bind params without declaring a bogus identifier
+  test("collectConstants binds anonymous generator params without declaring '*'", () => {
+    const consts = collectConstants(lexTs(`const g = function* (base: any) { return base; };`)!);
+    expect(consts.has("g")).toBe(true);
+    expect(consts.has("*")).toBe(false);
+    expect(consts.get("base")?.map(({ param, from, to }) => ({ param, from, to }))).toEqual([{ param: true, from: 1, to: 1 }]);
+  });
+
+  // admits: boundary-io: obj-expr readMethod must keep full function-type and object-type return annotations and method blocks
+  test.each([
+    [
+      "function-type return annotation",
+      `const api = { go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); } };`,
+      "(x:number)=>void",
+    ],
+    [
+      "object-type return annotation",
+      `const api = { go(base: any): { ok: true } { return defineDoor({ door: "a", calls: base }); } };`,
+      "{ ok:true }",
+    ],
+    [
+      "function-type returning object annotation",
+      `const api = { go(base: any): () => { ok: true } { return defineDoor({ door: "a", calls: base }); } };`,
+      "()=>{ ok:true }",
+    ],
+    [
+      "object-type with function-type property",
+      `const api = { go(base: any): { cb: (x: number) => void } { return defineDoor({ door: "a", calls: base }); } };`,
+      "{ cb:(x:number)=>void }",
+    ],
+    [
+      "computed method with function-type return annotation",
+      `const api = { ["go"](base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); } };`,
+      "(x:number)=>void",
+    ],
+  ])("readObjExpr records returnType and block for %s", (_n, source, expectedRet) => {
+    const consts = collectConstants(lexTs(source)!);
+    const api = consts.get("api")?.[0]?.expr;
+    expect(api?.t).toBe("obj");
+    if (api?.t === "obj") {
+      expect(api.members).toHaveLength(1);
+      const go = api.members[0]!.value;
+      expect(go.t).toBe("fn");
+      if (go.t === "fn") {
+        expect(go.returnType).toBe(expectedRet);
+        expect(go.block?.result).toMatchObject({ t: "call", callee: "defineDoor" });
+      }
+    }
+  });
+
+  // admits: integration: parseV1Sources keeps base shadowed and defines door a for function-type return annotations
+  test.each([
+    ["function decl", `function go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`],
+    ["generator decl", `function* go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`],
+    ["arrow fn", `const go = (base: any): (x: number) => void => defineDoor({ door: "a", calls: base });`],
+    ["object method", `const api = { go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); } };`],
+  ])("does not read module constant for TS function-type return %s", (_n, source) => {
+    const { door, slugs } = pay(source);
     expect(slugs).toEqual([]);
     expect(door("a").accepts).toEqual([]);
   });
