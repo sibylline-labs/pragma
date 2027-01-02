@@ -17,6 +17,7 @@ import { objMember, type StaticExpr } from "./expr-eval";
 import type { ParsedClientDecl, ParsedDoorDecl, ParsedDoorMint } from "./ir";
 import { parseOpenReason } from "./open-reason";
 import {
+  checkBoundaryType,
   normalizeCronTarget,
   normalizeQueueTarget,
   parseAnchorExpr,
@@ -83,32 +84,13 @@ export function validatePySig(
   const envSet = new Set<string>();
 
   for (const p of sig.params) {
-    if (!p.typeText) {
-      findings.push({
-        gate: "G-Boundary", slug: "boundary-type-missing", tier: "error", file, line: p.line, symbol: `${sym}(${p.name})`,
-        message: `Boundary parameter '${p.name}' on ${sym} is untyped`,
-        fix: `Annotate '${p.name}' with an explicit # @pragma:obj type`,
-      });
-      continue;
-    }
-    if (INFRA_PARAM_TYPES.has(p.typeText)) continue;
-    const res = idx.resolveBoundaryType(file, p.typeText);
-    res.objects.forEach((o) => inSet.add(o));
-    for (const u of res.untyped) {
-      findings.push({
-        gate: "G-Boundary", slug: "boundary-type-missing", tier: "error", file, line: p.line, symbol: `${sym}(${p.name})`,
-        message: `Boundary parameter '${p.name}' uses untyped boundary type '${u}'`,
-        fix: `Replace '${u}' with a registered # @pragma:obj type`,
-      });
-    }
-    for (const ur of res.unresolved) {
-      findings.push({
-        gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "error", file, line: p.line, symbol: `${sym}(${p.name})`,
-        message: `Cannot resolve boundary parameter type '${ur.name}': ${ur.detail}`,
-        fix: `Annotate '${ur.name}' with # @pragma:obj srn:obj:<owner>/<Name> and import it cleanly`,
-      });
-    }
-    if (p.name.startsWith("*") && res.objects.length === 0 && res.untyped.length === 0 && res.unresolved.length === 0) {
+    if (p.typeText && INFRA_PARAM_TYPES.has(p.typeText)) continue;
+    const res = checkBoundaryType(idx, findings, { file, line: p.line, symbol: `${sym}(${p.name})` }, p.typeText, inSet, {
+      missing: [`Boundary parameter '${p.name}' on ${sym} is untyped`, `Annotate '${p.name}' with an explicit # @pragma:obj type`],
+      untyped: (u) => [`Boundary parameter '${p.name}' uses untyped boundary type '${u}'`, `Replace '${u}' with a registered # @pragma:obj type`],
+      unresolved: (name, detail) => [`Cannot resolve boundary parameter type '${name}': ${detail}`, `Annotate '${name}' with # @pragma:obj srn:obj:<owner>/<Name> and import it cleanly`],
+    });
+    if (res && p.name.startsWith("*") && res.objects.length === 0 && res.untyped.length === 0 && res.unresolved.length === 0) {
       findings.push({
         gate: "G-Boundary", slug: "boundary-type-missing", tier: "error", file, line: p.line, symbol: `${sym}(${p.name})`,
         message: `Variadic boundary parameter '${p.name}' on ${sym} is untyped`,
@@ -117,32 +99,12 @@ export function validatePySig(
     }
   }
 
-  if (!sig.returnType) {
-    if (requireReturn) {
-      findings.push({
-        gate: "G-Boundary", slug: "boundary-type-missing", tier: "error", file, line: sig.line, symbol: sym,
-        message: `Boundary function '${sym}' is missing an explicit return type annotation`,
-        fix: "Add an explicit `-> WireEnvelope[Obj]` (or `-> None` for void/queue doors) return annotation",
-      });
-    }
-  } else {
-    const res = idx.resolveBoundaryType(file, sig.returnType);
-    res.objects.forEach((o) => outSet.add(o));
-    res.envelopes.forEach((ev) => envSet.add(ev));
-    for (const u of res.untyped) {
-      findings.push({
-        gate: "G-Boundary", slug: "boundary-type-missing", tier: "error", file, line: sig.line, symbol: sym,
-        message: `Boundary function '${sym}' returns untyped boundary type '${u}'`,
-        fix: `Replace '${u}' with a registered # @pragma:obj / # @pragma:wire return type`,
-      });
-    }
-    for (const ur of res.unresolved) {
-      findings.push({
-        gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "error", file, line: sig.line, symbol: sym,
-        message: `Cannot resolve boundary return type '${ur.name}': ${ur.detail}`,
-        fix: `Annotate '${ur.name}' with # @pragma:obj ... or # @pragma:wire ...`,
-      });
-    }
+  if (requireReturn || sig.returnType) {
+    checkBoundaryType(idx, findings, { file, line: sig.line, symbol: sym }, sig.returnType, outSet, {
+      missing: [`Boundary function '${sym}' is missing an explicit return type annotation`, "Add an explicit `-> WireEnvelope[Obj]` (or `-> None` for void/queue doors) return annotation"],
+      untyped: (u) => [`Boundary function '${sym}' returns untyped boundary type '${u}'`, `Replace '${u}' with a registered # @pragma:obj / # @pragma:wire return type`],
+      unresolved: (name, detail) => [`Cannot resolve boundary return type '${name}': ${detail}`, `Annotate '${name}' with # @pragma:obj ... or # @pragma:wire ...`],
+    })?.envelopes.forEach((ev) => envSet.add(ev));
   }
   return { inObjs: [...inSet], outObjs: [...outSet], envs: [...envSet] };
 }

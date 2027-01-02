@@ -137,7 +137,7 @@ export function parseOrder(e: StaticExpr | undefined): [string, string][] | unde
   return undefined;
 }
 
-function checkBoundaryType(
+export function checkBoundaryType(
   idx: WorkspaceTypeIndex,
   findings: V1Finding[],
   at: { readonly file: string; readonly line: number; readonly symbol: string },
@@ -148,15 +148,15 @@ function checkBoundaryType(
     readonly untyped: (u: string) => readonly [string, string];
     readonly unresolved: (name: string, detail: string) => readonly [string, string];
   },
-): readonly string[] {
+): ReturnType<WorkspaceTypeIndex["resolveBoundaryType"]> | undefined {
   const emit = (slug: "boundary-type-missing" | "obj-type-unresolvable", [message, fix]: readonly [string, string]) =>
     findings.push({ gate: "G-Boundary", slug, tier: "error", ...at, message, fix });
-  if (!typeText) { emit("boundary-type-missing", copy.missing); return []; }
+  if (!typeText) { emit("boundary-type-missing", copy.missing); return undefined; }
   const res = idx.resolveBoundaryType(at.file, typeText);
   res.objects.forEach((o) => objSet.add(o));
   for (const u of res.untyped) emit("boundary-type-missing", copy.untyped(u));
   for (const ur of res.unresolved) emit("obj-type-unresolvable", copy.unresolved(ur.name, ur.detail));
-  return res.envelopes;
+  return res;
 }
 
 export function extractBoundaryMethods(
@@ -200,7 +200,7 @@ export function extractBoundaryMethods(
       missing: [`Boundary method '${sym}' is missing an explicit return type annotation`, "Declare an explicit Promise<Envelope<Obj>> or Effect.Effect<Envelope<Obj>, E> return type"],
       untyped: (u) => [`Boundary method '${sym}' returns untyped boundary type '${u}'`, `Replace '${u}' with a named @pragma:obj / @pragma:wire return type`],
       unresolved: (name, detail) => [`Cannot resolve boundary return type '${name}': ${detail}`, `Annotate '${name}' with /** @pragma:obj ... */ or /** @pragma:wire ... */`],
-    }).forEach((ev) => envSet.add(ev));
+    })?.envelopes.forEach((ev) => envSet.add(ev));
   }
 
   if (envSet.size > 1) {
