@@ -36,6 +36,9 @@ import { bindings, defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "olympus-gateway",
+    domains: ["api.olympus.test"],
+    workersDev: false,
+    previewUrls: false,
     env: {
       CHECKS: bindings.worker({ worker: "olympus-checks", exportName: "ChecksEntrypoint" }),
       GOLFER_PUBLIC: bindings.worker({ worker: "olympus-golfer", exportName: "GolferPublicEntrypoint" }),
@@ -90,7 +93,7 @@ export default defineService("olympus-scoring", {
   "apps/scoring/cloudflare.config.ts": `
 import { bindings, defineConfig } from "cf/config";
 export default defineConfig({
-  worker: { name: "olympus-scoring", env: { GOLFER_INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }), ScoringTenant: bindings.durableObject({ worker: "olympus-scoring", exportName: "ScoringTenant" }) } },
+  worker: { name: "olympus-scoring", workersDev: false, previewUrls: false, env: { GOLFER_INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }), ScoringTenant: bindings.durableObject({ worker: "olympus-scoring", exportName: "ScoringTenant" }) } },
 });
 `,
   "apps/ingest-logfire/pragma.ts": `
