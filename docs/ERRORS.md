@@ -190,9 +190,15 @@ Fix: wire the client factory to the binding that targets the declared client, or
 
 ### arch-ingress-forbidden
 
-A Worker config opens a way in that the archetype's `graph.ingress` rule forbids. Under `binding-only` and `custom-domain-only`, the rule is read from the config alone, so a door that omits or declares `exposure` does not change it, and neither does having no doors. Under `custom-domain-if-public`, a service that declares a `public` or `webhook` door enforces `custom-domain-only`, and any other service (cron, queue, binding, omitted exposure, or no doors) enforces `binding-only`. Under every rule, every scope (top level, each env or mode) must state `workers_dev: false` and `preview_urls: false`. `binding-only` also forbids routes and custom domains; `custom-domain-only` requires at least one.
+A Worker config breaks the route or custom-domain presence required by the archetype's `graph.ingress` rule. Under `binding-only` and `custom-domain-only`, the rule is read from the config alone, so a door that omits or declares `exposure` does not change it, and neither does having no doors. Under `custom-domain-if-public`, a service that declares a `public` or `webhook` door enforces `custom-domain-only`, and any other service (cron, queue, binding, omitted exposure, or no doors) enforces `binding-only`. `binding-only` forbids routes and custom domains; `custom-domain-only` requires at least one. A waiver for this slug never waives open or omitted `workers_dev` / `preview_urls` flags (`arch-ingress-backdoor-open`).
 
-**Fix:** state both flags as `false`, then remove the routes (`binding-only`) or add a route or custom domain (`custom-domain-only`). In `cloudflare.config.ts` the keys are `workersDev`, `previewUrls` and `domains`.
+**Fix:** remove the routes (`binding-only`) or add a route or custom domain (`custom-domain-only`). In `cloudflare.config.ts` the key is `domains`.
+
+### arch-ingress-backdoor-open
+
+A Worker config scope (top level, each env or mode) leaves `workers_dev` or `preview_urls` as `true` or omitted on a service whose archetype declares `graph.ingress`. No override applies: a route-presence `// @pragma-allow arch-ingress-forbidden` waiver (or an `arch-ingress-backdoor-open` comment) never downgrades this finding.
+
+**Fix:** state `workers_dev: false` and `preview_urls: false` in every scope. In `cloudflare.config.ts` the keys are `workersDev` and `previewUrls`.
 
 ### arch-isolated-call
 A service has a client to a service it lists in `isolatedFrom`.

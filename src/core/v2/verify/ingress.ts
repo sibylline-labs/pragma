@@ -12,9 +12,8 @@ function effectiveRule(rule: IngressRule, service: ParsedService): "binding-only
     : "binding-only";
 }
 
-function openings(rule: "binding-only" | "custom-domain-only", { routes, workersDev, previewUrls }: ScopeIngress): string[] {
+function openFlags({ workersDev, previewUrls }: ScopeIngress): string[] {
   return [
-    ...(rule === "binding-only" && routes > 0 ? [`declares ${routes} route(s)`] : []),
     ...(workersDev !== "false" ? [`workers_dev is ${workersDev}`] : []),
     ...(previewUrls !== "false" ? [`preview_urls is ${previewUrls}`] : []),
   ];
@@ -29,21 +28,31 @@ export function verifyIngressRules(ctx: VerifyContext): void {
     const configs = ctx.ws.infra
       .filter((u) => u.service === service)
       .map((u) => ({ file: u.config.file, scopes: serviceExposure(u.config).ingress }));
-    const report = (symbol: string, why: string) =>
+    const reportRoute = (symbol: string, why: string) =>
       ctx.emit({
         gate: "G-Archetype", slug: "arch-ingress-forbidden", service: service.name, symbol,
         message: `${archetype.name} '${service.name}' is ${label}, but ${why}`,
       }, service, mode);
     for (const { file, scopes } of configs) {
-      const bad = scopes.flatMap((s) => {
-        const why = openings(rule, s);
+      const routed = rule === "binding-only"
+        ? scopes.flatMap((s) => (s.routes > 0 ? [`${s.where} declares ${s.routes} route(s)`] : []))
+        : [];
+      if (routed.length) reportRoute(file, routed.join("; "));
+      const flags = scopes.flatMap((s) => {
+        const why = openFlags(s);
         return why.length ? [`${s.where} ${why.join(" and ")}`] : [];
       });
-      if (bad.length) report(file, bad.join("; "));
+      if (flags.length) {
+        // Never overridable: a route-presence waiver must not silence open or omitted backdoor flags.
+        ctx.emit({
+          gate: "G-Archetype", slug: "arch-ingress-backdoor-open", service: service.name, symbol: file,
+          message: `${archetype.name} '${service.name}' is ${label}, but ${flags.join("; ")}`,
+        }, service, "deny");
+      }
     }
     const unrouted = configs.length > 0 && configs.every((c) => c.scopes.every((s) => s.routes === 0));
     if (rule === "custom-domain-only" && unrouted) {
-      report(service.name, `${configs.map((c) => c.file).join(", ")} declares no route or custom domain`);
+      reportRoute(service.name, `${configs.map((c) => c.file).join(", ")} declares no route or custom domain`);
     }
   }
 }
