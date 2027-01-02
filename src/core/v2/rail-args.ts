@@ -1,6 +1,7 @@
 /** What a payment call may be handed: values rooted in a brand, and literals that cannot state an amount. */
 
 import { literalOf, type LexTok } from "../parse/lex";
+import { punct, word } from "../parse/static-value";
 import { BrandedNames, type FactoryLookup } from "./minted";
 import { mentionsName, NamedCalls } from "./named-calls";
 import type { Span } from "./scopes";
@@ -9,8 +10,6 @@ import type { Span } from "./scopes";
 const AMOUNT_KEY = /amount|value|total|price|minor|cents|quantity|balance/i;
 const AMOUNT_WORD = /(?:^|_)(?:sum|fee)s?(?![a-z])|(?:Sum|Fee)s?(?![a-z])/;
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && values.includes(t.value);
 const namesAmount = (key: LexTok | undefined): boolean => key !== undefined && (AMOUNT_KEY.test(key.value) || AMOUNT_WORD.test(key.value));
 
 /** Past a literal under a key that cannot state an amount: it holds no digit, and the key does not name one. */

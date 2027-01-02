@@ -6,7 +6,7 @@
 
 import { literalOf, type LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
-import { TokenCursor } from "../parse/static-value";
+import { punct, word, TokenCursor } from "../parse/static-value";
 import type { ParsedService, V2Workspace } from "./ir";
 import { Modules, relativeModule, type SourceFile } from "./modules";
 import type { Span } from "./scopes";
@@ -42,9 +42,6 @@ interface ClassDecl {
   /** Position of the `{` that opens the body. */
   readonly open: number;
 }
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 
 const ALWAYS_RESERVED = new Set(["constructor", "dup"]);
 /** Event handlers the runtime refuses to serve as RPC. On an `RpcTarget` they are ordinary methods. */
