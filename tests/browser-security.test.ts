@@ -41,6 +41,22 @@ const SHAPES = [
   "const a = `${ids.map((i) => { return `'${i}'`; })} GROUP BY ${c}`;",
 ];
 
+const ALLOW_ORIGIN = "access-control-allow-origin";
+const N = `"${ALLOW_ORIGIN}"`;
+/** CORS shapes beyond the rule files' cases: parents, computed keys, arrays, casts and line breaks. */
+const CORS_SHAPES = [
+  `h?.set(${N}, o);`, `const f = (o: RegisteredOrigin) => h?.set(${N}, o);`, `const f = (o: RegisteredOrigin) => h.set(${N}, o, true);`,
+  `class A { constructor(private o: RegisteredOrigin) { h.set(${N}, o) } }`, `function a(o: RegisteredOrigin) {}\nh.set(${N}, o);`,
+  `const a = [${N}, x];`, `const a = [${N}, -1, ...y, !z];`, `const a = [${N}, a && b];`, `const a = { [${N}]: "*" };`, `const a = { ${N}: x, other: "*" };`,
+  `f(${N}); g("*");`, `f(a ?? ${N}, "*");`, `const N = ${N}, M = "*";`, `const a = k ? ${N} : "*";`, `switch (n) { case ${N}: return "*"; }`,
+  `h[${N}] ??= "*";`, `const v = h[${N}] ?? "*";`, `h\n  .set(\n    ${N},\n    "*",\n  );`,
+  "function cors() {}", "const a = { cors() { return 1 } };", "new cors();", "const a = x ? cors() : y;", "app\n  .use(x)\n  .cors();",
+  'cors({ origin });', 'cors({ a: { origin: "a.com" } });', 'cors({ origin: ["a", "*"] });', "cors`x`;",
+  "const a = x as unknown as RegisteredOrigin;", "const a = x as RegisteredOrigin[];", "const a = x as Promise<RegisteredOrigin> | y;",
+  "const a = x as A & RegisteredOrigin;", "const a = b ||\n c as RegisteredOrigin;", "const a = await\n x\n .y() as RegisteredOrigin;",
+  "const a = x\n as RegisteredOrigin;", 'import { a as RegisteredOrigin } from "m";', "const a = <A | RegisteredOrigin>x;", "f<RegisteredOrigin>(x);",
+];
+
 const UNREVIEWED_TAG = `on:
   push:
     tags: ["v*"]
@@ -67,23 +83,34 @@ const workflow = (source: string) =>
 describe("shipped ast-grep rules in memory", () => {
   // admits: integration: two live matchers of one rule must agree, and only running the real ast-grep shows what the rule files match
   test("report exactly what ast-grep reports", () => {
-    const cases = ["sec-empty-secret-compare", "sec-raw-sql-interpolation"].flatMap((id) => {
-      const spec = parse(readFileSync(join(REPO_ROOT, `rule-tests/${id}-test.yml`), "utf8")) as { valid: string[]; invalid: string[] };
+    const casesOf = (id: string) => readFileSync(join(REPO_ROOT, `rule-tests/${id}-test.yml`), "utf8").split(/^---$/m).flatMap((doc) => {
+      const spec = parse(doc) as { valid: string[]; invalid: string[] };
       return [...spec.valid, ...spec.invalid];
     });
-    const files = Object.fromEntries([...cases, ...SHAPES].map((s, i) => [`apps/checks/src/case-${i}.ts`, s]));
+    const cases = ["sec-empty-secret-compare", "sec-raw-sql-interpolation"].flatMap(casesOf);
+    const cors = [...new Set([...["sec-no-wildcard-cors", "sec-no-unvalidated-origin-reflect"].flatMap(casesOf), ...CORS_SHAPES])];
+    const files = Object.fromEntries([
+      ...[...cases, ...SHAPES].map((s, i) => [`apps/checks/src/case-${i}.ts`, s]),
+      ...cors.flatMap((s, i) => [[`apps/gateway/src/case-${i}.ts`, s], [`apps/gateway/src/view-${i}.tsx`, s]]),
+    ]);
     const root = repo(archWith({
       ...files,
       "apps/checks/src/deep/er/a.ts": BAD_SECRET, "apps/checks/src/view.tsx": BAD_SECRET, "apps/checks/lib/a.ts": BAD_SECRET,
       "apps/checks/src/test/a.ts": BAD_SECRET, "apps/agents/src/a.ts": BAD_SECRET,
+      "apps/gateway/src/test/a.tsx": "cors();", "apps/gateway/lib/a.ts": "cors();",
     }));
     const ws = loadV2Workspace(root);
     const key = (h: { file: string; line: number; ruleId: string }) => `${h.file}:${h.line}:${h.ruleId}`;
-    const sorted = (hits: ReturnType<typeof matchShippedRules>) => [...new Map(hits.map((h) => [key(h), h])).values()].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+    const sorted = (hits: ReturnType<typeof matchShippedRules>) => [...new Set(hits.map(key))].sort();
     const native = sorted(scanAstGrep(root, ws));
-    expect(native.length).toBeGreaterThan(20);
+    expect(native.length).toBeGreaterThan(150);
     expect(sorted(matchShippedRules(ws))).toEqual(native);
   }, 60_000);
+
+  // admits: boundary-io: the lexer only counts brackets, so source from an untrusted host can reach the matcher unpaired
+  test("unpaired brackets do not throw", () => {
+    expect(() => verifyVirtualRepo(archWith({ "apps/gateway/src/broken.ts": ") as RegisteredOrigin ) { ; [" }))).not.toThrow();
+  });
 
   // admits: integration: the browser entry must feed the matcher into the override engine, and defer to a host that ran ast-grep
   test("verifyVirtualRepo judges the matches, and a host's own hits replace them", () => {

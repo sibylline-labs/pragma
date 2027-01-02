@@ -7,12 +7,15 @@
 import type { LexTok } from "../../parse/lex";
 import type { V2Workspace } from "../ir";
 import { astGrepPlan, type AstGrepHit } from "./ast-grep";
+import { CorsFile } from "./shipped-cors";
 
 interface ShippedRule {
   readonly id: string;
   readonly message: string;
+  /** Whether the rule file has a second, `-tsx`, document for `.tsx` files. */
+  readonly tsx?: boolean;
   /** Lines of the matches in one token stream, substitutions excluded. */
-  readonly match: (toks: readonly LexTok[]) => readonly number[];
+  readonly match: (toks: readonly LexTok[], tsx: boolean) => readonly number[];
 }
 
 const SECRET_NAME_RE = /^[a-z0-9_]*(?:secret|apiKey|api_key|webhookKey|signingKey|sharedSecret)$/i;
@@ -159,16 +162,29 @@ const RULES: Readonly<Record<string, ShippedRule>> = {
     message: "Do not interpolate dynamic expressions into SQL template strings; use parameterized queries and static identifier allowlists.",
     match: rawSqlTemplates,
   },
+  "@sibylline-labs/pragma/rules/sec-no-wildcard-cors.yml": {
+    id: "sec-no-wildcard-cors",
+    message: "Answer a registered origin, never `*`: set Access-Control-Allow-Origin from a parameter typed `RegisteredOrigin`.",
+    tsx: true,
+    match: (toks) => new CorsFile(toks).wildcard(),
+  },
+  "@sibylline-labs/pragma/rules/sec-no-unvalidated-origin-reflect.yml": {
+    id: "sec-no-unvalidated-origin-reflect",
+    message: "Write Access-Control-Allow-Origin only from a parameter typed `RegisteredOrigin`, minted after a registry lookup. A raw `Origin` lets any site read the reply.",
+    tsx: true,
+    match: (toks, tsx) => new CorsFile(toks).reflect(tsx),
+  },
 };
 
 /** The `astGrepRules` references `matchShippedRules` can run. */
 export const IN_MEMORY_AST_GREP_RULES: readonly string[] = Object.keys(RULES);
 
-/** Every `src/**\/*.ts` file, which is what the rule files' `files:` globs select. */
-const RULE_FILE_RE = /^src\/(?:.*\/)?[^/]+\.ts$/;
+/** The `files:` and `ignores:` of the rule files: `src/` of the service, tests and builds left out. */
+const RULE_FILE_RE = /^src\/(?:.*\/)?[^/]+\.tsx?$/;
+const IGNORED_RE = /(?:^|\/)(?:node_modules|dist|test|tests)\//;
 
-function matchDeep(rule: ShippedRule, toks: readonly LexTok[]): number[] {
-  return [...rule.match(toks), ...toks.flatMap((t) => t.subs?.flatMap((s) => matchDeep(rule, s)) ?? [])];
+function matchDeep(rule: ShippedRule, toks: readonly LexTok[], tsx: boolean): number[] {
+  return [...rule.match(toks, tsx), ...toks.flatMap((t) => t.subs?.flatMap((s) => matchDeep(rule, s, tsx)) ?? [])];
 }
 
 /**
@@ -180,9 +196,12 @@ export function matchShippedRules(ws: V2Workspace): readonly AstGrepHit[] {
     const rule = Object.hasOwn(RULES, scan.rule) ? RULES[scan.rule]! : null;
     if (!rule) return [];
     const prefix = scan.dir === "" ? "" : `${scan.dir}/`;
-    return ws.sources
-      .filter((s) => s.path.startsWith(prefix) && RULE_FILE_RE.test(s.path.slice(prefix.length)))
-      .flatMap((s) => (s.toks ? matchDeep(rule, s.toks) : [])
-        .map((line) => ({ rule: scan.rule, ruleId: rule.id, file: s.path, line, message: rule.message })));
+    return ws.sources.flatMap((s) => {
+      const rel = s.path.slice(prefix.length);
+      const tsx = rel.endsWith(".tsx");
+      if (!s.path.startsWith(prefix) || !RULE_FILE_RE.test(rel) || IGNORED_RE.test(rel) || (tsx && !rule.tsx) || !s.toks) return [];
+      const ruleId = tsx ? `${rule.id}-tsx` : rule.id;
+      return matchDeep(rule, s.toks, tsx).map((line) => ({ rule: scan.rule, ruleId, file: s.path, line, message: rule.message }));
+    });
   });
 }

@@ -190,7 +190,7 @@ const { errors, overrides, obligations } = verifyVirtualRepo({
 
 The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }` adds the base-to-head check, `{ packs }` supplies property packs, and `{ parseToml }` is needed only to read `wrangler.toml`.
 
-Archetypes that list `sec-empty-secret-compare` or `sec-raw-sql-interpolation` in `ast.astGrepRules` have them checked here too, with the same findings `pragma lint` gets from ast-grep. Three differences:
+Archetypes that list `sec-empty-secret-compare`, `sec-raw-sql-interpolation`, `sec-no-wildcard-cors` or `sec-no-unvalidated-origin-reflect` in `ast.astGrepRules` have them checked here too, over the same files as `pragma lint`. The built-in matchers read tokens rather than a syntax tree; they agree with ast-grep on every case in `rule-tests/`, and unusual code outside those cases can differ. Three differences:
 
 - Any other rule file is not run. Compare `astGrepPlan(parseV2Workspace(files))` with `IN_MEMORY_AST_GREP_RULES` to list the rules that were left out.
 - `// ast-grep-ignore` comments have no effect. Use `// @pragma-allow arch-ast-rule-violation: <reason>`. In a `.py` file the comment is `# @pragma-allow arch-ast-rule-violation: <reason>`; a marker inside a string is not a comment.
