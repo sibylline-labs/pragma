@@ -205,9 +205,7 @@ export class HandlerScan {
     const decl = scopes.find(toks[from]!.value, at);
     const member = punct(toks[from + 1], ".") && word(toks[from + 2]) ? toks[from + 2]!.value : undefined;
     const wanted = decl?.imported?.name === "*" ? member : decl?.imported?.name ?? toks[from]!.value;
-    const target = decl?.imported
-      ? wanted === undefined ? undefined : this.modules.exported(file.path, decl.imported.from, wanted)
-      : decl && { file, decl };
+    const target = this.modules.declOf(file, toks[from]!.value, at, member);
     if (target) {
       const { decl: d } = target;
       const cls = this.declared(target.file).find((c) => c.at === d.at - 1);
