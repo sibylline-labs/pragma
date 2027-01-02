@@ -26,7 +26,7 @@ import type {
   ParsedTransitionDecl,
 } from "./ir";
 import { parseOpenReason } from "./open-reason";
-import { expandList, readSrnField, type ReadSite } from "./by-name";
+import { expandList, readConfig, readSrnField, type ReadSite } from "./by-name";
 import {
   extractBoundaryMethods,
   normalizeCronTarget,
@@ -94,15 +94,15 @@ export function extractTsPrimitives(
 
   for (const c of calls) {
     if (CLIENT_CALLEES.has(c.callee)) governedRanges.push([c.startPos, c.endPos]);
-    const cfg = c.args[0];
     const site: ReadSite = { file: file.path, line: c.line, symbol: c.symbol || c.callee, idx, findings };
-    const srnList = (e: StaticExpr | undefined) => readSrnField(e, site);
+    const { cfg, at } = readConfig(c.args[0], site);
+    const srnList = (key: string) => readSrnField(objMember(cfg, key), { ...site, file: at(key) });
 
     if (c.callee === "defineObject") {
       const id = srnVal(objMember(cfg, "id"));
       const parsed = id ? parseSrn(id) : null;
       if (!id || !parsed || parsed.kind !== "obj") continue;
-      const derivedFrom = srnList(objMember(cfg, "derived_from"));
+      const derivedFrom = srnList("derived_from");
       const order = parseOrder(objMember(cfg, "order"));
       const alias = strVal(objMember(cfg, "alias"));
       const version = strVal(objMember(cfg, "version"));
@@ -123,9 +123,9 @@ export function extractTsPrimitives(
         });
       }
     } else if (c.callee === "defineTransition" || c.callee === "verifier") {
-      const to = resolveObjOrStr(objMember(cfg, "to"), file.path, idx);
+      const to = resolveObjOrStr(objMember(cfg, "to"), at("to"), idx);
       if (!to) continue;
-      const from = srnList(objMember(cfg, "from")) ?? [];
+      const from = srnList("from") ?? [];
       const name = strVal(objMember(cfg, "name")) ?? (c.symbol || `transition:${to}`);
       const env = strVal(objMember(cfg, "env"));
       transitions.push({
@@ -151,23 +151,23 @@ export function extractTsPrimitives(
             ? normalizeCronTarget(fromRaw)
             : fromRaw)
         : undefined;
-      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
-      const handlersExpr = objMember(cfg, "handlers") ?? objMember(cfg, "calls");
-      const extracted = extractBoundaryMethods(c, handlersExpr, file.path, idx, authoredEnv, findings);
-      const explicitAccepts = srnList(objMember(cfg, "accepts")) ?? [];
-      const explicitReturns = srnList(objMember(cfg, "returns"));
+      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), at("envelope"), idx);
+      const handlersKey = objMember(cfg, "handlers") ? "handlers" : "calls";
+      const extracted = extractBoundaryMethods(c, objMember(cfg, handlersKey), at(handlersKey), idx, authoredEnv, findings);
+      const explicitAccepts = srnList("accepts") ?? [];
+      const explicitReturns = srnList("returns");
       const accepts = [...new Set([...explicitAccepts, ...extracted.inObjs])];
       const returns = explicitReturns !== undefined || extracted.outObjs.length > 0
         ? [...new Set([...(explicitReturns ?? []), ...extracted.outObjs])]
         : undefined;
       const envSrn = authoredEnv ?? extracted.derivedEnv;
-      const guards = srnList(objMember(cfg, "guards"));
+      const guards = srnList("guards");
       const open = parseOpenReason(cfg, { file: file.path, line: c.line, symbol: c.symbol || door, kind: "Door" }, findings);
       const floorRaw = strVal(objMember(cfg, "impact_floor"));
       const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
       const mintsExpr = objMember(cfg, "mints");
       let mints: ParsedDoorMint[] | undefined;
-      const mintItems = mintsExpr ? expandList(mintsExpr, site) : [];
+      const mintItems = mintsExpr ? expandList(mintsExpr, { ...site, file: at("mints") }) : [];
       if (mintItems.length > 0) {
         mints = [];
         for (const { expr: item, file: at } of mintItems) {
@@ -198,14 +198,14 @@ export function extractTsPrimitives(
       const to = c.callee === "queueClient" ? normalizeQueueTarget(toRaw) : toRaw;
       const from = srnVal(objMember(cfg, "from")) ?? svcSrn(file.service);
       const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (c.callee === "queueClient" ? "queue:push" : undefined);
-      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx)
+      const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), at("envelope"), idx)
         ?? (c.curried ? resolveWireTypeArg(c.typeArgs[0], file.path, idx) : undefined);
-      const extracted = extractBoundaryMethods(c, objMember(cfg, "calls"), file.path, idx, authoredEnv, findings);
-      const explicitIn = srnList(objMember(cfg, "in")) ?? [];
-      const explicitOut = srnList(objMember(cfg, "out")) ?? [];
+      const extracted = extractBoundaryMethods(c, objMember(cfg, "calls"), at("calls"), idx, authoredEnv, findings);
+      const explicitIn = srnList("in") ?? [];
+      const explicitOut = srnList("out") ?? [];
       const inList = [...new Set([...explicitIn, ...extracted.inObjs])];
       const outList = c.callee === "queueClient" ? [] : [...new Set([...explicitOut, ...extracted.outObjs])];
-      const guards = srnList(objMember(cfg, "guards"));
+      const guards = srnList("guards");
       const open = parseOpenReason(cfg, { file: file.path, line: c.line, symbol: c.symbol || c.callee, kind: "Client" }, findings);
       const pin = strVal(objMember(cfg, "pin"));
       const binding = strVal(objMember(cfg, "binding"));

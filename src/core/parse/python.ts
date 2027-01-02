@@ -7,6 +7,7 @@
  */
 
 import { baseObjectSrn, isSrnKind, parseSrn, stripSrnVersion, type V1Finding } from "../../contracts/index";
+import { readSrnField } from "./by-name";
 import { objMember } from "./expr-eval";
 import type { ServiceInfraFacts } from "./infra";
 import type {
@@ -21,7 +22,6 @@ import {
   parseOrder,
   parseRefusals,
   parseStates,
-  readSrnList,
   resolveObjOrStr,
   strVal,
 } from "./primitive-helpers";
@@ -130,7 +130,7 @@ export function extractPyPrimitives(
             const paramObjs = sig.params.flatMap((p) => (p.typeText ? idx.resolveBoundaryType(file.path, p.typeText).objects : []));
             const to = resolveObjOrStr(objMember(dec.config, "to"), file.path, idx) ?? retObjs[0];
             if (!to) continue;
-            const from = readSrnList(objMember(dec.config, "from"), file.path, idx) ?? paramObjs;
+            const from = readSrnField(objMember(dec.config, "from"), { file: file.path, line: dec.line, symbol: sig.name, idx, findings }) ?? paramObjs;
             const name = strVal(objMember(dec.config, "name")) ?? sig.name;
             const env = strVal(objMember(dec.config, "env"));
             transitions.push({
@@ -182,8 +182,7 @@ export function extractPyPrimitives(
       const id = strVal(objMember(cfg, "id"));
       const parsed = id ? parseSrn(id) : null;
       if (!id || !parsed || parsed.kind !== "obj") continue;
-      const dExpr = objMember(cfg, "derived_from");
-      const derivedFrom = dExpr?.t === "str" ? [dExpr.v] : dExpr?.t === "arr" ? dExpr.items.flatMap((x) => (x.t === "str" ? [x.v] : [])) : undefined;
+      const derivedFrom = readSrnField(objMember(cfg, "derived_from"), { file: file.path, line: t.line, symbol: sym || parsed.name, idx, findings });
       const order = parseOrder(objMember(cfg, "order"));
       const alias = strVal(objMember(cfg, "alias"));
       const version = strVal(objMember(cfg, "version"));
@@ -202,7 +201,7 @@ export function extractPyPrimitives(
     } else if (VERIFIER_PRIMS.has(t.value)) {
       const to = resolveObjOrStr(objMember(cfg, "to"), file.path, idx);
       if (!to) continue;
-      const from = readSrnList(objMember(cfg, "from"), file.path, idx) ?? [];
+      const from = readSrnField(objMember(cfg, "from"), { file: file.path, line: t.line, symbol: sym || to, idx, findings }) ?? [];
       const name = strVal(objMember(cfg, "name")) ?? (sym || `transition:${to}`);
       const env = strVal(objMember(cfg, "env"));
       transitions.push({
