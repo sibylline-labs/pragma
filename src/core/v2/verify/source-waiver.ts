@@ -15,9 +15,9 @@ export interface SourceWaiverResult {
 }
 
 /**
- * Downgrades a `boundary-raw-transport` finding whose line (or the line above) carries an allow
- * comment. The deepest owning service and every enclosing zone must permit overrides; a file no
- * service owns cannot be waived.
+ * Downgrades a `boundary-raw-transport` finding whose line (or contiguous `@pragma-allow` stack
+ * immediately above) carries an allow comment. The deepest owning service and every enclosing
+ * zone must permit overrides; a file no service owns cannot be waived.
  */
 export function waiveSourceFindings(ws: V2Workspace, findings: readonly V1Finding[]): SourceWaiverResult {
   const ctx = new VerifyContext(ws, undefined, 0);
@@ -25,8 +25,7 @@ export function waiveSourceFindings(ws: V2Workspace, findings: readonly V1Findin
   const used = new Set<AllowComment>();
   const judged = findings.map((finding): V1Finding => {
     if (finding.slug !== SOURCE_SLUG) return finding;
-    const allow = ws.allows.find((a) =>
-      a.file === finding.file && a.slug === finding.slug && (a.line === finding.line || a.line === finding.line - 1));
+    const allow = ctx.findAllow(finding, finding.slug);
     if (!allow) return finding;
     used.add(allow);
     const owner = deepestWithin(ctx.services, finding.file, (s) => s.service.dir);

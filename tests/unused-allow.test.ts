@@ -68,5 +68,31 @@ describe("an @pragma-allow that matches nothing", () => {
     const at = (source: string) => readAllows(source, "x.ts").map((a) => a.line);
     expect(at(`const s = \`\n${line}\n\${f(1 ${line}\n)}\`;\nconst t = " ${line}";\n/*\n${line}\n*/\nf(); ${line}\r\n`)).toEqual([3, 9]);
     expect(at(`const open = "\n${line}\n`)).toEqual([2]);
+    expect(at(`${line}\n${line}\n${line}\nexport const x = 1;\n`)).toEqual([1, 2, 3]);
+  });
+
+  // admits: integration: stacked allows above a declaration must match each slug and still warn for unmatched, duplicate, or gapped comments
+  test("warns only on unmatched, duplicate, or gapped comments in a stack", () => {
+    const r = lint({
+      "pragma.ts": [
+        "export const Tight = defineArchetype(\"Tight\", {",
+        "  summary: \"t\",",
+        "  graph: { vendors: { max: 1 }, mustTerminateOn: \"queue\", ingress: \"binding-only\" },",
+        "  overrides: { mode: \"warn-and-log\" },",
+        "});",
+        "// @pragma-allow arch-ingress-forbidden: gapped",
+        "",
+        "// @pragma-allow arch-ingest-must-queue: duplicate",
+        "// @pragma-allow arch-vendor-limit-exceeded: two feeds",
+        "// @pragma-allow arch-ingest-must-queue: held in memory",
+        "// @pragma-allow arch-nonexistent: typo",
+        "export default defineService(\"w\", { archetype: Tight, vendors: [\"a/service/a\", \"b/service/b\"] });",
+      ].join("\n"),
+    });
+    expect(unused(r).sort()).toEqual([
+      "warn pragma.ts:11 arch-nonexistent",
+      "warn pragma.ts:6 arch-ingress-forbidden",
+      "warn pragma.ts:8 arch-ingest-must-queue",
+    ]);
   });
 });

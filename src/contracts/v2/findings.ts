@@ -24,7 +24,7 @@ export const V2_FIXES = {
   "arch-declaration-missing": "declare the vendor, client, key or Durable Object in the service's defineService, or remove it from the source or Worker config",
   "arch-declaration-stale": "delete the declaration, or restore the source or Worker config that uses it",
   "arch-client-binding-mismatch": "wire the client factory to the binding that targets the declared client, or update defineService",
-  "arch-ingress-forbidden": "state `workers_dev: false` and `preview_urls: false` in every scope, with no route under `binding-only` and at least one route or custom domain under `custom-domain-only`",
+  "arch-ingress-forbidden": "state `workers_dev: false` and `preview_urls: false` in every scope, with no route under `binding-only` and at least one route or custom domain under `custom-domain-only` (under `custom-domain-if-public`, `public`/`webhook` doors require a route or domain and other services forbid routes)",
   "arch-isolated-call": "remove the client or the `isolatedFrom` entry",
   "arch-call-denied": "route the call through a service this archetype may call",
   "arch-ast-rule-violation": "rewrite the flagged code the way the rule's message says",

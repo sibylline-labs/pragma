@@ -56,6 +56,7 @@ export class VerifyContext {
   private readonly findings = new Map<string, V2Finding>();
   private readonly overrides = new Map<string, V2OverrideRecord>();
   private readonly used = new Set<AllowComment>();
+  private readonly allowsByFile: ReadonlyMap<string, ReadonlyMap<number, AllowComment>>;
 
   constructor(
     readonly ws: V2Workspace,
@@ -63,6 +64,13 @@ export class VerifyContext {
     readonly nowMs: number,
     graph?: GraphV1,
   ) {
+    const allowsByFile = new Map<string, Map<number, AllowComment>>();
+    for (const allow of ws.allows) {
+      let byLine = allowsByFile.get(allow.file);
+      if (!byLine) allowsByFile.set(allow.file, (byLine = new Map()));
+      byLine.set(allow.line, allow);
+    }
+    this.allowsByFile = allowsByFile;
     const sourceFacts = graph ? sourceFactsOf(graph, ws) : null;
     this.resolver = new Resolver(ws);
     this.services = ws.services.map((service) => {
@@ -84,11 +92,26 @@ export class VerifyContext {
   }
 
   /**
-   * Records a finding. `// @pragma-allow <slug>: <reason>` on the same line or the line
-   * above downgrades it under `warn-and-log` and is refused under `deny`.
+   * Finds a matching `@pragma-allow` comment on `at.line` or in a contiguous stack of
+   * `@pragma-allow` lines immediately above it (no blank line or non-allow gap).
+   */
+  findAllow(at: Located, slug: string): AllowComment | undefined {
+    const byLine = this.allowsByFile.get(at.file);
+    if (!byLine) return undefined;
+    for (let line = at.line; line >= 1; line--) {
+      const entry = byLine.get(line);
+      if (entry?.slug === slug) return entry;
+      if (!entry && line < at.line) return undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Records a finding. `// @pragma-allow <slug>: <reason>` on the same line or in a contiguous
+   * stack immediately above downgrades it under `warn-and-log` and is refused under `deny`.
    */
   emit(raw: RawFinding, at: Located, mode: OverrideMode): void {
-    const allow = this.ws.allows.find((a) => a.file === at.file && a.slug === raw.slug && (a.line === at.line || a.line === at.line - 1));
+    const allow = this.findAllow(at, raw.slug);
     const honoured = allow !== undefined && mode === "warn-and-log";
     const suffix = !allow ? "" : honoured ? ` [allowed: ${allow.reason}]` : " [@pragma-allow refused here]";
     const fix = raw.slug in V2_FIXES ? V2_FIXES[raw.slug as keyof typeof V2_FIXES] : SHARED_FIXES[raw.slug as keyof typeof SHARED_FIXES];

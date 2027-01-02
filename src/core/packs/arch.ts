@@ -68,9 +68,9 @@ export const DomainWorker = defineArchetype("DomainWorker", {
 });
 
 export const IngestWorker = defineArchetype("IngestWorker", {
-  summary: "Dedicated webhook ingest Worker: receives one external source, verifies it and terminates on a queue.",
+  summary: "Dedicated ingest Worker: receives one external source, verifies it and terminates on a queue.",
   graph: {
-    ingress: "custom-domain-only",
+    ingress: "custom-domain-if-public",
     vendors: { max: 1 },
     mustTerminateOn: "queue",
     owns: { maxDomains: 1, tenant: "optional", durableObjects: "owned-only" },

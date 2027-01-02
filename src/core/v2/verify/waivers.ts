@@ -30,7 +30,7 @@ export function unusedAllow(ws: V2Workspace, a: AllowComment) {
   const owner = deepestWithin(ws.services, a.file, (s) => s.dir);
   return {
     gate: "G-Manifest", slug: "pragma-allow-unused", service: owner?.name ?? "estate", symbol: a.slug,
-    message: `'@pragma-allow ${a.slug}' matches no finding on its line or the line below it`,
+    message: `'@pragma-allow ${a.slug}' matches no finding on its line or immediately below its stack`,
   } as const;
 }
 
