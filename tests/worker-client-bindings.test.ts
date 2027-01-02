@@ -88,6 +88,20 @@ describe("createWorker client factory bindings match declared targets", () => {
     ]);
   });
 
+  // admits: algorithmic: wiring read only top-level tokens, so an rpcClient call inside a template substitution was never reconciled
+  test("an rpcClient call inside a template substitution is reconciled", () => {
+    const factories = `{ ledger: (env: Env) => Hera.rpcClient(env.LEDGER), billing: (env: Env) => Hera.rpcClient(env.BILLING) }`;
+    const res = verify(worker(factories, "export const peek = (env: Env) => `${Hera.rpcClient(env.OTHER)}`;\n"), { config: null });
+    expect(res.errors.map((f) => `${f.slug}|${f.symbol}`)).toEqual(["arch-declaration-missing|env.OTHER"]);
+  });
+
+  // admits: algorithmic: reading substitutions took a variable inside a computed binding name for the binding itself
+  test("a template that computes a binding name does not turn its variables into bindings", () => {
+    const factories = `{ ledger: (env: Env) => Hera.rpcClient(env.LEDGER), billing: (env: Env) => Hera.rpcClient(env.BILLING) }`;
+    const prefix = "export const a = (env: Env) => Hera.rpcClient(env[`SVC_${env.REGION}`]);\nexport const b = (env: Env) => { const svc = env[`SVC_${env.ZONE}`]; return Hera.rpcClient(svc); };\n";
+    expect(verify(worker(factories, prefix), { config: null }).errors).toEqual([]);
+  });
+
   // admits: algorithmic: without a Worker config, an arbitrary binding name inside a factory fell back to declared.to and passed silently
   test("mismatched or unverified binding name inside a factory fails closed without a Worker config", () => {
     const res = verify(

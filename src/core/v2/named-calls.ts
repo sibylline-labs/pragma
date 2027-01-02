@@ -1,6 +1,7 @@
 /** Where a function is used, found by what a name refers to: renamed, indexed, cast and handed-on uses included. */
 
 import { literalOf, type LexTok } from "../parse/lex";
+import { punct, word } from "../parse/static-value";
 import { Scopes, type Decl, type Span } from "./scopes";
 
 interface NameUse {
@@ -25,8 +26,6 @@ const MODIFIERS = new Set(["async", "static", "public", "private", "protected", 
 /** Tokens a class or interface header may run to. A longer one is not recognised. */
 const MAX_HEADER = 500;
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 const wordIn = (t: LexTok | undefined, set: ReadonlySet<string>): boolean => t?.kind === "ident" && set.has(t.value);
 
 /** Puts the tokens of each `${…}` in the stream, as `(template, …)`, so they are read in the scope around them. */
@@ -237,8 +236,8 @@ export class NamedCalls {
 
 /** Answers whether the name at a position is declared there, so that the `(` after it is not a call. */
 export function declarationsIn(toks: readonly LexTok[]): (pos: number) => boolean {
-  const calls = new NamedCalls(toks, new Scopes(toks), "");
-  return (pos) => calls.declares(pos);
+  let calls: NamedCalls | undefined;
+  return (pos) => (calls ??= new NamedCalls(toks, new Scopes(toks), "")).declares(pos);
 }
 
 /** Could a file with these tokens use `name`? */

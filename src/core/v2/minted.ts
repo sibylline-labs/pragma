@@ -2,7 +2,7 @@
 
 import type { LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
-import { TokenCursor } from "../parse/static-value";
+import { punct, word, TokenCursor } from "../parse/static-value";
 import { relativeModule } from "./modules";
 import { Scopes, type Decl, type Span } from "./scopes";
 
@@ -23,9 +23,6 @@ const KEEPS_VALUE = new Set([
   "tap", "tapError", "tapErrorTag", "tapDefect", "tapCause", "mapError", "withSpan", "withLogSpan", "annotateLogs", "annotateSpans",
   "retry", "timeout", "orDie", "provide", "provideService", "scoped", "delay", "interruptible", "uninterruptible",
 ]);
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 
 export class BrandedNames {
   private readonly toks: readonly LexTok[];

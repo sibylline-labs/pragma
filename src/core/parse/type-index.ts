@@ -5,6 +5,7 @@
  */
 
 import { resolveBoundaryTypeExpr, type BoundaryTypeResolution } from "./boundary-types";
+import { resolveConstant, type ConstantDecl, type ConstantRef } from "./constants";
 import { indexPyFile, resolvePySpecifier } from "./py-index";
 import { objStateSrn } from "./srn-expr";
 import { indexTsFile, type DescriptorAlias } from "./ts-index";
@@ -53,6 +54,7 @@ interface FileTypeTable {
   readonly types?: Map<string, TypeIndexEntry>;
   /** Door constants; null when the file gives two doors one name. */
   readonly doors?: ReadonlyMap<string, string | null>;
+  readonly constants?: ReadonlyMap<string, readonly ConstantDecl[]>;
   readonly imports: readonly FileImport[];
   readonly reExports: readonly FileReExport[];
   readonly localExports: readonly LocalExportAlias[];
@@ -94,6 +96,7 @@ function inferImplicitPyRoots(files: readonly SourceFileInput[]): string[] {
 
 export class WorkspaceTypeIndex {
   private readonly tables = new Map<string, FileTypeTable>();
+  private readonly services = new Map<string, string>();
   private readonly knownFiles: ReadonlySet<string>;
   private readonly pkgEntries: ReadonlyMap<string, string>;
   private readonly tsAliases: readonly { readonly prefix: string; readonly targetDir: string }[];
@@ -106,6 +109,7 @@ export class WorkspaceTypeIndex {
     this.pySourceRoots = [...new Set([...(opts.pySourceRoots ?? []), ...inferImplicitPyRoots(files)])];
     for (const f of files) {
       const norm = normalizePosix(f.path);
+      this.services.set(norm, f.service);
       this.tables.set(norm, f.lang === "py" ? indexPyFile({ ...f, path: norm }) : indexTsFile({ ...f, path: norm }));
     }
     for (const [file, table] of this.tables) for (const alias of table.aliases ?? []) this.addAlias(file, table, alias);
@@ -152,10 +156,17 @@ export class WorkspaceTypeIndex {
     return null;
   }
 
-  /** True when `name` could be a door constant of `file`: an import, or a name two doors share. */
+  /** What the constant `name` was declared as, seen from `line` of `file`. */
+  resolveConstant(file: string, name: string, line: number): ConstantRef {
+    const scope = { table: (f: string) => this.tables.get(f), resolveSpecifier: (f: string, s: string) => this.resolveSpecifier(f, s) };
+    return resolveConstant(scope, normalizePosix(file), name, line);
+  }
+
+  serviceOf = (file: string): string => this.services.get(file) ?? "";
+
+  /** True for a name two doors of `file` share. */
   mayNameDoor(file: string, name: string): boolean {
-    const table = this.tables.get(normalizePosix(file));
-    return table !== undefined && (table.doors?.has(name) === true || table.imports.some((i) => i.local === name.split(".")[0]));
+    return this.tables.get(normalizePosix(file))?.doors?.has(name) === true;
   }
 
   resolveSpecifier(fromFile: string, spec: string): string | null {

@@ -33,6 +33,8 @@ export interface VerifyOptions {
   readonly baseGraph?: GraphV1;
   readonly pinCache?: V1PinCache;
   readonly strict?: boolean;
+  /** Clock for anchor freshness. Defaults to the current time. */
+  readonly nowMs?: number;
 }
 
 export interface VerifyResult {
@@ -67,7 +69,7 @@ export function verifyV1(
   const all: V1Finding[] = [
     ...verifyBoundary(workspace, assembled),
     ...verifyMint(assembled, workspace.parseFindings),
-    ...verifyTrust(assembled),
+    ...verifyTrust(assembled, opts.nowMs),
     ...contractRes.findings,
     ...verifyCoherence(assembled, opts.observations),
   ];

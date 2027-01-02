@@ -5,6 +5,7 @@
  */
 
 import { parseSrn } from "../../contracts/index";
+import { collectConstants, type ConstantDecl } from "./constants";
 import { findPrimitiveCalls, objMember } from "./expr-eval";
 import { readTypeArgs } from "./fn-sig";
 import { lexTs, type LexTok } from "./lex";
@@ -31,6 +32,7 @@ export interface TsFileTypeTable {
   readonly aliases: readonly DescriptorAlias[];
   readonly types: Map<string, TypeIndexEntry>;
   readonly doors: ReadonlyMap<string, string | null>;
+  readonly constants: ReadonlyMap<string, readonly ConstantDecl[]>;
   readonly imports: readonly FileImport[];
   readonly reExports: readonly FileReExport[];
   readonly localExports: readonly LocalExportAlias[];
@@ -67,7 +69,7 @@ export function indexTsFile(file: SourceFileInput): TsFileTypeTable {
   const doors = new Map<string, string | null>();
   const jsDocs = extractJsDocs(file.source);
   const toks = lexTs(file.source, file.path);
-  if (!toks) return { decls, aliases, types, doors, imports: [], reExports: [], localExports: [] };
+  if (!toks) return { decls, aliases, types, doors, constants: new Map(), imports: [], reExports: [], localExports: [] };
   const edges = extractModuleEdges(toks);
 
   let depth = 0;
@@ -124,5 +126,5 @@ export function indexTsFile(file: SourceFileInput): TsFileTypeTable {
     }
   }
 
-  return { decls, aliases, types, doors, ...edges };
+  return { decls, aliases, types, doors, constants: collectConstants(toks), ...edges };
 }

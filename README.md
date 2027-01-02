@@ -115,7 +115,7 @@ Pragma never makes network calls itself, but external trust anchors (`srn:res:..
 }
 ```
 
-With observations supplied, an anchor observed `false` blocks with `trust-anchor-unobserved` (`G-Trust`), an anchor from another environment blocks with `env-anchor-mismatch` (`G-Coherence`), and an anchor with `onStale: "freeze"` that is unobserved, stale or past its TTL blocks with `finance-anchor-frozen` (`G-Freshness`). See [`docs/BOUNDARIES.md#observations`](docs/BOUNDARIES.md#observations).
+With observations supplied, a transition anchor observed `false` blocks with `trust-anchor-unobserved` (`G-Trust`; a declared client or door anchor only warns), a stale declared client or door anchor warns with `trust-anchor-stale`, an anchor from another environment blocks with `env-anchor-mismatch` (`G-Coherence`), and an anchor with `onStale: "freeze"` that is unobserved, stale or past its TTL blocks with `finance-anchor-frozen` (`G-Freshness`). See [`docs/BOUNDARIES.md#observations`](docs/BOUNDARIES.md#observations).
 
 ## How the `1.0.0-alpha1` Graph IR and Pragma 2.0 `pragma.ts` Layer Fit Together
 

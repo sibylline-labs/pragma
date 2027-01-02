@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assembleV1Graph, diffV1Graphs, verifyV1, verifyV2 } from "../src/core/index";
-import type { V1Observations } from "../src/contracts/index";
+import { validateGraphV1, type V1Observations } from "../src/contracts/index";
 import { loadV1Workspace, loadV2Workspace } from "../src/io/index";
 
 const dirs: string[] = [];
@@ -150,6 +150,34 @@ describe("declared anchors in GraphV1", () => {
     expect(g.node(schedule.srn)).toMatchObject(seen);
     expect(g.anchors(MAIL_EDGE)).toEqual({ ...mail, ...seen });
     expect(g.anchors(CRON_EDGE)).toEqual({ ...schedule, ...seen });
+  });
+
+  // admits: integration: an anchor observed false counted as an anchor on the call, so no gate said it was never observed
+  test("an anchor observed false warns on the call it anchors, in both verifiers", () => {
+    const observations: V1Observations = { anchors: [{ srn: mail.srn, observed: false }, { srn: schedule.srn, observed: true }], service_envs: {} };
+    const ws = loadV1Workspace(tree({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED }), { sourceName: "acme" });
+    const assembled = assembleV1Graph(ws, { observations });
+    const result = verifyV1(ws, assembled, { observations });
+    const unobserved = result.findings.filter((f) => f.slug === "trust-anchor-unobserved");
+    expect(unobserved.map((f) => [f.tier, f.file, f.symbol])).toEqual([["warn", "apps/jobs/pragma.ts", expect.any(String)]]);
+    expect(result.errors).toEqual(verifyV1(ws, assembleV1Graph(ws)).errors);
+    expect(validateGraphV1(assembled.graph, observations).filter((f) => f.slug === "trust-anchor-unobserved")).toEqual(unobserved);
+  });
+
+  // admits: integration: an anchor observed true but marked stale or past its TTL raised no finding unless it froze
+  test.each([
+    ["marked stale", { stale: true }, ["warn"]],
+    ["past its TTL", { observed_at: "2027-01-01T00:00:00Z", ttl_seconds: 60 }, ["warn"]],
+    ["inside its TTL", { observed_at: "2027-01-01T00:00:00Z", ttl_seconds: 7200 }, []],
+    ["holding a TTL and no observation time", { ttl_seconds: 60 }, ["warn"]],
+  ])("a call anchor %s is judged in both verifiers", (_, freshness, tiers) => {
+    const nowMs = Date.parse("2027-01-01T01:00:00Z");
+    const observations: V1Observations = { anchors: [{ srn: mail.srn, observed: true, ...freshness }], service_envs: {} };
+    const ws = loadV1Workspace(tree({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED }), { sourceName: "acme" });
+    const assembled = assembleV1Graph(ws, { observations });
+    const stale = verifyV1(ws, assembled, { observations, nowMs }).findings.filter((f) => f.slug === "trust-anchor-stale");
+    expect(stale.map((f) => f.tier)).toEqual(tiers as "warn"[]);
+    expect(validateGraphV1(assembled.graph, observations, nowMs).filter((f) => f.slug === "trust-anchor-stale")).toEqual(stale);
   });
 
   // admits: algorithmic: the source declaration wins the dedupe and source cannot express an anchor, so it would be lost

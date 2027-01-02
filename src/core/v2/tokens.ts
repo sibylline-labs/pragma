@@ -2,10 +2,8 @@
 
 import { literalOf, type LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
-import { TokenCursor } from "../parse/static-value";
+import { punct, TokenCursor } from "../parse/static-value";
 import { declarationsIn } from "./named-calls";
-
-const isPunct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
 
 export interface ImportFact {
   readonly from: string;
@@ -21,8 +19,8 @@ export function importsOf(toks: readonly LexTok[]): readonly ImportFact[] {
     ...edges.reExports.map((e) => ({ from: e.from, names: [e.local], line: e.line })),
   ];
   toks.forEach((t, i) => {
-    if (t.kind !== "ident" || (t.value !== "import" && t.value !== "require") || isPunct(toks[i - 1], ".", "?.")) return;
-    const from = literalOf(isPunct(toks[i + 1], "(") ? toks[i + 2] : t.value === "import" ? toks[i + 1] : undefined);
+    if (t.kind !== "ident" || (t.value !== "import" && t.value !== "require") || punct(toks[i - 1], ".", "?.")) return;
+    const from = literalOf(punct(toks[i + 1], "(") ? toks[i + 2] : t.value === "import" ? toks[i + 1] : undefined);
     if (from !== null) out.push({ from, names: [], line: t.line });
   });
   return out;
@@ -52,7 +50,7 @@ export function callsOf(toks: readonly LexTok[]): readonly CallFact[] {
     if (!c.isPunct("(")) return;
     const chain = [t.value];
     let k = i;
-    while (isPunct(toks[k - 1], ".", "?.") && toks[k - 2]?.kind === "ident") {
+    while (punct(toks[k - 1], ".", "?.") && toks[k - 2]?.kind === "ident") {
       k -= 2;
       chain.unshift(toks[k]!.value);
     }
@@ -69,25 +67,25 @@ function pastCasts(toks: readonly LexTok[], start: number, end: number): number 
   let from = start;
   let k = end;
   for (;;) {
-    if (isPunct(toks[k], "!")) k++;
+    if (punct(toks[k], "!")) k++;
     else if (toks[k]?.kind === "ident" && (toks[k]!.value === "as" || toks[k]!.value === "satisfies")) {
       const c = new TokenCursor(toks, k + 1);
       for (;;) {
         if (c.isPunct("<")) { if (!c.skipAngles()) break; }
         else if (c.isPunct("[") || c.isPunct("{")) c.skipGroup();
-        else if (c.isIdent() || isPunct(c.peek(), ".", "|", "&")) c.pos++;
+        else if (c.isIdent() || punct(c.peek(), ".", "|", "&")) c.pos++;
         else break;
       }
       k = c.pos;
-    } else if (isPunct(toks[k], ")")) {
+    } else if (punct(toks[k], ")")) {
       let depth = 0;
       for (from--; from >= 0; from--) {
-        if (isPunct(toks[from], ")", "]", "}")) depth++;
-        else if (isPunct(toks[from], "(", "[", "{") && depth-- === 0) break;
+        if (punct(toks[from], ")", "]", "}")) depth++;
+        else if (punct(toks[from], "(", "[", "{") && depth-- === 0) break;
       }
       const callee = toks[from - 1];
       if (callee?.kind === "ident" && !["return", "await"].includes(callee.value)) return null;
-      if (isPunct(callee, ")", "]", ">")) return null;
+      if (punct(callee, ")", "]", ">")) return null;
       k++;
     } else return k;
   }
@@ -97,10 +95,10 @@ function pastCasts(toks: readonly LexTok[], start: number, end: number): number 
 export function unwrappedCalls(toks: readonly LexTok[], binding: string, member: string): readonly number[] {
   return toks.flatMap((t, i) => {
     const named = t.kind === "ident" && t.value === binding;
-    const indexed = literalOf(t) === binding && isPunct(toks[i - 1], "[") && isPunct(toks[i + 1], "]");
+    const indexed = literalOf(t) === binding && punct(toks[i - 1], "[") && punct(toks[i + 1], "]");
     if (!named && !indexed) return [];
     const k = pastCasts(toks, i - (indexed ? 1 : 0), i + (indexed ? 2 : 1));
-    return k !== null && isPunct(toks[k], ".", "?.") && toks[k + 1]?.value === member && isPunct(toks[k + 2], "(", "<") ? [t.line] : [];
+    return k !== null && punct(toks[k], ".", "?.") && toks[k + 1]?.value === member && punct(toks[k + 2], "(", "<") ? [t.line] : [];
   });
 }
 

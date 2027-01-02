@@ -54,8 +54,12 @@ An external (`public` or `webhook`) door reaches a non-open internal door, servi
 Fix: require a minted object state from an anchored verifier/transition before this hop, or explicitly declare `open: { because }` if intentionally unauthenticated.
 
 ### trust-anchor-unobserved
-An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations.
-Fix: execute and verify the registered probe for the external anchor before trusting the transition.
+An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations. On a transition this is an error. On an anchor a client or door declares it is a warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`).
+Fix: execute and verify the registered probe for the external anchor before trusting the transition or call.
+
+### trust-anchor-stale
+An external `srn:res:...` trust anchor a client or door declares is marked `stale`, is older than its `ttl_seconds`, or is observed with a TTL and no `observed_at`. A warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`). An anchor observed `false` is `trust-anchor-unobserved` instead.
+Fix: execute the registered probe again and supply the fresh observation.
 
 ### trust-self-forgeable
 A state marked `independent: true` is backed by a boolean `trust_anchors` formula that can be satisfied using only estate-held secrets (for example an `anyOf` branch containing a service-read secret).
@@ -145,8 +149,12 @@ Fix: keep one declaration and delete or rename the other.
 An `@pragma-allow` comment matches no finding on its line or the line below it: the code it excused is gone, or its slug is misspelled. Left in place it would quiet the next finding of that slug there. It is a warning. `pragma lint` reports it; `check`, `diff` and a [browser run](PRAGMA-TS.md#in-the-browser) without a `graph` do not, since they skip some of the checks that could match it.
 Fix: delete the comment, or correct its slug or line.
 
+### srn-kind-invalid
+A source primitive names an SRN of a kind its field does not accept (`accepts: ["srn:svc:pay"]`), or a string that is not an SRN. The value is left out of the graph. A bad `anchor` operand voids the whole anchor, and a transition or mint with a bad `from` or `to` is left out.
+Fix: name an SRN of the kind the field takes: `srn:obj:` for `accepts`, `returns`, `in`, `out`, `from` and `mints` of a transition, `srn:wire:` for `envelope`, `srn:secret:` or `srn:res:` for `anchor`.
+
 ### source-unreadable
-A scanned TypeScript or Python file has an unclosed string, comment or bracket, so none of its declarations could be read. `G-Boundary` reports it as an error. `G-Manifest` also reports a source file governed by a zone or by archetype source rules, and any Python file below a directory with a `pragma.ts`: an error inside a zone and under an archetype with `overrides: { mode: "deny" }`, a warning elsewhere.
+A scanned TypeScript or Python file has an unclosed string, comment or bracket, or mismatched brackets, so none of its declarations could be read. `G-Boundary` reports it as an error. `G-Manifest` also reports a source file governed by a zone or by archetype source rules, and any Python file below a directory with a `pragma.ts`: an error inside a zone and under an archetype with `overrides: { mode: "deny" }`, a warning elsewhere.
 Fix: fix the unbalanced string, comment or bracket so the file can be read statically.
 
 ### arch-vendor-forbidden
@@ -162,8 +170,8 @@ A service holds a key whose category or name prefix its archetype forbids.
 Fix: move the key to a service whose archetype allows it.
 
 ### arch-ingest-must-queue
-A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously.
-Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call.
+A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously outside a queue door.
+Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call. A call made while consuming a queue stays synchronous when the client names that door in `from` ([`mustTerminateOn`](PRAGMA-TS.md#queue-consumer-doors)).
 
 ### arch-declaration-missing
 `pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. `Hera.rpcClient(env.X)` is a call to the service the Worker config binds to `X`; with no such binding it is matched to a declared client by unique key or target service name, and reported as `env.X` when none matches uniquely. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.
@@ -179,6 +187,12 @@ Fix: delete the declaration, or restore the source or Worker config that uses it
 ### arch-client-binding-mismatch
 A client factory in a `Hera.createWorker` `clients` bag calls `rpcClient` or `httpRpcClient` on a binding whose resolved target does not match the service declared for that key in `defineService({ clients })`. When a Worker config binds the name, the config's target service is compared against the declared client's service (`srn:door:<svc>/<door>` matches `srn:svc:<svc>`); without a Worker config, the binding name must uniquely match the declared client's key or target service name rather than falling back to the factory key. Swapped bindings between two declared clients and unverified binding names both report the factory key alongside the actual and declared targets. A service with `planned` set is skipped.
 Fix: wire the client factory to the binding that targets the declared client, or update defineService.
+
+### arch-ingress-forbidden
+
+A Worker config opens a way in that the archetype's `graph.ingress` rule forbids. The rule is read from the config alone, so a door that omits or declares `exposure` does not change it, and neither does having no doors. Under both rules every scope (top level, each env or mode) must state `workers_dev: false` and `preview_urls: false`. `binding-only` also forbids routes and custom domains; `custom-domain-only` requires at least one.
+
+**Fix:** state both flags as `false`, then remove the routes (`binding-only`) or add a route or custom domain (`custom-domain-only`). In `cloudflare.config.ts` the keys are `workersDev`, `previewUrls` and `domains`.
 
 ### arch-isolated-call
 A service has a client to a service it lists in `isolatedFrom`.

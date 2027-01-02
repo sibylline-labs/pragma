@@ -2,7 +2,9 @@
 
 import { literalOf, type LexTok } from "../parse/lex";
 import { logicalWranglerName } from "../parse/wrangler-facts";
-import type { ParsedService, SourceUnit, V2Workspace } from "./ir";
+import { punct, word } from "../parse/static-value";
+import type { ParsedService, V2Workspace } from "./ir";
+import { inlineTemplates } from "./named-calls";
 import { Scopes, type Span } from "./scopes";
 import { callsOf, importsOf } from "./tokens";
 
@@ -41,8 +43,6 @@ const BAG = "clients";
 /** A name in capitals is read as a binding when accessed off a non-type receiver. */
 const BINDING_RE = /^[A-Z][A-Z0-9_]*$/;
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 const inside = (i: number, span: Span): boolean => i >= span.from && i < span.to;
 const flat = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 const targetKey = (to: string): string => (to.startsWith("srn:door:") ? `srn:svc:${to.slice("srn:door:".length).split("/")[0]}` : to);
@@ -165,9 +165,14 @@ class WorkerFile {
   }
 
   /** `env.X` and `env["X"]` in a span, and `x.NAME` where `NAME` is a binding. */
-  refs({ from, to }: Span): readonly BindingRef[] {
+  refs({ from, to }: Span, templates: "read" | "skip" = "read"): readonly BindingRef[] {
     const out: BindingRef[] = [];
     for (let i = from; i < to; i++) {
+      const t = this.toks[i];
+      if (templates === "skip" && t?.kind === "template" && !t.plain) {
+        i = this.scopes.match(i - 1);
+        continue;
+      }
       const indexed = punct(this.toks[i - 1], "[") && punct(this.toks[i + 1], "]") && !punct(this.toks[i - 2], ",", "(", "=", "[");
       const name = word(this.toks[i]) && punct(this.toks[i - 1], ".", "?.") ? this.toks[i]!.value : indexed ? literalOf(this.toks[i]) : null;
       const recv = this.toks[i - 2];
@@ -194,9 +199,12 @@ class WorkerFile {
     return { from, to };
   }
 
-  /** The bindings an `rpcClient` argument names, through one local declaration or destructured name. */
+  /**
+   * The bindings an `rpcClient` argument names, through one local declaration or destructured name.
+   * A template builds a string, so what it reads is not the binding.
+   */
   argument(span: Span): readonly BindingRef[] {
-    const direct = this.refs(span);
+    const direct = this.refs(span, "skip");
     if (direct.length > 0) return direct;
     const inner = this.unwrapArg(span);
     const t = this.toks[inner.from];
@@ -204,7 +212,7 @@ class WorkerFile {
     const d = this.scopes.find(t!.value, inner.from);
     const key = d?.path[d.path.length - 1];
     if (d && key && (this.bindings.has(key) || BINDING_RE.test(key))) return [{ name: key, at: d.at, direct: true }];
-    return (d?.kind === "const" || d?.kind === "variable") && d.path.length === 0 && d.init ? this.refs(d.init) : [];
+    return (d?.kind === "const" || d?.kind === "variable") && d.path.length === 0 && d.init ? this.refs(d.init, "skip") : [];
   }
 
   /** Keys read from the client bag, or `all` when the bag is passed on or indexed by a value. */
@@ -237,7 +245,8 @@ class WorkerFile {
 
 /** Reads the source files of one service. */
 export function wiredClientsOf(ws: V2Workspace, service: ParsedService): WiredClients {
-  const files = ws.sources.filter((s): s is SourceUnit & { toks: readonly LexTok[] } => s.service === service && s.toks !== null);
+  // Call positions index into these tokens, so every reader of a file takes the same stream.
+  const files = ws.sources.flatMap((s) => (s.service === service && s.toks !== null ? [{ path: s.path, toks: inlineTemplates(s.toks) }] : []));
   const wired = files.some(({ toks }) => {
     const names = aliased(toks, ["createWorker"]);
     return callsOf(toks).some((c) => names.has(c.chain[c.chain.length - 1]!));

@@ -17,6 +17,7 @@ import type {
 import { extractTsPrimitives, type TsFileExtractResult } from "./primitives";
 import { extractPyPrimitives } from "./python";
 import { mergeRouterBindings, type ParsedRouterBinding } from "./router-bindings";
+import { srnKindChecker } from "./srn-kinds";
 import { WorkspaceTypeIndex, type SourceFileInput, type TypeIndexOptions } from "./type-index";
 
 export { buildServiceInfraFacts, deriveClientVia, type ServiceInfraFacts } from "./infra";
@@ -95,14 +96,15 @@ export function parseV1Sources(
     if (extracted.findings) parseFindings.push(...extracted.findings);
   }
 
+  const kinds = srnKindChecker(parseFindings);
   return {
     source: opts.source ?? "local",
     services: [...serviceSet].sort(),
-    objects,
+    objects: objects.map(kinds.object),
     envelopes,
-    transitions,
-    doors: mergeRouterBindings(doors, routers, parseFindings),
-    clients,
+    transitions: transitions.flatMap(kinds.transition),
+    doors: mergeRouterBindings(doors.map(kinds.door), routers, parseFindings),
+    clients: clients.flatMap(kinds.client),
     reads,
     infraByService,
     infraConfigs: opts.infraConfigs,

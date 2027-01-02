@@ -1,7 +1,7 @@
 /** Whether the input a `Hera.rpcMethod` call decodes is an open `Schema.Struct`, which drops a key it does not declare. */
 
 import type { LexTok } from "../parse/lex";
-import { TokenCursor } from "../parse/static-value";
+import { punct, word, TokenCursor } from "../parse/static-value";
 import type { HandlerMethod } from "./handler-classes";
 import type { Modules, SourceFile } from "./modules";
 import type { Span } from "./scopes";
@@ -9,9 +9,6 @@ import type { Span } from "./scopes";
 const RPC_METHOD = "rpcMethod";
 /** Declarations followed from one `input`. */
 const MAX_DEPTH = 12;
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 
 /** Line of each `input` in the method that is an open struct at its outermost level. */
 export function openInputs(modules: Modules, { file, body }: HandlerMethod): readonly number[] {
@@ -48,16 +45,15 @@ function isOpen(modules: Modules, file: SourceFile, span: Span, depth: number): 
   const called = c.isPunct("(");
   const callee = toks[last]!.value;
   const root = scopes.find(toks[from]!.value, from);
-  const library = !root || (root.imported !== undefined && !modules.declOf(file, root.name, from));
+  const member = last > from ? toks[from + 2]!.value : undefined;
+  const target = modules.declOf(file, toks[from]!.value, from, member);
+  // A namespace root stays a library even when its member resolves: `S.Struct` must not follow the repository's `Struct`.
+  const library = !root || (root.imported !== undefined && (root.imported.name === "*" || !target));
   if (called && library && callee === "Struct") return true;
   if (called && library && callee === "Union") {
     const open = punct(toks[c.pos + 1], "[") ? c.pos + 1 : c.pos;
     return scopes.parts(open + 1, scopes.match(open)).some((part) => isOpen(modules, file, part, depth + 1));
   }
-  const member = last > from ? toks[from + 2]!.value : undefined;
-  const target = root?.imported?.name === "*" && member !== undefined
-    ? modules.exported(file.path, root.imported.from, member)
-    : modules.declOf(file, toks[from]!.value, from);
   if (!target || target.decl.kind === "param") return false;
   const { decl } = target;
   const fn = target.file.scopes.fnBody(decl.at);

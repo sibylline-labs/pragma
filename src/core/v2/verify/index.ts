@@ -8,6 +8,7 @@ import { verifyAstGrep, type AstGrepHit } from "./ast-grep";
 import { verifyAuthority, verifyAuthorityMonotonic } from "./authority";
 import { VerifyContext } from "./context";
 import { verifyHandlers } from "./handlers";
+import { verifyIngressRules } from "./ingress";
 import { verifyManifest, verifyResolved } from "./manifest";
 import { collectObligations } from "./obligations";
 import { verifyDurableReconcile, verifyReconcile } from "./reconcile";
@@ -58,6 +59,7 @@ export function verifyV2(ws: V2Workspace, opts: VerifyV2Options = {}): VerifyV2R
   const ctx = new VerifyContext(ws, opts.observations, opts.nowMs ?? Date.now(), opts.graph);
   verifyManifest(ctx);
   verifyTopology(ctx);
+  verifyIngressRules(ctx);
   if (opts.graph) verifyReconcile(ctx);
   verifyDurableReconcile(ctx);
   verifyOwnership(ctx);

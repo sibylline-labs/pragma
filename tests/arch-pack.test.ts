@@ -9,7 +9,7 @@ const errors = (changes: Changes) =>
 
 const GATEWAY_CONFIG = (extra: string) => `
 import { bindings, defineConfig } from "cf/config";
-export default defineConfig({ worker: { name: "olympus-gateway", env: {
+export default defineConfig({ worker: { name: "olympus-gateway", domains: ["api.olympus.test"], workersDev: false, previewUrls: false, env: {
   GOLFER_PUBLIC: bindings.worker({ worker: "olympus-golfer", exportName: "GolferPublicEntrypoint" }),
   ${extra}
 } } });`;
@@ -33,7 +33,7 @@ describe("shipped architecture pack", () => {
     ["Logfire key and object dropped into the org plane", { "apps/accounts/pragma.ts": [["[OrgAccount]", "[OrgAccount, LogfireAlert]"], ["SESSION_SIGNING_KEY", "LOGFIRE_WEBHOOK_KEY"]] }, ["olympus-accounts:arch-ownership-violation", "olympus-ingest-logfire:arch-ownership-conflict", "olympus-accounts:arch-key-forbidden"]],
     ["vendor folded into the inference service", { "apps/agents/pragma.ts": [["srn:res:anthropic/service/anthropic", "srn:res:linear/service/linear"]] }, ["olympus-agents:arch-vendor-forbidden"]],
     ["ingest worker calling a service synchronously", { "apps/ingest-logfire/pragma.ts": [['to: "srn:res:cloudflare/queue/events", via: "queue:push"', 'to: "srn:door:olympus-accounts/rpc", via: "binding"']] }, ["olympus-ingest-logfire:arch-ingest-must-queue"]],
-    ["foreign Durable Object bound", { "apps/scoring/cloudflare.config.ts": `import { bindings, defineConfig } from "cf/config";\nexport default defineConfig({ worker: { name: "olympus-scoring", env: { GOLFER_INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }), X: bindings.durableObject({ worker: "olympus-checks", exportName: "ChecksTenant" }), ScoringTenant: bindings.durableObject({ worker: "olympus-scoring", exportName: "ScoringTenant" }) } } });` }, ["olympus-scoring:arch-do-ownership-violation"]],
+    ["foreign Durable Object bound", { "apps/scoring/cloudflare.config.ts": `import { bindings, defineConfig } from "cf/config";\nexport default defineConfig({ worker: { name: "olympus-scoring", workersDev: false, previewUrls: false, env: { GOLFER_INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }), X: bindings.durableObject({ worker: "olympus-checks", exportName: "ChecksTenant" }), ScoringTenant: bindings.durableObject({ worker: "olympus-scoring", exportName: "ScoringTenant" }) } } });` }, ["olympus-scoring:arch-do-ownership-violation"]],
     ["raw Durable Object lookup", { "apps/checks/src/store.ts": "export const t = (env: Env, id: string) => env.ChecksTenant.get(id);" }, ["olympus-checks:arch-wrapper-required"]],
     ["raw Durable Object lookup inside a template", { "apps/checks/src/store.ts": "export const t = (env: Env, id: string) => `stub ${env.ChecksTenant.get(id)}`;" }, ["olympus-checks:arch-wrapper-required"]],
     ["restricted entrypoint bound by a caller off its allowlist", { "apps/gateway/cloudflare.config.ts": GATEWAY_CONFIG('INBOX: bindings.worker({ worker: "olympus-golfer", exportName: "GolferInboxEntrypoint" }),') }, ["olympus-gateway:arch-entrypoint-caller-denied"]],
