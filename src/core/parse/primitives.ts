@@ -52,6 +52,13 @@ const CLIENT_CALLEES = new Set(["defineClient", "bffClient", "rpcBoundary", "que
 const EXPOSURES = new Set<V1DoorExposure>(["public", "webhook", "binding", "queue", "cron"]);
 const IMPACT_FLOORS = new Set<V1ImpactFloor>(["U0", "U1", "U2", "U3"]);
 
+/** A type parameter of a generic factory names no envelope until the factory is called. */
+function isTypeParameter(source: string, name: string): boolean {
+  if (!/^[\w$]+$/.test(name)) return false;
+  const n = name.replace(/\$/g, "\\$");
+  return new RegExp(`(?:\\b(?:function|class|type|interface)\\s+[\\w$]*\\s*<[^()=]*\\b${n}\\b|<\\s*(?:const\\s+)?${n}\\s+extends\\b)`).test(source);
+}
+
 export interface TsFileExtractResult {
   readonly objects: ParsedObjectDecl[];
   readonly envelopes: ParsedEnvelopeDecl[];
@@ -200,6 +207,14 @@ export function extractTsPrimitives(
       const pin = strVal(objMember(cfg, "pin"));
       const binding = strVal(objMember(cfg, "binding"));
       const envelope = authoredEnv ?? extracted.derivedEnv;
+      const typeArg = c.curried ? c.typeArgs[0] : undefined;
+      if (!envelope && typeArg && !isTypeParameter(file.source, typeArg)) {
+        findings.push({
+          gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "warn", file: file.path, line: c.line, symbol: c.symbol || c.callee,
+          message: `Cannot resolve envelope type argument '${typeArg}', so this client carries no envelope`,
+          fix: "Pass `typeof <defineEnvelope constant>`, a wire type or a quoted srn:wire: SRN",
+        });
+      }
       clients.push({
         from, to, service: file.service, file: file.path, line: c.line, symbol: c.symbol || c.callee,
         primitive: c.callee, ...(authoredVia ? { authoredVia } : {}), ...(binding ? { binding } : {}),

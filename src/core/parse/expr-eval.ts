@@ -3,6 +3,7 @@
  * Never evaluates or imports target code. Zero I/O.
  */
 
+import { bindingSymbolBefore } from "./constants";
 import { literalOf, type LexTok } from "./lex";
 import { TokenCursor } from "./static-value";
 import { readFnParams, readTypeArgs, readTypeText, type FnParamSig } from "./fn-sig";
@@ -246,13 +247,6 @@ function readObjExpr(c: TokenCursor): StaticExpr {
   }
   if (c.isPunct("}")) c.pos++;
   return { t: "obj", members, line };
-}
-
-function bindingSymbolBefore(toks: readonly LexTok[], at: number): string {
-  const a = toks[at - 1];
-  const b = toks[at - 2];
-  if (a?.kind === "punct" && (a.value === "=" || a.value === ":") && b?.kind === "ident") return b.value;
-  return "";
 }
 
 /** Find all bare or qualified (`HeraV1.defineDoor(...)`) calls to named primitives. */

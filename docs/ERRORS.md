@@ -137,8 +137,12 @@ Fix: keep one declaration and delete or rename the other.
 An `@pragma-allow` comment matches no finding on its line or the line below it: the code it excused is gone, or its slug is misspelled. Left in place it would quiet the next finding of that slug there. It is a warning. `pragma lint` reports it; `check`, `diff` and a [browser run](PRAGMA-TS.md#in-the-browser) without a `graph` do not, since they skip some of the checks that could match it.
 Fix: delete the comment, or correct its slug or line.
 
+### srn-kind-invalid
+A source primitive names an SRN of a kind its field does not accept (`accepts: ["srn:svc:pay"]`), or a string that is not an SRN. The value is left out of the graph. A bad `anchor` operand voids the whole anchor, and a transition or mint with a bad `from` or `to` is left out.
+Fix: name an SRN of the kind the field takes: `srn:obj:` for `accepts`, `returns`, `in`, `out`, `from` and `mints` of a transition, `srn:wire:` for `envelope`, `srn:secret:` or `srn:res:` for `anchor`.
+
 ### source-unreadable
-A scanned TypeScript or Python file has an unclosed string, comment or bracket, so none of its declarations could be read. `G-Boundary` reports it as an error. `G-Manifest` also reports a source file governed by a zone or by archetype source rules, and any Python file below a directory with a `pragma.ts`: an error inside a zone and under an archetype with `overrides: { mode: "deny" }`, a warning elsewhere.
+A scanned TypeScript or Python file has an unclosed string, comment or bracket, or mismatched brackets, so none of its declarations could be read. `G-Boundary` reports it as an error. `G-Manifest` also reports a source file governed by a zone or by archetype source rules, and any Python file below a directory with a `pragma.ts`: an error inside a zone and under an archetype with `overrides: { mode: "deny" }`, a warning elsewhere.
 Fix: fix the unbalanced string, comment or bracket so the file can be read statically.
 
 ### arch-vendor-forbidden

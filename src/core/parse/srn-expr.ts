@@ -103,16 +103,19 @@ export function resolveObjOrStr(e: StaticExpr | undefined, file: string, idx: Wo
 /** Resolve a wire-envelope string SRN, a `@pragma:wire` / `defineEnvelope` symbol, or its `.id`. */
 export function resolveWireOrStr(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): string | undefined {
   const literal = srnVal(e);
-  if (literal !== undefined) return isSrnKind(literal, "wire") ? literal : undefined;
+  if (literal !== undefined) return literal;
   if (e?.t !== "ident") return undefined;
   return symbolSrn(e.name, "wire", file, idx) ?? (e.name.endsWith(".id") ? symbolSrn(e.name.slice(0, -".id".length), "wire", file, idx) : undefined);
 }
 
-/** Resolve the envelope type argument of a curried client: `typeof Env` or a quoted wire SRN. */
+/** Resolve a curried client's envelope type argument: `typeof Env`, a quoted wire SRN, `EnvelopeOf` or a wire type. */
 export function resolveWireTypeArg(typeArg: string | undefined, file: string, idx: WorkspaceTypeIndex): string | undefined {
-  const [, name, literal] = /^(?:typeof ([\w$.]+)|"([^"]+)")$/.exec(typeArg ?? "") ?? [];
+  const [, name, literal, type] =
+    /^(?:(?:[\w$.]*EnvelopeOf<)?typeof ([\w$.]+)(?:,.*)?|"([^"]+)"|([\w$.]+)(?:<.*>)?)$/.exec(typeArg ?? "") ?? [];
   if (name) return symbolSrn(name, "wire", file, idx);
-  return literal && isSrnKind(literal, "wire") ? literal : undefined;
+  if (literal) return isSrnKind(literal, "wire") ? literal : undefined;
+  const res = type ? idx.resolveSymbol(file, type, "type") : undefined;
+  return res?.ok && res.entry.kind === "wire" ? res.entry.srn : undefined;
 }
 
 export function readSrnList(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): string[] | undefined {
