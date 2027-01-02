@@ -20,7 +20,7 @@ import { expandMembers, readByName, readHandlerMap } from "./by-name";
 import { ownerSlug, srnVal, strVal } from "./srn-expr";
 import type { WorkspaceTypeIndex } from "./type-index";
 
-export { readSrnList, resolveObjOrStr, resolveWireOrStr, strVal } from "./srn-expr";
+export { resolveObjOrStr, resolveWireOrStr, strVal } from "./srn-expr";
 
 const KNOWN_VIA_SET = new Set<string>(V1_KNOWN_VIAS);
 
@@ -150,10 +150,8 @@ export function extractBoundaryMethods(
   const envSet = new Set<string>();
   const symbol = call.symbol || call.callee;
   const map = readHandlerMap(methodsObj, file, call.line, symbol, idx, findings);
-  const targetObj0 = map.expr;
-  const targetObj =
-    targetObj0?.t === "obj" ? targetObj0 : targetObj0?.t === "fn" && targetObj0.body?.t === "obj" ? targetObj0.body : undefined;
-  if (!targetObj) return { inObjs: [], outObjs: [] };
+  const targetObj = map.expr;
+  if (targetObj?.t !== "obj") return { inObjs: [], outObjs: [] };
 
   for (const m of expandMembers(targetObj, map.file, symbol, idx, findings)) {
     const member = readByName(m.value, m.file, m.line, symbol, idx, findings);

@@ -7,7 +7,9 @@
  */
 
 import { parseSrn } from "../../contracts/index";
+import type { ConstantDecl } from "./constants";
 import { objMember } from "./expr-eval";
+import { collectPyConstants } from "./py-constants";
 import type { FileImport, FileReExport, LocalExportAlias } from "./module-edges";
 import { PyCursor, readPyCallConfig } from "./py-expr";
 import { lexPy, type PyTok } from "./py-lex";
@@ -19,6 +21,7 @@ export interface PyFileTypeTable {
   readonly imports: readonly FileImport[];
   readonly reExports: readonly FileReExport[];
   readonly localExports: readonly LocalExportAlias[];
+  readonly constants?: ReadonlyMap<string, readonly ConstantDecl[]>;
 }
 
 function normalizePosix(p: string): string {
@@ -212,7 +215,7 @@ export function indexPyFile(file: SourceFileInput): PyFileTypeTable {
       }
     }
   }
-  return { decls, imports, reExports, localExports };
+  return { decls, imports, reExports, localExports, constants: collectPyConstants(toks) };
 }
 
 /** Resolve a Python import specifier (relative `.foo` / `..bar` or dotted package path) against known workspace files. */

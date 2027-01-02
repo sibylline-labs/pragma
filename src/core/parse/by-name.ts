@@ -45,11 +45,23 @@ export function readByName(
   return held && held !== "unresolved" ? held : { expr: undefined, file };
 }
 
-/** `readByName` for a whole handler map, where a ternary, `??` or factory call hides every handler. */
+/** What a route factory returns, or `undefined` when its block chooses at run time. */
+function factoryResult(fn: Extract<StaticExpr, { t: "fn" }>): StaticExpr | undefined {
+  return fn.body ?? fn.block?.result;
+}
+
+/** `readByName` for a whole handler map, where a ternary, `??`, factory call or unreadable factory hides every handler. */
 export function readHandlerMap(...args: Parameters<typeof readByName>): ReturnType<typeof readByName> {
-  const map = readByName(...args);
-  if (map.expr?.t === "opaque" || map.expr?.t === "call") {
-    const [, file, line, symbol, , findings] = args;
+  let map = readByName(...args);
+  const [, , line, symbol, idx, findings] = args;
+  if (map.expr?.t === "fn") {
+    const result = factoryResult(map.expr);
+    map = result?.t === "ident"
+      ? readByName(result, map.file, result.line, symbol, idx, findings)
+      : { expr: result ?? { t: "opaque", line }, file: map.file };
+  }
+  if (map.expr?.t === "opaque" || map.expr?.t === "call" || map.expr?.t === "fn") {
+    const file = args[1];
     unread({ file, line, symbol, findings }, "Cannot read the handler map statically, so its handlers were not checked", "Write the handler map in place, or pass a constant by name");
   }
   return map;
@@ -57,25 +69,51 @@ export function readHandlerMap(...args: Parameters<typeof readByName>): ReturnTy
 
 export type PlacedMember = StaticObjMember & { readonly key: string; readonly file: string };
 
-/** An object's keyed members with its spreads expanded; a later key wins, as at run time. */
+/** An object's keyed and computed members with its spreads expanded; a later key wins, as at run time. */
 export function expandMembers(
   obj: Extract<StaticExpr, { t: "obj" }>,
   file: string,
   symbol: string,
   idx: WorkspaceTypeIndex,
   findings: V1Finding[],
+  read = readHandlerMap,
   depth = 0,
 ): PlacedMember[] {
   const out = new Map<string, PlacedMember>();
   for (const m of obj.members) {
-    if (m.key) out.set(m.key, { ...m, key: m.key, file });
+    const key = m.key ?? m.computed;
+    if (key !== undefined) out.set(key, { ...m, key, file });
     else if (m.value.t === "opaque" && m.value.spread && depth < MAX_SPREADS) {
-      const held = readHandlerMap(m.value.spread, file, m.line, symbol, idx, findings);
+      const held = read(m.value.spread, file, m.line, symbol, idx, findings);
       if (held.expr?.t !== "obj") continue;
-      for (const inner of expandMembers(held.expr, held.file, symbol, idx, findings, depth + 1)) out.set(inner.key, inner);
+      for (const inner of expandMembers(held.expr, held.file, symbol, idx, findings, read, depth + 1)) out.set(inner.key, inner);
     }
   }
   return [...out.values()];
+}
+
+const readSpreadConfig: typeof readHandlerMap = (expr, file, line, symbol, idx, findings) => {
+  const held = readByName(expr, file, line, symbol, idx, []);
+  // An unresolved name reads as nothing; a parameter does too, and stays quiet.
+  const unresolved = expr?.t === "ident" && idx.resolveConstant(file, expr.name, line) === "unresolved";
+  if (unresolved || (held.expr && held.expr.t !== "obj" && held.expr.t !== "null")) {
+    unread({ file, line, symbol, findings }, "Cannot read a spread in this declaration statically, so the fields it sets were not checked", "Write the fields in place, or spread a constant object");
+  }
+  return held;
+};
+
+export interface PlacedConfig {
+  readonly cfg: StaticExpr | undefined;
+  /** Where the names written in field `key` resolve. */
+  readonly at: (key: string) => string;
+}
+
+/** A primitive's config object with its spreads expanded, as if the fields were written in place. */
+export function readConfig(expr: StaticExpr | undefined, { file, symbol, idx, findings }: ReadSite): PlacedConfig {
+  if (expr?.t !== "obj" || !expr.members.some((m) => m.value.t === "opaque" && m.value.spread)) return { cfg: expr, at: () => file };
+  const members = expandMembers(expr, file, symbol, idx, findings, readSpreadConfig);
+  const files = new Map(members.map((m) => [m.key, m.file]));
+  return { cfg: { ...expr, members }, at: (key) => files.get(key) ?? file };
 }
 
 export interface PlacedExpr {

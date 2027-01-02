@@ -117,16 +117,3 @@ export function resolveWireTypeArg(typeArg: string | undefined, file: string, id
   const res = type ? idx.resolveSymbol(file, type, "type") : undefined;
   return res?.ok && res.entry.kind === "wire" ? res.entry.srn : undefined;
 }
-
-export function readSrnList(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): string[] | undefined {
-  if (!e) return undefined;
-  if (e.t === "arr") {
-    return e.items.flatMap((item) => {
-      const v = resolveObjOrStr(item, file, idx);
-      return v ? [v] : [];
-    });
-  }
-  const one = resolveObjOrStr(e, file, idx);
-  if (one !== undefined) return [one];
-  return e.t === "ident" ? [] : undefined;
-}

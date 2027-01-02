@@ -6,7 +6,7 @@
 import type { V1Finding } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
 import type { ParsedDoorDecl } from "./ir";
-import { readByName } from "./by-name";
+import { readByName, readConfig } from "./by-name";
 import { extractBoundaryMethods } from "./primitive-helpers";
 import { doorSrnOf } from "./srn-expr";
 import type { SourceFileInput, WorkspaceTypeIndex } from "./type-index";
@@ -21,15 +21,26 @@ export interface ParsedRouterBinding {
   readonly envelope?: string;
 }
 
+/** True when a factory's returned value is a table of handlers, not one handler's response. */
+function isTable(value: StaticExpr, file: string, idx: WorkspaceTypeIndex): boolean {
+  const held = value.t === "ident" ? idx.resolveConstant(file, value.name, value.line) : null;
+  const table = held && held !== "unresolved" ? held.expr : value;
+  return table.t === "obj" && table.members.some((m) => {
+    if (m.value.t === "obj") return objMember(m.value, "handler") !== undefined;
+    const named = m.value.t === "ident" ? idx.resolveConstant(file, m.value.name, m.value.line) : null;
+    return m.value.t === "fn" || (named !== null && named !== "unresolved" && named.expr.t === "fn");
+  });
+}
+
 /** A lone typed handler reads as a map of one. A route table is typed by its schemas and is left alone. */
-function handlerMap(e: StaticExpr | undefined): StaticExpr | undefined {
-  if (e?.t !== "fn" || e.body?.t === "obj") return e;
+function handlerMap(e: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): StaticExpr | undefined {
+  if (e?.t !== "fn" || e.body?.t === "obj" || e.block?.returned.some((v) => isTable(v, file, idx))) return e;
   return { t: "obj", members: [{ key: "handler", shorthand: false, value: e, line: e.line }], line: e.line };
 }
 
 export function readRouterBinding(
   call: PrimitiveCallSite,
-  { path: file, service }: SourceFileInput,
+  { path: file }: SourceFileInput,
   idx: WorkspaceTypeIndex,
   findings: V1Finding[],
 ): ParsedRouterBinding | null {
@@ -46,14 +57,16 @@ export function readRouterBinding(
   }
   if (target?.t !== "ident" && !inPlace) return null;
   const name = target.t === "ident" ? target.name : target.callee;
-  let door = inPlace ? doorSrnOf(objMember(target.args[0], "door"), service) : idx.resolveDoor(file, name);
+  const doorOf = (config: StaticExpr | undefined, at: string): string | null =>
+    doorSrnOf(objMember(readConfig(config, { file: at, line: call.line, symbol, idx, findings: [] }).cfg, "door"), idx.serviceOf(at));
+  let door = inPlace ? doorOf(target.args[0], file) : idx.resolveDoor(file, name);
   // A name two doors share stays unresolved: neither may take the handlers.
   if (!door && !inPlace && !idx.mayNameDoor(file, name)) {
     const held = idx.resolveConstant(file, name, call.line);
     // A parameter or `this.env` is not a constant anyone declared, so there is no door to look for.
     if (held === null) return null;
     if (held && held !== "unresolved" && held.expr.t === "call" && /(?:^|\.)defineDoor$/.test(held.expr.callee)) {
-      door = doorSrnOf(objMember(held.expr.args[0], "door"), idx.serviceOf(held.file));
+      door = doorOf(held.expr.args[0], held.file);
     }
   }
   if (!door) {
@@ -63,7 +76,7 @@ export function readRouterBinding(
     );
   }
   const map = readByName(call.args[1], file, call.line, symbol, idx, findings);
-  const types = extractBoundaryMethods(call, handlerMap(map.expr), map.file, idx, undefined, findings);
+  const types = extractBoundaryMethods(call, handlerMap(map.expr, map.file, idx), map.file, idx, undefined, findings);
   return {
     door, file, line: call.line, symbol, in: types.inObjs, out: types.outObjs,
     ...(types.derivedEnv ? { envelope: types.derivedEnv } : {}),

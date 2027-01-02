@@ -6,8 +6,11 @@
 import { bindingSymbolBefore } from "./constants";
 import { literalOf, type LexTok } from "./lex";
 import { readMemberPath, TokenCursor } from "./static-value";
+import { readFnBlock, type FnBlock } from "./fn-block";
+import { readObjExpr } from "./obj-expr";
 import { readFnParams, readTypeArgs, readTypeText, type FnParamSig } from "./fn-sig";
 
+export type { FnBlock } from "./fn-block";
 export type { FnParamSig } from "./fn-sig";
 
 export type StaticExpr =
@@ -18,7 +21,7 @@ export type StaticExpr =
   | { readonly t: "ident"; readonly name: string; readonly line: number }
   | { readonly t: "arr"; readonly items: readonly StaticExpr[]; readonly line: number }
   | { readonly t: "obj"; readonly members: readonly StaticObjMember[]; readonly line: number }
-  | { readonly t: "fn"; readonly params: readonly FnParamSig[]; readonly returnType: string | null; readonly body?: StaticExpr; readonly line: number }
+  | { readonly t: "fn"; readonly params: readonly FnParamSig[]; readonly returnType: string | null; readonly body?: StaticExpr; readonly block?: FnBlock; readonly line: number }
   | {
       readonly t: "call";
       readonly callee: string;
@@ -34,6 +37,8 @@ export interface StaticObjMember {
   readonly shorthand: boolean;
   readonly value: StaticExpr;
   readonly line: number;
+  /** The source of a `[x]` key that is not a literal; `key` is then null. */
+  readonly computed?: string;
 }
 
 export interface PrimitiveCallSite {
@@ -61,9 +66,11 @@ function isNewStatement(c: TokenCursor): boolean {
   return t !== undefined && prev !== undefined && t.line > prev.line && t.kind === "ident" && STATEMENT_WORDS.has(t.value);
 }
 
-function skipFnBody(c: TokenCursor): void {
-  if (c.isPunct("{")) c.skipGroup();
-  else c.skipUntil(VALUE_END);
+/** Moves past a function body, reading what a block one returns. */
+function skipFnBody(c: TokenCursor): { readonly block?: FnBlock } {
+  if (c.isPunct("{")) return { block: readFnBlock(c) };
+  c.skipUntil(VALUE_END);
+  return {};
 }
 
 function tryReadFn(c: TokenCursor): StaticExpr | null {
@@ -80,8 +87,7 @@ function tryReadFn(c: TokenCursor): StaticExpr | null {
   if (!isFunctionKw && c.peek()?.kind === "ident" && c.peek(1)?.kind === "punct" && c.peek(1)!.value === "=>") {
     const paramName = c.peek()!.value;
     c.pos += 2;
-    skipFnBody(c);
-    return { t: "fn", params: [{ name: paramName, typeText: null, line }], returnType: null, line };
+    return { t: "fn", params: [{ name: paramName, typeText: null, line }], returnType: null, ...skipFnBody(c), line };
   }
   if (!c.isPunct("(")) { c.pos = start; return null; }
   const params = readFnParams(c);
@@ -90,18 +96,18 @@ function tryReadFn(c: TokenCursor): StaticExpr | null {
   if (!isFunctionKw && c.isPunct("=>")) {
     c.pos++;
     let body: StaticExpr | undefined;
+    let rest: { readonly block?: FnBlock } = {};
     if (c.isPunct("(") && c.peek(1)?.kind === "punct" && c.peek(1)!.value === "{") {
       c.pos++;
       body = readExpr(c);
       if (c.isPunct(")")) c.pos++;
     } else {
-      skipFnBody(c);
+      rest = skipFnBody(c);
     }
-    return { t: "fn", params, returnType, ...(body ? { body } : {}), line };
+    return { t: "fn", params, returnType, ...(body ? { body } : {}), ...rest, line };
   }
   if (isFunctionKw && c.isPunct("{")) {
-    c.skipGroup();
-    return { t: "fn", params, returnType, line };
+    return { t: "fn", params, returnType, block: readFnBlock(c), line };
   }
   c.pos = start;
   return null;
@@ -120,7 +126,7 @@ export function readExprArgs(c: TokenCursor): StaticExpr[] {
 }
 
 /** At `...`: the operand, kept so a constant it names can be expanded. */
-function readSpread(c: TokenCursor): StaticExpr {
+export function readSpread(c: TokenCursor): StaticExpr {
   const line = c.peek()!.line;
   c.pos++;
   const spread = readExpr(c);
@@ -192,65 +198,6 @@ export function readExpr(c: TokenCursor): StaticExpr {
     return { t: "opaque", line };
   }
   return value;
-}
-
-function readObjExpr(c: TokenCursor): StaticExpr {
-  const line = c.peek()!.line;
-  c.pos++;
-  const members: StaticObjMember[] = [];
-  while (c.peek() !== undefined && !c.isPunct("}")) {
-    if (c.isPunct(",")) { c.pos++; continue; }
-    const k = c.peek()!;
-    if (k.kind === "punct" && k.value === "...") {
-      members.push({ key: null, shorthand: false, value: readSpread(c), line: k.line });
-      continue;
-    }
-    if (k.kind === "punct" && k.value === "[") {
-      const litKey = c.peek(2)?.kind === "punct" && c.peek(2)!.value === "]" ? literalOf(c.peek(1)) : null;
-      c.skipGroup();
-      if (litKey !== null && c.isPunct(":")) {
-        c.pos++;
-        members.push({ key: litKey, shorthand: false, value: readExpr(c), line: k.line });
-        if (!c.isPunct(",") && !c.isPunct("}")) c.skipUntil(VALUE_END);
-        continue;
-      }
-      if (c.isPunct(":")) c.pos++;
-      c.skipUntil(VALUE_END);
-      members.push({ key: null, shorthand: false, value: { t: "opaque", line: k.line }, line: k.line });
-      continue;
-    }
-    if (k.kind === "ident" && k.value === "async" && c.peek(1)?.kind === "ident" && (c.peek(2)?.value === "(" || c.peek(2)?.value === "<")) {
-      c.pos++;
-    }
-    const keyTok = c.peek()!;
-    const key = keyTok.kind === "ident" || keyTok.kind === "number" ? keyTok.value : literalOf(keyTok);
-    c.pos++;
-    if (key !== null && (c.isPunct(",") || c.isPunct("}"))) {
-      members.push({ key, shorthand: true, value: { t: "ident", name: key, line: keyTok.line }, line: keyTok.line });
-      continue;
-    }
-    if (key !== null && c.isPunct(":")) {
-      c.pos++;
-      members.push({ key, shorthand: false, value: readExpr(c), line: keyTok.line });
-      if (!c.isPunct(",") && !c.isPunct("}")) c.skipUntil(VALUE_END);
-      continue;
-    }
-    if (key !== null && (c.isPunct("(") || c.isPunct("<"))) {
-      if (c.isPunct("<")) c.skipAngles();
-      if (c.isPunct("(")) {
-        const params = readFnParams(c);
-        let returnType: string | null = null;
-        if (c.isPunct(":")) { c.pos++; returnType = readTypeText(c, new Set(["{", ",", "}"])) || null; }
-        if (c.isPunct("{")) c.skipGroup();
-        members.push({ key, shorthand: false, value: { t: "fn", params, returnType, line: keyTok.line }, line: keyTok.line });
-        continue;
-      }
-    }
-    c.skipUntil(VALUE_END);
-    members.push({ key, shorthand: false, value: { t: "opaque", line: keyTok.line }, line: keyTok.line });
-  }
-  if (c.isPunct("}")) c.pos++;
-  return { t: "obj", members, line };
 }
 
 /** Find all bare or qualified (`HeraV1.defineDoor(...)`) calls to named primitives. */

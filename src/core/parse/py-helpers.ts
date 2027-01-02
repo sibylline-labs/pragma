@@ -12,6 +12,7 @@ import {
   type V1Finding,
   type V1ImpactFloor,
 } from "../../contracts/index";
+import { expandList, readSrnField, type ReadSite } from "./by-name";
 import { objMember, type StaticExpr } from "./expr-eval";
 import type { ParsedClientDecl, ParsedDoorDecl, ParsedDoorMint } from "./ir";
 import { parseOpenReason } from "./open-reason";
@@ -20,7 +21,6 @@ import {
   normalizeQueueTarget,
   parseAnchorExpr,
   parseKnownVia,
-  readSrnList,
   resolveObjOrStr,
   resolveWireOrStr,
   strVal,
@@ -171,16 +171,17 @@ function checkEnvelopes(
   return authoredEnv ?? (envs.size === 1 ? [...envs][0] : undefined);
 }
 
-function parseDoorMints(mintsExpr: StaticExpr | undefined, file: string, idx: WorkspaceTypeIndex): ParsedDoorMint[] | undefined {
-  const items = mintsExpr?.t === "arr" ? mintsExpr.items : mintsExpr?.t === "obj" ? [mintsExpr] : [];
-  if (items.length === 0) return undefined;
+function parseDoorMints(mintsExpr: StaticExpr | undefined, site: ReadSite): ParsedDoorMint[] | undefined {
+  if (!mintsExpr) return undefined;
   const out: ParsedDoorMint[] = [];
-  for (const item of items) {
-    if (item.t === "str") out.push({ to: item.v });
-    else if (item.t === "obj") {
-      const to = resolveObjOrStr(objMember(item, "to"), file, idx);
+  for (const { expr: item, file } of expandList(mintsExpr, site)) {
+    if (item.t !== "obj") {
+      const to = resolveObjOrStr(item, file, site.idx);
+      if (to) out.push({ to });
+    } else {
+      const to = resolveObjOrStr(objMember(item, "to"), file, site.idx);
       if (!to) continue;
-      const mFrom = readSrnList(objMember(item, "from"), file, idx);
+      const mFrom = readSrnField(objMember(item, "from"), { ...site, file });
       const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;
       const env = strVal(objMember(item, "env"));
       out.push({ to, ...(mFrom ? { from: mFrom } : {}), ...(anchor !== undefined ? { anchor } : {}), ...(env ? { env } : {}) });
@@ -217,8 +218,10 @@ export function buildPyDoorDecl(
         : fromRaw)
     : undefined;
   const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
-  const explicitAccepts = readSrnList(objMember(cfg, "accepts"), file.path, idx) ?? [];
-  const explicitReturns = readSrnList(objMember(cfg, "returns"), file.path, idx);
+  const site: ReadSite = { file: file.path, line, symbol: sym || door, idx, findings };
+  const srnList = (key: string) => readSrnField(objMember(cfg, key), site);
+  const explicitAccepts = srnList("accepts") ?? [];
+  const explicitReturns = srnList("returns");
   const inSet = new Set<string>(explicitAccepts);
   const outSet = new Set<string>(explicitReturns ?? []);
   const envSet = new Set<string>();
@@ -229,11 +232,11 @@ export function buildPyDoorDecl(
     r.envs.forEach((e) => envSet.add(e));
   }
   const envSrn = checkEnvelopes(envSet, authoredEnv, file.path, line, sym || door, findings);
-  const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
+  const guards = srnList("guards");
   const open = parseOpenReason(cfg, { file: file.path, line, symbol: sym || door, kind: "Door" }, findings);
   const floorRaw = strVal(objMember(cfg, "impact_floor"));
   const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
-  const mints = parseDoorMints(objMember(cfg, "mints"), file.path, idx);
+  const mints = parseDoorMints(objMember(cfg, "mints"), site);
   const returns = explicitReturns !== undefined || outSet.size > 0 ? [...outSet] : undefined;
   return {
     door, service: file.service, file: file.path, line, symbol: sym || door, primitive: prim,
@@ -261,8 +264,9 @@ export function buildPyClientDecl(
   const from = strVal(objMember(cfg, "from")) ?? svcSrn(file.service);
   const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (isQueuePrim ? "queue:push" : undefined);
   const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
-  const explicitIn = readSrnList(objMember(cfg, "in"), file.path, idx) ?? [];
-  const explicitOut = readSrnList(objMember(cfg, "out"), file.path, idx) ?? [];
+  const srnList = (key: string) => readSrnField(objMember(cfg, key), { file: file.path, line, symbol: sym || prim, idx, findings });
+  const explicitIn = srnList("in") ?? [];
+  const explicitOut = srnList("out") ?? [];
   const inSet = new Set<string>(explicitIn);
   const outSet = new Set<string>(explicitOut);
   const envSet = new Set<string>();
@@ -274,7 +278,7 @@ export function buildPyClientDecl(
   }
   const envSrn = checkEnvelopes(envSet, authoredEnv, file.path, line, sym || prim, findings);
   const outList = isQueuePrim ? [] : [...outSet];
-  const guards = readSrnList(objMember(cfg, "guards"), file.path, idx);
+  const guards = srnList("guards");
   const open = parseOpenReason(cfg, { file: file.path, line, symbol: sym || prim, kind: "Client" }, findings);
   const pin = strVal(objMember(cfg, "pin"));
   const binding = strVal(objMember(cfg, "binding"));

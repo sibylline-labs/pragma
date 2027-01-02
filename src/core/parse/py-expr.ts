@@ -123,6 +123,12 @@ export function readPyExpr(c: PyCursor): StaticExpr {
     let sawComma = false;
     while (c.peek() !== undefined && !c.isPunct(close)) {
       if (c.isPunct(",")) { sawComma = true; c.pos++; continue; }
+      if (c.isPunct("*")) {
+        const at = c.peek()!.line;
+        c.pos++;
+        items.push({ t: "opaque", line: at, spread: readPyExpr(c) });
+        continue;
+      }
       items.push(readPyExpr(c));
       if (c.isPunct(",")) { sawComma = true; c.pos++; continue; }
       if (!c.isPunct(close)) c.skipUntilTopLevel(new Set([",", close]));
