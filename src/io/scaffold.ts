@@ -94,6 +94,10 @@ function configText(i: ScaffoldInput, domain: string, queueName: string | null):
 export default defineConfig({
   worker: {
     name: ${q(i.name)},
+    // Replace with a hostname on your zone.
+    domains: [${q(`${i.name}.example.com`)}],
+    workersDev: false,
+    previewUrls: false,
     env: {
       EVENTS: bindings.queue({ name: ${q(queueName!)} }),
     },

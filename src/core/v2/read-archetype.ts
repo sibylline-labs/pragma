@@ -19,7 +19,7 @@ type VendorFields = { max?: number; allow?: readonly string[] };
 
 const ARCHETYPE: FieldsOf<Omit<ArchetypeSpec, "name">> = { summary: true, graph: true, ast: true, dst: true, dstEvidence: true, overrides: true };
 const GRAPH: FieldsOf<ArchetypeGraphRules> = {
-  vendors: true, owns: true, keys: true, mustTerminateOn: true, calls: true, custody: true, moneyDoor: true, handlerMethods: true,
+  vendors: true, owns: true, keys: true, mustTerminateOn: true, calls: true, custody: true, moneyDoor: true, handlerMethods: true, ingress: true,
 };
 const VENDORS: FieldsOf<VendorFields> = { max: true, allow: true };
 const OWNS: FieldsOf<OwnsRules> = { maxDomains: true, allowDomains: true, tenant: true, durableObjects: true };
@@ -100,6 +100,7 @@ function readGraph(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, 
     custody: custody && defined({ forbidTags: custody.manyOf("forbidTags", CUSTODY_TAGS), allowTags: custody.manyOf("allowTags", CUSTODY_TAGS) }),
     moneyDoor: money && defined({ requireMandate: money.bool("requireMandate"), forbidOpen: money.bool("forbidOpen"), closedInput: money.bool("closedInput") }),
     handlerMethods: g.oneOf("handlerMethods", ["declared"]),
+    ingress: g.oneOf("ingress", ["binding-only", "custom-domain-only"]),
   });
 }
 
