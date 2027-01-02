@@ -137,6 +137,28 @@ export function parseOrder(e: StaticExpr | undefined): [string, string][] | unde
   return undefined;
 }
 
+function checkBoundaryType(
+  idx: WorkspaceTypeIndex,
+  findings: V1Finding[],
+  at: { readonly file: string; readonly line: number; readonly symbol: string },
+  typeText: string | null,
+  objSet: Set<string>,
+  copy: {
+    readonly missing: readonly [string, string];
+    readonly untyped: (u: string) => readonly [string, string];
+    readonly unresolved: (name: string, detail: string) => readonly [string, string];
+  },
+): readonly string[] {
+  const emit = (slug: "boundary-type-missing" | "obj-type-unresolvable", [message, fix]: readonly [string, string]) =>
+    findings.push({ gate: "G-Boundary", slug, tier: "error", ...at, message, fix });
+  if (!typeText) { emit("boundary-type-missing", copy.missing); return []; }
+  const res = idx.resolveBoundaryType(at.file, typeText);
+  res.objects.forEach((o) => objSet.add(o));
+  for (const u of res.untyped) emit("boundary-type-missing", copy.untyped(u));
+  for (const ur of res.unresolved) emit("obj-type-unresolvable", copy.unresolved(ur.name, ur.detail));
+  return res.envelopes;
+}
+
 export function extractBoundaryMethods(
   call: PrimitiveCallSite,
   methodsObj: StaticExpr | undefined,
@@ -168,62 +190,17 @@ export function extractBoundaryMethods(
     if (fn?.t !== "fn") continue;
     const at = member.file;
     for (const p of fn.params) {
-      if (!p.typeText) {
-        findings.push({
-          gate: "G-Boundary", slug: "boundary-type-missing", tier: "error",
-          file: at, line: p.line, symbol: `${sym}(${p.name})`,
-          message: `Boundary method parameter '${p.name}' on ${sym} is untyped (inferred)`,
-          fix: `Annotate '${p.name}' with an explicit @pragma:obj type`,
-        });
-        continue;
-      }
-      const res = idx.resolveBoundaryType(at, p.typeText);
-      res.objects.forEach((o) => inSet.add(o));
-      for (const u of res.untyped) {
-        findings.push({
-          gate: "G-Boundary", slug: "boundary-type-missing", tier: "error",
-          file: at, line: p.line, symbol: `${sym}(${p.name})`,
-          message: `Boundary method parameter '${p.name}' uses untyped boundary type '${u}'`,
-          fix: `Replace '${u}' with a named @pragma:obj type`,
-        });
-      }
-      for (const ur of res.unresolved) {
-        findings.push({
-          gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "error",
-          file: at, line: p.line, symbol: `${sym}(${p.name})`,
-          message: `Cannot resolve boundary parameter type '${ur.name}': ${ur.detail}`,
-          fix: `Annotate '${ur.name}' with /** @pragma:obj srn:obj:<owner>/<Name> */ and export it cleanly`,
-        });
-      }
-    }
-    if (!fn.returnType) {
-      findings.push({
-        gate: "G-Boundary", slug: "boundary-type-missing", tier: "error",
-        file: at, line: fn.line, symbol: sym,
-        message: `Boundary method '${sym}' is missing an explicit return type annotation`,
-        fix: "Declare an explicit Promise<Envelope<Obj>> or Effect.Effect<Envelope<Obj>, E> return type",
+      checkBoundaryType(idx, findings, { file: at, line: p.line, symbol: `${sym}(${p.name})` }, p.typeText, inSet, {
+        missing: [`Boundary method parameter '${p.name}' on ${sym} is untyped (inferred)`, `Annotate '${p.name}' with an explicit @pragma:obj type`],
+        untyped: (u) => [`Boundary method parameter '${p.name}' uses untyped boundary type '${u}'`, `Replace '${u}' with a named @pragma:obj type`],
+        unresolved: (name, detail) => [`Cannot resolve boundary parameter type '${name}': ${detail}`, `Annotate '${name}' with /** @pragma:obj srn:obj:<owner>/<Name> */ and export it cleanly`],
       });
-    } else {
-      const res = idx.resolveBoundaryType(at, fn.returnType);
-      res.objects.forEach((o) => outSet.add(o));
-      res.envelopes.forEach((ev) => envSet.add(ev));
-      for (const u of res.untyped) {
-        findings.push({
-          gate: "G-Boundary", slug: "boundary-type-missing", tier: "error",
-          file: at, line: fn.line, symbol: sym,
-          message: `Boundary method '${sym}' returns untyped boundary type '${u}'`,
-          fix: `Replace '${u}' with a named @pragma:obj / @pragma:wire return type`,
-        });
-      }
-      for (const ur of res.unresolved) {
-        findings.push({
-          gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "error",
-          file: at, line: fn.line, symbol: sym,
-          message: `Cannot resolve boundary return type '${ur.name}': ${ur.detail}`,
-          fix: `Annotate '${ur.name}' with /** @pragma:obj ... */ or /** @pragma:wire ... */`,
-        });
-      }
     }
+    checkBoundaryType(idx, findings, { file: at, line: fn.line, symbol: sym }, fn.returnType, outSet, {
+      missing: [`Boundary method '${sym}' is missing an explicit return type annotation`, "Declare an explicit Promise<Envelope<Obj>> or Effect.Effect<Envelope<Obj>, E> return type"],
+      untyped: (u) => [`Boundary method '${sym}' returns untyped boundary type '${u}'`, `Replace '${u}' with a named @pragma:obj / @pragma:wire return type`],
+      unresolved: (name, detail) => [`Cannot resolve boundary return type '${name}': ${detail}`, `Annotate '${name}' with /** @pragma:obj ... */ or /** @pragma:wire ... */`],
+    }).forEach((ev) => envSet.add(ev));
   }
 
   if (envSet.size > 1) {
