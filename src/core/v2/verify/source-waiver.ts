@@ -3,7 +3,7 @@
 import type { V1Finding } from "../../../contracts/index";
 import type { V2Finding, V2OverrideRecord } from "../../../contracts/v2/findings";
 import type { AllowComment, V2Workspace } from "../ir";
-import { isWithin } from "../paths";
+import { deepestWithin, isWithin } from "../paths";
 import { VerifyContext } from "./context";
 import { SOURCE_SLUG, unusedAllow, unusedSourceAllows } from "./waivers";
 
@@ -29,10 +29,7 @@ export function waiveSourceFindings(ws: V2Workspace, findings: readonly V1Findin
       a.file === finding.file && a.slug === finding.slug && (a.line === finding.line || a.line === finding.line - 1));
     if (!allow) return finding;
     used.add(allow);
-    const owner = ctx.services
-      .filter((s) => isWithin(finding.file, s.service.dir))
-      .sort((a, b) => a.service.dir.length - b.service.dir.length)
-      .pop();
+    const owner = deepestWithin(ctx.services, finding.file, (s) => s.service.dir);
     const honoured = owner?.mode === "warn-and-log" &&
       [...ctx.zones.values()].every((z) => !isWithin(finding.file, z.zone.dir) || z.mode === "warn-and-log");
     overrides.set(`${allow.file}:${allow.line}`, {

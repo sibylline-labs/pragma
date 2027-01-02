@@ -3,7 +3,7 @@
  * what to run and where, a host runs it, and `verifyAstGrep` judges the hits it returns.
  */
 
-import { isWithin } from "../paths";
+import { deepestWithin } from "../paths";
 import type { V2Workspace } from "../ir";
 import { VerifyContext } from "./context";
 
@@ -34,10 +34,7 @@ export function astGrepPlan(ws: V2Workspace): readonly AstGrepScan[] {
 export function verifyAstGrep(ctx: VerifyContext, hits: readonly AstGrepHit[]): void {
   for (const hit of hits) {
     // The deepest service owns a file; a rule its archetype does not list does not apply to it.
-    const owner = ctx.services
-      .filter((s) => isWithin(hit.file, s.service.dir))
-      .sort((a, b) => a.service.dir.length - b.service.dir.length)
-      .pop();
+    const owner = deepestWithin(ctx.services, hit.file, (s) => s.service.dir);
     if (!owner?.archetype?.ast?.astGrepRules?.includes(hit.rule)) continue;
     ctx.emit({
       gate: "G-Archetype", slug: "arch-ast-rule-violation", service: owner.service.name, symbol: hit.ruleId,

@@ -2,7 +2,7 @@
 
 import { compareCodepoints } from "../../../contracts/errors";
 import { makeDstObligation, type DstEvidenceFields, type DstObligationKind, type V2DstObligation } from "../../../contracts/v2/obligation";
-import { isWithin } from "../paths";
+import { deepestWithin } from "../paths";
 import type { ServiceFacts, VerifyContext } from "./context";
 
 function evidenceFor(ctx: VerifyContext, facts: ServiceFacts, kind: DstObligationKind): DstEvidenceFields {
@@ -38,7 +38,7 @@ export function collectObligations(ctx: VerifyContext): readonly V2DstObligation
     }
   }
   for (const { zone, archetype } of ctx.zones.values()) {
-    const owner = ctx.ws.services.filter((s) => isWithin(zone.dir, s.dir)).sort((a, b) => a.dir.length - b.dir.length).pop();
+    const owner = deepestWithin(ctx.ws.services, zone.dir, (s) => s.dir);
     for (const kind of archetype?.dst ?? []) out.push(makeDstObligation(kind, owner?.name ?? zone.name, zone.name));
   }
   const unique = new Map(out.map((o) => [o.obligationId, o]));
