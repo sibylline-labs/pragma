@@ -89,7 +89,7 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.keys`: `allowCategories`, `forbidPrefixes`.
 - `graph.calls`: `allowArchetypes`, `forbidArchetypes`, `allowServices`.
 - `graph.custody`: `forbidTags`, `allowTags`.
-- `graph.mustTerminateOn: "queue"`.
+- `graph.mustTerminateOn: "queue"`: the service publishes to a queue and calls no service synchronously, except from its queue doors ([Queue-consumer doors](#queue-consumer-doors)).
 - `graph.moneyDoor`: `requireMandate`, `forbidOpen`, `closedInput`.
 - `graph.handlerMethods: "declared"`: every public method of a handler class needs a door ([Handler methods](#handler-methods)).
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time. Only `ast.mintedArgs` follows a value, from a `verifier(...)` call to the names that hold it in the same scope ([`finance-amount-unminted`](ERRORS.md#finance-amount-unminted)). It and `ast.mustPrecede` find a call by what its name refers to, so an alias, a bracket index or a template substitution does not hide one. Python files are not checked, but one that cannot be read is `source-unreadable`.
@@ -124,6 +124,17 @@ It provides two archetypes and one zone archetype, all with `overrides: { mode: 
 - Custody: a `FinancialWorker` may hold no `pci`, `secret` or `cookie` object, key or Durable Object; a `PciVaultWorker` may hold `pci` and `secret` but never `cookie` (`custody-scope-violation`). In both, a call on `Demeter`, `LlmPrompt`, `BusEnvelope` or `LogfireSpan` may not mention a field in `CUSTODY_FIELDS` (`pan`, `cardNumber`, `cvv`, `cvc`, `expiry`, `secret`, `clientSecret`, `cookie`, `setCookie`), however many lines the call spans, including a call inside a template substitution (`custody-sink-violation`).
 - Cast ban: a `FinancialWorker` also runs the `finance-no-custody-cast` ast-grep rule, which reports `as any`, `as CustodyTagged` and the `<any>x` forms as `arch-ast-rule-violation`. A `PciVaultWorker` does not run it, so the vault is the one place a custody-tagged value may be cast. `pragma lint` needs `ast-grep` on `PATH` for it; the browser entry matches it itself.
 - `LiquidAdapter` zone: code under a `defineZone({ archetype: LiquidAdapter })` directory may emit only `srn:obj:errands/offer#raw` and `srn:obj:errands/checkout-step#proposed`, may not mint (`verifier`, `defineTransition`) or call out (`defineClient`, `bffClient`, `rpcBoundary`, `queueClient`, `rpcClient`, `httpRpcClient`), and may not import any of these, `HeraV1`, anything from `@sibylline-labs/hera/v1`, or `@olympus/core/do` (`zone-*`). `LiquidZone` has the same limits on minting, calls and imports.
+
+## Queue-consumer doors
+
+A Worker that ingests into a queue may also consume from one. A synchronous client passes `mustTerminateOn: "queue"` when its `from` is the `door` of a door of the same service with `exposure: "queue"`:
+
+```ts
+doors: { drain: defineDoor({ door: "srn:door:acme-ingest/drain", exposure: "queue", accepts: ["srn:obj:acme/event#recorded"] }) },
+clients: { settle: defineClient({ to: "srn:door:acme-billing/rpc", from: "srn:door:acme-ingest/drain", via: "binding" }) },
+```
+
+Where the service uses `Hera.createWorker`, the claim is checked. The client is refused if a handler of another door reads it, passes on the client bag or the context, or is not written inline (a reference, a wrapper or a spread). Calls made outside the handler map, dispatches to the queue door and clients built from `env` are not followed. Without `createWorker` the declaration is taken as written.
 
 ## Entrypoint callers
 

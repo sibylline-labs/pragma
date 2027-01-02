@@ -1,5 +1,6 @@
 /** G-Archetype: vendors, keys, queue hand-off and service-to-service calls an archetype allows. */
 
+import { reachedOutsideQueueDoors } from "../handler-reads";
 import type { ParsedClient } from "../ir";
 import { asClient, type ServiceFacts, type VerifyContext } from "./context";
 import { vendorOf } from "./source-facts";
@@ -69,8 +70,14 @@ function verifyQueueHandoff(ctx: VerifyContext, facts: ServiceFacts): void {
   const report = (message: string, at: { file: string; line: number }, symbol: string) =>
     ctx.emit({ gate: "G-Archetype", slug: "arch-ingest-must-queue", service: service.name, symbol, message }, at, mode);
   if (!clients.some(isQueue)) report(`${archetype.name} '${service.name}' must publish to a queue`, service, service.name);
+  // Consuming from a queue is already past the hand-off, so a call made from that door may be synchronous.
+  const queueDoors = new Set(service.doors.filter((d) => d.exposure === "queue").map((d) => d.door));
   for (const c of clients) {
-    if (!isQueue(c) && targetServiceOf(c.to)) report(`${archetype.name} '${service.name}' may not call '${c.to}' synchronously`, c, c.key);
+    if (isQueue(c) || !targetServiceOf(c.to)) continue;
+    const fromQueue = c.from !== undefined && queueDoors.has(c.from);
+    if (fromQueue && !reachedOutsideQueueDoors(ctx.ws, service, c.key)) continue;
+    const why = fromQueue ? `: it is declared from '${c.from}', but a createWorker handler outside a queue door reads it or cannot be read` : "";
+    report(`${archetype.name} '${service.name}' may not call '${c.to}' synchronously${why}`, c, c.key);
   }
 }
 

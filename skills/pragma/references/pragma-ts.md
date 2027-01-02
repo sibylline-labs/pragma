@@ -85,7 +85,7 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.keys`: `allowCategories`, `forbidPrefixes`.
 - `graph.calls`: `allowArchetypes`, `forbidArchetypes`, `allowServices`.
 - `graph.custody`: `forbidTags`, `allowTags`.
-- `graph.mustTerminateOn: "queue"`.
+- `graph.mustTerminateOn: "queue"`: publish to a queue and call no service synchronously. A client whose `from` is the `door` of an `exposure: "queue"` door of the same service may, unless a `createWorker` handler of another door reads it or cannot be read.
 - `graph.moneyDoor`: `requireMandate`, `forbidOpen`, `closedInput`.
 - `graph.handlerMethods: "declared"`: every public method of a handler class needs a door ([Handler methods](#handler-methods)).
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time. Only `ast.mintedArgs` follows a value, from a `verifier(...)` call to the names that hold it in the same scope ([`finance-amount-unminted`](findings.md)). It and `ast.mustPrecede` find a call by what its name refers to, so an alias, a bracket index or a template substitution does not hide one. Python files are not checked, but one that cannot be read is `source-unreadable`.

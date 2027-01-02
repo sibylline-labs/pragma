@@ -154,8 +154,8 @@ A service holds a key whose category or name prefix its archetype forbids.
 Fix: move the key to a service whose archetype allows it.
 
 ### arch-ingest-must-queue
-A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously.
-Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call.
+A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously outside a queue door.
+Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call. A call made while consuming a queue stays synchronous when the client names that door in `from` ([`mustTerminateOn`](PRAGMA-TS.md#queue-consumer-doors)).
 
 ### arch-declaration-missing
 `pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. `Hera.rpcClient(env.X)` is a call to the service the Worker config binds to `X`; with no such binding it is matched to a declared client by unique key or target service name, and reported as `env.X` when none matches uniquely. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.
