@@ -6,7 +6,7 @@
 import type { V1Finding } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
 import type { ParsedDoorDecl } from "./ir";
-import { extractBoundaryMethods } from "./primitive-helpers";
+import { extractBoundaryMethods, readByName } from "./primitive-helpers";
 import { doorSrnOf } from "./srn-expr";
 import type { SourceFileInput, WorkspaceTypeIndex } from "./type-index";
 
@@ -36,9 +36,16 @@ export function readRouterBinding(
   const inPlace = target?.t === "call" && /(?:^|\.)defineDoor$/.test(target.callee);
   if (target?.t !== "ident" && !inPlace) return null;
   const name = target.t === "ident" ? target.name : target.callee;
-  const door = inPlace ? doorSrnOf(objMember(target.args[0], "door"), service) : idx.resolveDoor(file, name);
-  // A parameter or `this.env` is not a constant anyone declared, so there is no door to look for.
-  if (!door && !inPlace && !idx.mayNameDoor(file, name)) return null;
+  let door = inPlace ? doorSrnOf(objMember(target.args[0], "door"), service) : idx.resolveDoor(file, name);
+  // A name two doors share stays unresolved: neither may take the handlers.
+  if (!door && !inPlace && !idx.mayNameDoor(file, name)) {
+    const held = idx.resolveConstant(file, name, call.line);
+    // A parameter or `this.env` is not a constant anyone declared, so there is no door to look for.
+    if (held === null) return null;
+    if (held && held !== "unresolved" && held.expr.t === "call" && /(?:^|\.)defineDoor$/.test(held.expr.callee)) {
+      door = doorSrnOf(objMember(held.expr.args[0], "door"), idx.serviceOf(held.file));
+    }
+  }
   const symbol = call.symbol || call.callee;
   if (!door) {
     findings.push({
@@ -48,7 +55,8 @@ export function readRouterBinding(
     });
     return null;
   }
-  const types = extractBoundaryMethods(call, handlerMap(call.args[1]), file, idx, undefined, findings);
+  const map = readByName(call.args[1], file, call.line, symbol, idx, findings);
+  const types = extractBoundaryMethods(call, handlerMap(map.expr), map.file, idx, undefined, findings);
   return {
     door, file, line: call.line, symbol, in: types.inObjs, out: types.outObjs,
     ...(types.derivedEnv ? { envelope: types.derivedEnv } : {}),

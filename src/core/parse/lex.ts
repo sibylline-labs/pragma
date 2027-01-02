@@ -28,6 +28,7 @@ export interface LexTok {
 
 /** Templates nested deeper than this are refused, so hostile input cannot exhaust the stack. */
 const MAX_TEMPLATE_NESTING = 64;
+const OPENER: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
 
 const REGEX_AFTER_WORD = new Set([
   "return", "throw", "case", "typeof", "void", "delete", "in", "instanceof", "yield", "await", "of", "else", "do",
@@ -112,7 +113,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
   let i = from;
   let line = fromLine;
   let regexAllowed = true;
-  let depth = 0;
+  const open: string[] = [];
   const frames: JsxFrame[] = [];
   /** For each open `(`, whether it opened a statement head. */
   const heads: boolean[] = [];
@@ -125,10 +126,10 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
   while (i < n) {
     const ch = source[i]!;
     const top = frames[frames.length - 1];
-    if (top?.phase === "kids" && depth === top.depth && ch !== "{") {
+    if (top?.phase === "kids" && open.length === top.depth && ch !== "{") {
       const next = source[i + 1];
       if (ch === "<" && next === "/") top.phase = "tag", top.closing = true;
-      else if (ch === "<" && next !== undefined && /[A-Za-z_$>]/.test(next)) frames.push({ phase: "tag", depth, closing: false, angles: 0 });
+      else if (ch === "<" && next !== undefined && /[A-Za-z_$>]/.test(next)) frames.push({ phase: "tag", depth: open.length, closing: false, angles: 0 });
       else {
         if (ch === "\n") line++;
         i++;
@@ -214,7 +215,7 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
       regexAllowed = false;
       continue;
     }
-    const inTag = top?.phase === "tag" && depth === top.depth;
+    const inTag = top?.phase === "tag" && open.length === top.depth;
     if (ch === "/" && regexAllowed && !inTag) {
       let k = i + 1;
       let inClass = false;
@@ -250,9 +251,9 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
       regexAllowed = REGEX_AFTER_WORD.has(word);
       continue;
     }
-    if (ch === "}" && depth === 0 && nesting > 0) return frames.length === 0 ? { toks, end: i } : null;
+    if (ch === "}" && open.length === 0 && nesting > 0) return frames.length === 0 ? { toks, end: i } : null;
     if (jsx !== "off" && ch === "<" && regexAllowed && opensJsxElement(source, i, jsx)) {
-      frames.push({ phase: "tag", depth, closing: false, angles: 0 });
+      frames.push({ phase: "tag", depth: open.length, closing: false, angles: 0 });
       toks.push({ kind: "punct", value: "<", line: startLine });
       i++;
       regexAllowed = false;
@@ -279,14 +280,14 @@ function lexFrom(source: string, from: number, fromLine: number, nesting: number
     const p = p3 ?? p2 ?? ch;
     if (p === "(") heads.push(opensHead(toks));
     toks.push({ kind: "punct", value: p, line: startLine });
-    if (p === "(" || p === "[" || p === "{") depth++;
-    else if (p === ")" || p === "]" || p === "}") depth--;
+    if (p === "(" || p === "[" || p === "{") open.push(p);
+    else if ((p === ")" || p === "]" || p === "}") && open.pop() !== OPENER[p]) return null;
     i += p.length;
     if (p === ")") regexAllowed = heads.pop() ?? false;
     // After an operand `!` is a postfix non-null assertion, and a `/` after it divides.
     else if (p !== "!") regexAllowed = REGEX_AFTER_PUNCT.has(p[p.length - 1]!) && p !== "++" && p !== "--";
   }
-  return depth === 0 && nesting === 0 && frames.length === 0 ? { toks, end: n } : null;
+  return open.length === 0 && nesting === 0 && frames.length === 0 ? { toks, end: n } : null;
 }
 
 /** A string literal token's value: a quoted string, or a template literal with no substitution. */
