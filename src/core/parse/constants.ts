@@ -6,11 +6,10 @@
 import { objMember, readExpr, type StaticExpr } from "./expr-eval";
 import type { LexTok } from "./lex";
 import type { FileImport, FileReExport, LocalExportAlias } from "./module-edges";
-import { CONTROL_WORDS, fnBodySpan, isMethodPrefix, patternNames, readParamList } from "./param-scope";
+import { CLOSERS, CONTROL_WORDS, fnBodySpan, isMethodPrefix, OPENERS, patternNames, readParamList, skipTypeUntil } from "./param-scope";
 import { TokenCursor } from "./static-value";
 
-const OPENERS = new Set(["(", "[", "{", "<"]);
-const CLOSERS = new Set([")", "]", "}", ">"]);
+const ANNOTATION_END = new Set(["=", ";"]);
 const BINDERS = new Set(["const", "let", "var", "static", "readonly", "public", "private", "protected"]);
 /** No real annotation is longer; bounds the walk on hostile input. */
 const MAX_ANNOTATION_TOKENS = 200;
@@ -43,19 +42,6 @@ export interface ConstantDecl {
   /** Lines of the block that declares it; the whole file at top level. */
   readonly from: number;
   readonly to: number;
-}
-
-/** Moves past a type annotation to its `=`; false when the declaration has no initializer. */
-function skipAnnotation(c: TokenCursor): boolean {
-  for (let depth = 0; c.peek() !== undefined; c.pos++) {
-    const t = c.peek()!;
-    if (t.kind !== "punct") continue;
-    if (OPENERS.has(t.value)) depth++;
-    else if (CLOSERS.has(t.value)) depth--;
-    else if (depth === 0 && t.value === "=") return true;
-    else if (depth === 0 && t.value === ";") return false;
-  }
-  return false;
 }
 
 /** Every `const` / `let` / `var` / `function` and parameter binding of a file, with the block each is visible in. */
@@ -119,7 +105,7 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     if (!isFunction) {
       if (c.isPunct(":")) {
         const annotStart = c.pos;
-        if (!skipAnnotation(c)) continue;
+        if (skipTypeUntil(c, ANNOTATION_END)?.value !== "=") continue;
         typeRanges.push([annotStart, c.pos]);
       }
       if (!c.isPunct("=")) continue;
