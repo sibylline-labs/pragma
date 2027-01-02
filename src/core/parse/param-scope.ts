@@ -8,10 +8,12 @@ import { readExpr } from "./expr-eval";
 import type { LexTok } from "./lex";
 import { TokenCursor } from "./static-value";
 
-const OPENERS = new Set(["(", "[", "{", "<"]);
-const CLOSERS = new Set([")", "]", "}", ">"]);
+export const OPENERS = new Set(["(", "[", "{", "<"]);
+export const CLOSERS = new Set([")", "]", "}", ">"]);
 const DEFAULT_END = new Set([","]);
-const TYPE_CLOSERS = new Set([",", ")", "="]);
+const PARAM_TYPE_END = new Set([",", "="]);
+const ARROW_RET_END = new Set(["=>", ";", ","]);
+const FN_RET_END = new Set(["{", ";", ","]); // "{" is also in OPENERS so object return types aren't truncated here
 /** No real pattern nests this far; bounds the recursion on hostile input. */
 const MAX_PATTERN_DEPTH = 32;
 
@@ -43,17 +45,18 @@ export function patternNames(c: TokenCursor, names: string[] = [], depth = 0): s
   return names;
 }
 
-/** Moves past a parameter type annotation without stopping on nested `=>` arrows. */
-function skipParamType(c: TokenCursor): void {
+/** Moves past a type annotation until a depth-0 closer or token in `stop`; returns that token or undefined at EOF. */
+export function skipTypeUntil(c: TokenCursor, stop: ReadonlySet<string>): LexTok | undefined {
   for (let depth = 0; c.peek() !== undefined; c.pos++) {
     const t = c.peek()!;
     if (t.kind !== "punct") continue;
     if (OPENERS.has(t.value)) depth++;
     else if (CLOSERS.has(t.value)) {
-      if (depth === 0) return;
+      if (depth === 0) return t;
       depth--;
-    } else if (depth === 0 && TYPE_CLOSERS.has(t.value)) return;
+    } else if (depth === 0 && stop.has(t.value)) return t;
   }
+  return undefined;
 }
 
 /** Reads binding names from `(...)`, plus `: <type>` ranges so nested function types don't shadow. */
@@ -77,7 +80,7 @@ export function readParamList(c: TokenCursor): { names: string[]; typeRanges: [n
     if (c.isPunct(":")) {
       const start = c.pos;
       c.pos++;
-      skipParamType(c);
+      skipTypeUntil(c, PARAM_TYPE_END);
       typeRanges.push([start, c.pos]);
     }
     if (c.isPunct("=")) { c.pos++; c.skipUntil(DEFAULT_END); }
@@ -91,13 +94,7 @@ export function readParamList(c: TokenCursor): { names: string[]; typeRanges: [n
 export function fnBodySpan(c: TokenCursor, arrow: boolean): { from: number; to: number } | null {
   if (c.isPunct(":")) {
     c.pos++;
-    for (let depth = 0; c.peek() !== undefined; c.pos++) {
-      const t = c.peek()!;
-      if (t.kind !== "punct") continue;
-      if (OPENERS.has(t.value)) depth++;
-      else if (CLOSERS.has(t.value)) { if (depth === 0) break; depth--; }
-      else if (depth === 0 && (t.value === (arrow ? "=>" : "{") || t.value === ";" || t.value === ",")) break;
-    }
+    skipTypeUntil(c, arrow ? ARROW_RET_END : FN_RET_END);
   }
   if (arrow) {
     if (!c.isPunct("=>")) return null;
