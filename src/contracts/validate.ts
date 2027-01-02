@@ -24,6 +24,7 @@ import {
   stripSrnVersion,
   svcSrn,
 } from "./srn";
+import { unobservedCallAnchorFindings } from "./call-anchors";
 import { computeStateAnchors } from "./state-anchors";
 import {
   applyAnchorObservations,
@@ -210,6 +211,7 @@ export function validateGraphV1(graph: GraphV1, observations?: V1Observations): 
     }
   }
 
+  findings.push(...unobservedCallAnchorFindings(callEdges, transitions, estateReadTargets));
   checkUnanchoredExternalPaths(graph.nodes, nodesById, callEdges, transitions, findings);
   checkCoherenceInvariants(graph.nodes, nodesById, callEdges, readEdges, transitions, serviceEnvs, findings);
   return findings;
