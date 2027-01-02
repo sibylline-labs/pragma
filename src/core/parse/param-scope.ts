@@ -13,7 +13,9 @@ export const CLOSERS = new Set([")", "]", "}", ">"]);
 const DEFAULT_END = new Set([","]);
 const PARAM_TYPE_END = new Set([",", "="]);
 const ARROW_RET_END = new Set(["=>", ";", ","]);
-const FN_RET_END = new Set(["{", ";", ","]); // "{" is also in OPENERS so object return types aren't truncated here
+const FN_RET_END = new Set(["{", ";", ","]); // "{" stops at the function body unless isTypeObjectBrace sees type position
+const TYPE_BRACE_PREV_PUNCT = new Set([":", "|", "&", "?", "=>"]);
+const TYPE_BRACE_PREV_KW = new Set(["is", "keyof", "extends", "readonly"]);
 /** No real pattern nests this far; bounds the recursion on hostile input. */
 const MAX_PATTERN_DEPTH = 32;
 
@@ -45,11 +47,19 @@ export function patternNames(c: TokenCursor, names: string[] = [], depth = 0): s
   return names;
 }
 
+/** True when a depth-0 `{` in a function return type opens an object type literal, not the body. */
+function isTypeObjectBrace(c: TokenCursor): boolean {
+  const prev = c.peek(-1);
+  if (prev?.kind === "punct") return TYPE_BRACE_PREV_PUNCT.has(prev.value);
+  return prev?.kind === "ident" && TYPE_BRACE_PREV_KW.has(prev.value) && !(prev.value === "is" && c.isPunct(":", -2));
+}
+
 /** Moves past a type annotation until a depth-0 closer or token in `stop`; returns that token or undefined at EOF. */
 export function skipTypeUntil(c: TokenCursor, stop: ReadonlySet<string>): LexTok | undefined {
   for (let depth = 0; c.peek() !== undefined; c.pos++) {
     const t = c.peek()!;
     if (t.kind !== "punct") continue;
+    if (t.value === "{" && depth === 0 && stop.has("{") && !isTypeObjectBrace(c)) return t;
     if (OPENERS.has(t.value)) depth++;
     else if (CLOSERS.has(t.value)) {
       if (depth === 0) return t;
