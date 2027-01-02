@@ -177,9 +177,9 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
     const infra = loadV1ServiceInfraFromDir(absRoot, dirRel, service, (p) => {
       if (deployed(p.file)) infraProblems.push(p);
     });
-    if (!infra) return;
+    if (!infra || !deployed(infra.configFile)) return;
     infraByService.set(service, infra);
-    if (deployed(infra.configFile)) infraConfigs.push(infra);
+    infraConfigs.push(infra);
   };
 
   const walk = (dir: string): void => {

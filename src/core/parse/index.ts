@@ -4,7 +4,7 @@
  */
 
 import type { V1Finding } from "../../contracts/index";
-import type { ServiceInfraFacts } from "./infra";
+import { mergeRawTransportInfra, resolveServiceInfra, type ServiceInfraFacts } from "./infra";
 import type {
   ParsedClientDecl,
   ParsedDoorDecl,
@@ -81,10 +81,13 @@ export function parseV1Sources(
 
   for (const file of files) {
     serviceSet.add(file.service);
+    const fileInfra = mergeRawTransportInfra(
+      resolveServiceInfra({ infraByService, infraConfigs: opts.infraConfigs }, file.service, file.path),
+    );
     const extracted =
       file.lang === "py"
-        ? pyExtract(file, typeIndex, infraByService.get(file.service))
-        : extractTsPrimitives(file, typeIndex, infraByService.get(file.service));
+        ? pyExtract(file, typeIndex, fileInfra)
+        : extractTsPrimitives(file, typeIndex, fileInfra);
     if (!extracted) continue;
     if (extracted.objects) objects.push(...extracted.objects);
     if (extracted.envelopes) envelopes.push(...extracted.envelopes);

@@ -1,6 +1,13 @@
 /** Lexical scopes of the static evaluator, and the value that stands for "cannot be known". Pure (zero I/O). */
 
 export const OPAQUE: unique symbol = Symbol("opaque");
+/** A table lookup by `OTHER_MODE` had no entry; distinct from `undefined` so a fallback (`??`) clears it. */
+export const MISSING_MODE: unique symbol = Symbol("missing-mode");
+
+/** `undefined`, `null`, or a missing unnamed-mode table entry. */
+export const isNullish = (v: unknown): boolean => v === undefined || v === null || v === MISSING_MODE;
+/** Value with `MISSING_MODE` collapsed to `undefined` for JS-equivalent comparisons and concatenation. */
+export const settleMissing = (v: unknown): unknown => (v === MISSING_MODE ? undefined : v);
 
 export class Scope {
   private readonly vars = new Map<string, () => unknown>();

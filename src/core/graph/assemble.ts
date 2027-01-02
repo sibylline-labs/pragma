@@ -35,7 +35,7 @@ import {
   type V1ReadEdge,
   type V1Transition,
 } from "../../contracts/index";
-import { deriveClientVia } from "../parse/infra";
+import { deriveClientVia, resolveServiceInfra } from "../parse/infra";
 import type { ParsedClientDecl, ParsedWorkspaceV1 } from "../parse/ir";
 import { ensureNode, mergeGuards, mergeRefusals, sortDecls, sortUnique } from "./assemble-helpers";
 import { applyLeafToNode, declaredAnchors, seedDeclaredAnchors } from "./declared-anchors";
@@ -148,8 +148,11 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
   const callEdges = new Map<string, V1CallEdge>();
   for (const d of workspace.doors) {
     ensureNode(nodes, svcSrn(d.service), "derived");
-    const infra = workspace.infraByService.get(d.service);
-    const derivedExposure = d.authoredExposure ?? infra?.exposure.exposure;
+    const infras = resolveServiceInfra(workspace, d.service, d.file);
+    const infraExposure = infras.some((i) => i.exposure.exposure === "public")
+      ? "public"
+      : infras[0]?.exposure.exposure;
+    const derivedExposure = d.authoredExposure ?? infraExposure;
     const derivedVia: V1KnownVia =
       d.authoredVia ??
       (derivedExposure === "queue" ? "queue:pull" : derivedExposure === "binding" ? "binding" : derivedExposure === "cron" ? "cron" : "https");
@@ -212,7 +215,10 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
     const first = group[0]!;
     ensureNode(nodes, first.from, "derived");
     ensureNode(nodes, first.to, "derived");
-    const infra = workspace.infraByService.get(first.service);
+    const infras = resolveServiceInfra(workspace, first.service, first.file);
+    const targetOwner = srnOwner(first.to);
+    const clientVias = infras.map((i) => deriveClientVia(i, first.to, targetOwner));
+    const derivedVia = clientVias.includes("queue:push") ? "queue:push" : clientVias.includes("binding") ? "binding" : null;
     const authoredVias = sortUnique(group.flatMap((c) => (c.authoredVia ? [c.authoredVia] : [])));
     if (authoredVias.length > 1) {
       assemblyFindings.push({
@@ -224,7 +230,7 @@ export function assembleV1Graph(workspace: ParsedWorkspaceV1, opts: AssembleOpti
     }
     const via: V1KnownVia =
       (authoredVias[0] as V1KnownVia | undefined) ??
-      deriveClientVia(infra, first.to, srnOwner(first.to)) ??
+      derivedVia ??
       (isQueueResSrn(first.to) ? "queue:push" : "https");
     const envs = sortUnique(group.flatMap((c) => (c.envelope ? [c.envelope] : [])));
     if (envs.length > 1) {
