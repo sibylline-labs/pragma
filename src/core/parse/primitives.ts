@@ -26,7 +26,7 @@ import type {
   ParsedTransitionDecl,
 } from "./ir";
 import { parseOpenReason } from "./open-reason";
-import { expandList, readConfig, readSrnField, type ReadSite } from "./by-name";
+import { expandList, readConfig, readFieldValue, readSrnField, type ReadSite } from "./by-name";
 import {
   extractBoundaryMethods,
   normalizeCronTarget,
@@ -95,7 +95,8 @@ export function extractTsPrimitives(
   for (const c of calls) {
     if (CLIENT_CALLEES.has(c.callee)) governedRanges.push([c.startPos, c.endPos]);
     const site: ReadSite = { file: file.path, line: c.line, symbol: c.symbol || c.callee, idx, findings };
-    const { cfg, at } = readConfig(c.args[0], site);
+    const isTwoArgRouter = c.callee === "doorRouter" && c.args.length >= 2;
+    const { cfg, at } = isTwoArgRouter ? { cfg: c.args[0], at: () => file.path } : readConfig(c.args[0], site);
     const srnList = (key: string) => readSrnField(objMember(cfg, key), { ...site, file: at(key) });
 
     if (c.callee === "defineObject") {
@@ -103,12 +104,12 @@ export function extractTsPrimitives(
       const parsed = id ? parseSrn(id) : null;
       if (!id || !parsed || parsed.kind !== "obj") continue;
       const derivedFrom = srnList("derived_from");
-      const order = parseOrder(objMember(cfg, "order"));
+      const order = parseOrder(readFieldValue(objMember(cfg, "order"), { ...site, file: at("order") }, "obj-or-arr"));
       const alias = strVal(objMember(cfg, "alias"));
       const version = strVal(objMember(cfg, "version"));
       objects.push({
         id, service: file.service, file: file.path, line: c.line, symbol: c.symbol || parsed.name,
-        states: parseStates(objMember(cfg, "states"), parsed.owner),
+        states: parseStates(readFieldValue(objMember(cfg, "states"), { ...site, file: at("states") }, "obj-or-arr"), parsed.owner),
         ...(order ? { order } : {}), ...(alias ? { alias } : {}),
         ...(derivedFrom && derivedFrom.length > 0 ? { derived_from: derivedFrom } : {}),
         ...(version ? { version } : {}),
@@ -116,7 +117,7 @@ export function extractTsPrimitives(
     } else if (c.callee === "defineEnvelope") {
       const id = srnVal(objMember(cfg, "id"));
       if (id && isSrnKind(id, "wire")) {
-        const refusals = parseRefusals(objMember(cfg, "refusals"));
+        const refusals = parseRefusals(readFieldValue(objMember(cfg, "refusals"), { ...site, file: at("refusals") }, "arr"));
         envelopes.push({
           id, service: file.service, file: file.path, line: c.line, symbol: c.symbol || id,
           ...(refusals ? { refusals } : {}),
@@ -134,7 +135,7 @@ export function extractTsPrimitives(
         ...(env ? { env } : {}), primitive: c.callee,
       });
     } else if (c.callee === "defineDoor" || c.callee === "doorRouter" || c.callee === "queueDoor") {
-      const router = c.callee === "doorRouter" ? readRouterBinding(c, file, idx, findings) : null;
+      const router = isTwoArgRouter ? readRouterBinding(c, file, idx, findings) : null;
       if (router) routers.push(router);
       const door = doorSrnOf(objMember(cfg, "door"), file.service);
       if (!door) continue;

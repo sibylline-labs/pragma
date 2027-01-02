@@ -7,7 +7,7 @@
  */
 
 import { baseObjectSrn, isSrnKind, parseSrn, stripSrnVersion, type V1Finding } from "../../contracts/index";
-import { readSrnField } from "./by-name";
+import { readFieldValue, readSrnField, type ReadSite } from "./by-name";
 import { objMember } from "./expr-eval";
 import type { ServiceInfraFacts } from "./infra";
 import type {
@@ -28,6 +28,7 @@ import {
 import type { TsFileExtractResult } from "./primitives";
 import { detectPyRawTransports, extractPyKeyReads } from "./py-aux";
 import { computePyBlockEnd, PyCursor, readPyCallConfig, readPyDefSignature, type PyDefSignature } from "./py-expr";
+import { readPyConfig, warnUnreadPyHandlers } from "./py-config";
 import { buildPyClientDecl, buildPyDoorDecl, readDecoratorStack } from "./py-helpers";
 import { extractPyImports } from "./py-index";
 import { lexPy } from "./py-lex";
@@ -125,23 +126,27 @@ export function extractPyPrimitives(
       const sig = readPyDefSignature(toks, next, inCls);
       if (sig) {
         for (const dec of decorators) {
+          if (!VERIFIER_PRIMS.has(dec.name) && !DOOR_PRIMS.has(dec.name) && !CLIENT_PRIMS.has(dec.name)) continue;
+          const site: ReadSite = { file: file.path, line: dec.line, symbol: sig.name, idx, findings };
+          const { cfg, at } = readPyConfig(dec.config, site);
+          if (!cfg) continue;
           if (VERIFIER_PRIMS.has(dec.name)) {
             const retObjs = sig.returnType ? idx.resolveBoundaryType(file.path, sig.returnType).objects : [];
             const paramObjs = sig.params.flatMap((p) => (p.typeText ? idx.resolveBoundaryType(file.path, p.typeText).objects : []));
-            const to = resolveObjOrStr(objMember(dec.config, "to"), file.path, idx) ?? retObjs[0];
+            const to = resolveObjOrStr(objMember(cfg, "to"), at("to"), idx) ?? retObjs[0];
             if (!to) continue;
-            const from = readSrnField(objMember(dec.config, "from"), { file: file.path, line: dec.line, symbol: sig.name, idx, findings }) ?? paramObjs;
-            const name = strVal(objMember(dec.config, "name")) ?? sig.name;
-            const env = strVal(objMember(dec.config, "env"));
+            const from = readSrnField(objMember(cfg, "from"), { ...site, file: at("from") }) ?? paramObjs;
+            const name = strVal(objMember(cfg, "name")) ?? sig.name;
+            const env = strVal(objMember(cfg, "env"));
             transitions.push({
               name, service: file.service, file: file.path, line: dec.line, symbol: sig.name,
-              from, to, anchor: parseAnchorExpr(objMember(dec.config, "anchor")), ...(env ? { env } : {}), primitive: `@${dec.name}`,
+              from, to, anchor: parseAnchorExpr(objMember(cfg, "anchor")), ...(env ? { env } : {}), primitive: `@${dec.name}`,
             });
           } else if (DOOR_PRIMS.has(dec.name)) {
-            const d = buildPyDoorDecl(file, idx, `@${dec.name}`, dec.config, dec.line, sig.name, [sig], findings);
+            const d = buildPyDoorDecl(file, idx, `@${dec.name}`, cfg, dec.line, sig.name, [sig], findings, at);
             if (d) doors.push(d);
           } else if (CLIENT_PRIMS.has(dec.name)) {
-            const cl = buildPyClientDecl(file, idx, `@${dec.name}`, dec.config, dec.line, sig.name, [sig], findings);
+            const cl = buildPyClientDecl(file, idx, `@${dec.name}`, cfg, dec.line, sig.name, [sig], findings, at);
             if (cl) {
               clients.push(cl);
               recordClientRanges([[sig.bodyStart, sig.bodyEnd]], cl.out);
@@ -155,7 +160,9 @@ export function extractPyPrimitives(
         const pubMethods = cls.methods.filter((m) => !m.name.startsWith("_"));
         for (const dec of decorators) {
           if (!CLIENT_PRIMS.has(dec.name)) continue;
-          const cl = buildPyClientDecl(file, idx, `@${dec.name}`, dec.config, dec.line, cls.name, pubMethods, findings);
+          const { cfg, at } = readPyConfig(dec.config, { file: file.path, line: dec.line, symbol: cls.name, idx, findings });
+          if (!cfg) continue;
+          const cl = buildPyClientDecl(file, idx, `@${dec.name}`, cfg, dec.line, cls.name, pubMethods, findings, at);
           if (cl) {
             clients.push(cl);
             recordClientRanges([[cls.startIdx, cls.endIdx]], cl.out);
@@ -175,33 +182,36 @@ export function extractPyPrimitives(
     while (start >= 2 && toks[start - 1]!.value === "." && toks[start - 2]!.kind === "ident") start -= 2;
     const sym = toks[start - 1]?.value === "=" && toks[start - 2]?.kind === "ident" ? toks[start - 2]!.value : "";
     const c = new PyCursor(toks, i + 1);
-    const { config: cfg } = readPyCallConfig(c);
+    const { config: rawCfg } = readPyCallConfig(c);
     const endPos = c.pos;
+    const site: ReadSite = { file: file.path, line: t.line, symbol: sym || t.value, idx, findings };
+    const { cfg, at } = readPyConfig(rawCfg, site);
+    if (!cfg) continue;
 
     if (t.value === "define_object") {
       const id = strVal(objMember(cfg, "id"));
       const parsed = id ? parseSrn(id) : null;
       if (!id || !parsed || parsed.kind !== "obj") continue;
-      const derivedFrom = readSrnField(objMember(cfg, "derived_from"), { file: file.path, line: t.line, symbol: sym || parsed.name, idx, findings });
-      const order = parseOrder(objMember(cfg, "order"));
+      const derivedFrom = readSrnField(objMember(cfg, "derived_from"), { ...site, file: at("derived_from"), symbol: sym || parsed.name });
+      const order = parseOrder(readFieldValue(objMember(cfg, "order"), { ...site, file: at("order"), symbol: sym || parsed.name }, "obj-or-arr"));
       const alias = strVal(objMember(cfg, "alias"));
       const version = strVal(objMember(cfg, "version"));
       objects.push({
         id, service: file.service, file: file.path, line: t.line, symbol: sym || parsed.name,
-        states: parseStates(objMember(cfg, "states"), parsed.owner),
+        states: parseStates(readFieldValue(objMember(cfg, "states"), { ...site, file: at("states"), symbol: sym || parsed.name }, "obj-or-arr"), parsed.owner),
         ...(order ? { order } : {}), ...(alias ? { alias } : {}),
         ...(derivedFrom && derivedFrom.length > 0 ? { derived_from: derivedFrom } : {}), ...(version ? { version } : {}),
       });
     } else if (t.value === "define_envelope") {
       const id = strVal(objMember(cfg, "id"));
       if (id && isSrnKind(id, "wire")) {
-        const refusals = parseRefusals(objMember(cfg, "refusals"));
+        const refusals = parseRefusals(readFieldValue(objMember(cfg, "refusals"), { ...site, file: at("refusals"), symbol: sym || id }, "arr"));
         envelopes.push({ id, service: file.service, file: file.path, line: t.line, symbol: sym || id, ...(refusals ? { refusals } : {}) });
       }
     } else if (VERIFIER_PRIMS.has(t.value)) {
-      const to = resolveObjOrStr(objMember(cfg, "to"), file.path, idx);
+      const to = resolveObjOrStr(objMember(cfg, "to"), at("to"), idx);
       if (!to) continue;
-      const from = readSrnField(objMember(cfg, "from"), { file: file.path, line: t.line, symbol: sym || to, idx, findings }) ?? [];
+      const from = readSrnField(objMember(cfg, "from"), { ...site, file: at("from"), symbol: sym || to }) ?? [];
       const name = strVal(objMember(cfg, "name")) ?? (sym || `transition:${to}`);
       const env = strVal(objMember(cfg, "env"));
       transitions.push({
@@ -209,13 +219,15 @@ export function extractPyPrimitives(
         from, to, anchor: parseAnchorExpr(objMember(cfg, "anchor")), ...(env ? { env } : {}), primitive: t.value,
       });
     } else if (DOOR_PRIMS.has(t.value)) {
-      const hExpr = objMember(cfg, "handlers") ?? objMember(cfg, "handler") ?? objMember(cfg, "calls");
+      const hKey = objMember(cfg, "handlers") ? "handlers" : objMember(cfg, "handler") ? "handler" : "calls";
+      const hExpr = objMember(cfg, hKey);
       const sigs: PyDefSignature[] = [];
       if (hExpr?.t === "ident" && funcsByName.has(hExpr.name)) sigs.push(funcsByName.get(hExpr.name)!);
       else if (hExpr?.t === "obj") {
+        warnUnreadPyHandlers(hExpr, at(hKey), sym || t.value, findings);
         for (const m of hExpr.members) if (m.value.t === "ident" && funcsByName.has(m.value.name)) sigs.push(funcsByName.get(m.value.name)!);
       }
-      const d = buildPyDoorDecl(file, idx, t.value, cfg, t.line, sym, sigs, findings);
+      const d = buildPyDoorDecl(file, idx, t.value, cfg, t.line, sym, sigs, findings, at);
       if (d) doors.push(d);
     } else if (CLIENT_PRIMS.has(t.value)) {
       const callsExpr = objMember(cfg, "calls");
@@ -227,6 +239,7 @@ export function extractPyPrimitives(
         if (fn) { sigs.push(fn); ranges.push([fn.bodyStart, fn.bodyEnd]); }
         else if (cls) { sigs.push(...cls.methods.filter((m) => !m.name.startsWith("_"))); ranges.push([cls.startIdx, cls.endIdx]); }
       } else if (callsExpr?.t === "obj") {
+        warnUnreadPyHandlers(callsExpr, at("calls"), sym || t.value, findings);
         for (const m of callsExpr.members) {
           if (m.value.t === "ident" && funcsByName.has(m.value.name)) {
             const fn = funcsByName.get(m.value.name)!;
@@ -235,7 +248,7 @@ export function extractPyPrimitives(
           }
         }
       }
-      const cl = buildPyClientDecl(file, idx, t.value, cfg, t.line, sym, sigs, findings);
+      const cl = buildPyClientDecl(file, idx, t.value, cfg, t.line, sym, sigs, findings, at);
       if (cl) {
         clients.push(cl);
         recordClientRanges(ranges, cl.out);

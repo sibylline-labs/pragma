@@ -5,7 +5,7 @@
 
 import type { ConstantDecl } from "./constants";
 import type { StaticExpr, StaticObjMember } from "./expr-eval";
-import { computePyBlockEnd, PyCursor, readPyExpr } from "./py-expr";
+import { computePyBlockEnd, PyCursor, readPyDefSignature, readPyExpr } from "./py-expr";
 import type { PyTok } from "./py-lex";
 
 const AUGMENTED = new Set(["+=", "-=", "*=", "/=", "|=", "&=", "^="]);
@@ -47,10 +47,39 @@ function unpacked(toks: readonly PyTok[], at: number): string[] {
   return names.length > 1 && toks[k]?.value === "=" ? names : [];
 }
 
-/** Every name assigned at the start of a line. A name assigned twice, unpacked or extended is not readable. */
+/** Scans `lambda <params>: <body>` at `toks[at]` and records each parameter over the body's lines. */
+function collectLambdaParams(toks: readonly PyTok[], at: number, push: (name: string, from: number, to: number) => void): void {
+  const names: string[] = [];
+  let k = at + 1;
+  while (k < toks.length && toks[k]!.kind !== "newline" && !(toks[k]!.kind === "punct" && toks[k]!.value === ":")) {
+    const tok = toks[k]!;
+    if (tok.kind === "ident" && toks[k - 1]?.value !== "=") names.push(tok.value);
+    else if (tok.kind === "punct" && tok.value === "=") {
+      const c = new PyCursor(toks, k + 1);
+      c.skipUntilTopLevel(new Set([",", ":", "\n"]));
+      k = c.pos;
+      continue;
+    }
+    k++;
+  }
+  if (toks[k]?.kind !== "punct" || toks[k]!.value !== ":") return;
+  const from = toks[k]!.line;
+  const c = new PyCursor(toks, k + 1);
+  c.skipUntilTopLevel(new Set(["\n", ")", "]", "}"]));
+  const to = toks[Math.max(k, c.pos - 1)]?.line ?? from;
+  for (const name of names) push(name, from, to);
+}
+
+/** Every name assigned at the start of a line, plus `def`/`async def`/`lambda` parameters. */
 export function collectPyConstants(toks: readonly PyTok[]): Map<string, ConstantDecl[]> {
   const out = new Map<string, ConstantDecl[]>();
   const blocks: { readonly indent: number; readonly span: Span; readonly members?: StaticObjMember[] }[] = [];
+  const pushParam = (name: string, from: number, to: number): void => {
+    const decl: ConstantDecl = { expr: null, param: true, from, to };
+    const known = out.get(name);
+    if (known) known.push(decl);
+    else out.set(name, [decl]);
+  };
   const declare = (name: string, expr: StaticExpr | null, col: number, line: number): void => {
     const block = [...blocks].reverse().find((b) => b.indent < col && line <= b.span.to);
     const decl: ConstantDecl = { expr, ...(block && col > 0 ? block.span : { from: 0, to: Number.MAX_SAFE_INTEGER }) };
@@ -62,6 +91,10 @@ export function collectPyConstants(toks: readonly PyTok[]): Map<string, Constant
   };
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i]!;
+    if (t.kind === "ident" && t.value === "lambda" && toks[i - 1]?.value !== ".") {
+      collectLambdaParams(toks, i, pushParam);
+      continue;
+    }
     if (t.kind !== "ident" || (i > 0 && toks[i - 1]!.kind !== "newline")) continue;
     if (t.value === "def" || t.value === "class" || (t.value === "async" && toks[i + 1]?.value === "def")) {
       const span = blockSpan(toks, i);
@@ -69,6 +102,15 @@ export function collectPyConstants(toks: readonly PyTok[]): Map<string, Constant
       const name = t.value === "class" && toks[i + 1]?.kind === "ident" ? toks[i + 1]!.value : null;
       const members: StaticObjMember[] = [];
       if (name) declare(name, { t: "obj", members, line: t.line }, t.col, t.line);
+      else if (span) {
+        const sig = readPyDefSignature(toks, i, false);
+        if (sig) {
+          let k = sig.bodyStart;
+          while (k < sig.bodyEnd && toks[k]!.kind === "newline") k++;
+          const bodyFrom = toks[k]?.line ?? span.from;
+          for (const p of sig.params) pushParam(p.name.replace(/^\*{1,2}/, ""), bodyFrom, span.to);
+        }
+      }
       if (span) blocks.push({ indent: t.col, span, ...(name ? { members } : {}) });
       continue;
     }

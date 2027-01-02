@@ -9,6 +9,7 @@ import type { FnParamSig } from "./fn-sig";
 import type { PyTok } from "./py-lex";
 
 const KW_KEY_ALIAS: Record<string, string> = { from_: "from", in_: "in", inputs: "in", outputs: "out" };
+export const normalizePyKey = (key: string): string => KW_KEY_ALIAS[key] ?? key;
 
 export class PyCursor {
   constructor(readonly toks: readonly PyTok[], public pos = 0) {}
@@ -168,16 +169,13 @@ function readPyDict(c: PyCursor): StaticExpr {
     if (c.isPunct(",")) { c.pos++; continue; }
     if (c.isPunct("**")) {
       const l = c.peek()!.line;
-      c.skipUntilTopLevel(new Set([",", "}"]));
-      members.push({ key: null, shorthand: false, value: { t: "opaque", line: l }, line: l });
-      continue;
-    }
-    const keyTok = c.peek()!;
-    const keyExpr = readPyExpr(c);
-    const key = keyExpr.t === "str" ? keyExpr.v : keyExpr.t === "ident" ? keyExpr.name : null;
-    if (c.isPunct(":")) {
       c.pos++;
-      members.push({ key, shorthand: false, value: readPyExpr(c), line: keyTok.line });
+      members.push({ key: null, shorthand: false, value: { t: "opaque", line: l, spread: readPyExpr(c) }, line: l });
+    } else {
+      const keyTok = c.peek()!;
+      const keyExpr = readPyExpr(c);
+      const key = keyExpr.t === "str" ? keyExpr.v : keyExpr.t === "ident" ? keyExpr.name : null;
+      if (c.isPunct(":")) { c.pos++; members.push({ key, shorthand: false, value: readPyExpr(c), line: keyTok.line }); }
     }
     if (!c.isPunct(",") && !c.isPunct("}")) c.skipUntilTopLevel(new Set([",", "}"]));
   }
@@ -201,22 +199,22 @@ export function readPyCallConfig(c: PyCursor): PyCallArgs {
 
   while (c.peek() !== undefined && !c.isPunct(")")) {
     if (c.isPunct(",")) { c.pos++; continue; }
-    if (c.isPunct("**") && c.isPunct("{", 1)) {
+    if (c.isPunct("**")) {
+      const l = c.peek()!.line;
       c.pos++;
+      if (!c.isPunct("{")) { members.push({ key: null, shorthand: false, value: { t: "opaque", line: l, spread: readPyExpr(c) }, line: l }); continue; }
       const unpacked = readPyDict(c);
-      if (unpacked.t === "obj") {
-        for (const m of unpacked.members) {
-          const normKey = m.key ? (KW_KEY_ALIAS[m.key] ?? m.key) : null;
-          members.push({ ...m, key: normKey });
-          if (normKey) seenKeys.add(normKey);
-        }
+      if (unpacked.t === "obj") for (const m of unpacked.members) {
+        const key = m.key ? normalizePyKey(m.key) : null;
+        members.push({ ...m, key });
+        if (key) seenKeys.add(key);
       }
       continue;
     }
-    if (c.isPunct("*") || c.isPunct("**")) { c.skipUntilTopLevel(new Set([",", ")"])); continue; }
+    if (c.isPunct("*")) { c.skipUntilTopLevel(new Set([",", ")"])); continue; }
     if (c.peek()?.kind === "ident" && c.isPunct("=", 1)) {
       const kTok = c.peek()!;
-      const normKey = KW_KEY_ALIAS[kTok.value] ?? kTok.value;
+      const normKey = normalizePyKey(kTok.value);
       c.pos += 2;
       members.push({ key: normKey, shorthand: false, value: readPyExpr(c), line: kTok.line });
       seenKeys.add(normKey);
@@ -229,10 +227,10 @@ export function readPyCallConfig(c: PyCursor): PyCallArgs {
 
   const first = posArgs[0];
   if (first?.t === "obj") {
-    for (const m of first.members) {
-      const normKey = m.key ? (KW_KEY_ALIAS[m.key] ?? m.key) : null;
-      if (normKey && !seenKeys.has(normKey)) members.push({ ...m, key: normKey });
-    }
+    members.unshift(...first.members.map((m) => ({ ...m, key: m.key ? normalizePyKey(m.key) : null })).filter((m) => m.key === null || !seenKeys.has(m.key)));
+  } else if (first) {
+    if (members.length === 0) return { config: first, posArgs };
+    members.unshift({ key: null, shorthand: false, value: { t: "opaque", line: first.line, spread: first }, line: first.line });
   }
   return { config: { t: "obj", members, line }, posArgs };
 }
