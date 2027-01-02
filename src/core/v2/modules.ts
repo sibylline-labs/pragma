@@ -70,11 +70,13 @@ export class Modules {
     return known;
   }
 
-  /** What `name` at `pos` is declared as, through imports. An import that leaves the repository is undefined. */
-  declOf(file: SourceFile, name: string, pos: number): Found | undefined {
+  /** What `name` at `pos`, or `name.member` for a namespace import, is declared as, through imports. An import that leaves the repository is undefined. */
+  declOf(file: SourceFile, name: string, pos: number, member?: string): Found | undefined {
     const decl = file.scopes.find(name, pos);
     if (!decl) return undefined;
-    return decl.imported ? this.exported(file.path, decl.imported.from, decl.imported.name) : { file, decl };
+    if (!decl.imported) return { file, decl };
+    const wanted = decl.imported.name === "*" ? member : decl.imported.name;
+    return wanted === undefined ? undefined : this.exported(file.path, decl.imported.from, wanted);
   }
 
   /** The declaration behind the export `name` of the module `from`, imported by the file at `path`. */
