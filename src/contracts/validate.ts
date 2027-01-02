@@ -24,7 +24,7 @@ import {
   stripSrnVersion,
   svcSrn,
 } from "./srn";
-import { unobservedCallAnchorFindings } from "./call-anchors";
+import { callAnchorFindings } from "./call-anchors";
 import { computeStateAnchors } from "./state-anchors";
 import {
   applyAnchorObservations,
@@ -112,7 +112,11 @@ function checkUnanchoredExternalPaths(
 }
 
 /** Validate G-Mint, G-Trust, and G-Coherence invariants directly over a GraphV1 + optional observations. */
-export function validateGraphV1(graph: GraphV1, observations?: V1Observations): V1Finding[] {
+export function validateGraphV1(
+  graph: GraphV1,
+  observations?: V1Observations,
+  nowMs: number = Date.now(),
+): V1Finding[] {
   const findings: V1Finding[] = [];
   const obsMap = new Map<string, V1AnchorObservation>();
   for (const a of observations?.anchors ?? []) obsMap.set(a.srn, a);
@@ -211,7 +215,7 @@ export function validateGraphV1(graph: GraphV1, observations?: V1Observations): 
     }
   }
 
-  findings.push(...unobservedCallAnchorFindings(callEdges, transitions, estateReadTargets));
+  findings.push(...callAnchorFindings(callEdges, transitions, estateReadTargets, nowMs));
   checkUnanchoredExternalPaths(graph.nodes, nodesById, callEdges, transitions, findings);
   checkCoherenceInvariants(graph.nodes, nodesById, callEdges, readEdges, transitions, serviceEnvs, findings);
   return findings;

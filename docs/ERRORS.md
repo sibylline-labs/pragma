@@ -57,6 +57,10 @@ Fix: require a minted object state from an anchored verifier/transition before t
 An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations. On a transition this is an error. On an anchor a client or door declares it is a warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`).
 Fix: execute and verify the registered probe for the external anchor before trusting the transition or call.
 
+### trust-anchor-stale
+An external `srn:res:...` trust anchor a client or door declares is marked `stale`, is older than its `ttl_seconds`, or is observed with a TTL and no `observed_at`. A warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`). An anchor observed `false` is `trust-anchor-unobserved` instead.
+Fix: execute the registered probe again and supply the fresh observation.
+
 ### trust-self-forgeable
 A state marked `independent: true` is backed by a boolean `trust_anchors` formula that can be satisfied using only estate-held secrets (for example an `anyOf` branch containing a service-read secret).
 Fix: require an external non-estate-held anchor via `allOf` so estate-held secrets cannot satisfy the formula alone.

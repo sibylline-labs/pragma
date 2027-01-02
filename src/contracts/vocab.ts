@@ -147,6 +147,7 @@ export const V1_FINDING_SLUGS = [
   "anchor-probe-invalid",
   "trust-unanchored-path",
   "trust-anchor-unobserved",
+  "trust-anchor-stale",
   "trust-self-forgeable",
   "contract-target-missing",
   "contract-in-mismatch",
