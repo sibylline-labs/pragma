@@ -16,8 +16,9 @@ import {
   type V1ObjectStateDef,
 } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
-import { expandMembers, readByName, readHandlerMap, unread } from "./by-name";
-import { ownerSlug, srnVal, strVal } from "./srn-expr";
+import { expandList, expandMembers, readByName, readHandlerMap, readSrnField, unread, type ReadSite } from "./by-name";
+import type { ParsedDoorMint } from "./ir";
+import { ownerSlug, resolveObjOrStr, srnVal, strVal } from "./srn-expr";
 import type { WorkspaceTypeIndex } from "./type-index";
 
 export { resolveObjOrStr, resolveWireOrStr, strVal } from "./srn-expr";
@@ -135,6 +136,25 @@ export function parseOrder(e: StaticExpr | undefined): [string, string][] | unde
     return pairs.length > 0 ? pairs : undefined;
   }
   return undefined;
+}
+
+export function parseDoorMints(mintsExpr: StaticExpr | undefined, site: ReadSite): ParsedDoorMint[] | undefined {
+  if (!mintsExpr) return undefined;
+  const out: ParsedDoorMint[] = [];
+  for (const { expr: item, file } of expandList(mintsExpr, site)) {
+    if (item.t !== "obj") {
+      const to = resolveObjOrStr(item, file, site.idx);
+      if (to) out.push({ to });
+    } else {
+      const to = resolveObjOrStr(objMember(item, "to"), file, site.idx);
+      if (!to) continue;
+      const mFrom = readSrnField(objMember(item, "from"), { ...site, file });
+      const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;
+      const env = strVal(objMember(item, "env"));
+      out.push({ to, ...(mFrom ? { from: mFrom } : {}), ...(anchor !== undefined ? { anchor } : {}), ...(env ? { env } : {}) });
+    }
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 export function checkBoundaryType(
