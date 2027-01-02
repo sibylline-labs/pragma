@@ -5,8 +5,8 @@ import { lexTs } from "../src/core/parse/lex";
 const NAMES = new Set(["verifier", "defineClient", "emitState"]);
 const found = (source: string): readonly string[] => findPrimitiveCalls(lexTs(source)!, NAMES).map((c) => c.callee);
 
-// admits: algorithmic: telling a call from a declaration drops a real call, or reports a declared name
 describe("primitive calls and declarations", () => {
+  // admits: algorithmic: a call in expression position is read as a declaration and its rules never run
   test.each([
     [`ok ? emitState("a") : null`, ["emitState"]],
     [`ok ? null : emitState("a")`, ["emitState"]],
@@ -19,6 +19,7 @@ describe("primitive calls and declarations", () => {
     expect(found(source)).toEqual(callees);
   });
 
+  // admits: algorithmic: a declared function or member name is reported as a call
   test.each([
     `function emitState(a: string): void {}`,
     `declare function defineClient<T>(spec: T): T;`,

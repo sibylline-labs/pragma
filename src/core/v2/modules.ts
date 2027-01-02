@@ -2,6 +2,7 @@
 
 import type { LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
+import { word } from "../parse/static-value";
 import type { SourceUnit } from "./ir";
 import { dirName } from "./paths";
 import { Scopes, type Decl } from "./scopes";
@@ -19,7 +20,6 @@ export function relativeModule(path: string, from: string, has: (path: string) =
   return [base, ...["ts", "tsx", "mts", "cts", "js", "jsx", "mjs"].flatMap((x) => [`${stem}.${x}`, `${base}.${x}`]), `${base}/index.ts`, `${base}/index.tsx`].find(has);
 }
 
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 /** Words between `export` and the keyword that declares a name. */
 const BEFORE_DECL = new Set(["abstract", "async", "declare", "default"]);
 
@@ -70,11 +70,13 @@ export class Modules {
     return known;
   }
 
-  /** What `name` at `pos` is declared as, through imports. An import that leaves the repository is undefined. */
-  declOf(file: SourceFile, name: string, pos: number): Found | undefined {
+  /** What `name` at `pos`, or `name.member` for a namespace import, is declared as, through imports. An import that leaves the repository is undefined. */
+  declOf(file: SourceFile, name: string, pos: number, member?: string): Found | undefined {
     const decl = file.scopes.find(name, pos);
     if (!decl) return undefined;
-    return decl.imported ? this.exported(file.path, decl.imported.from, decl.imported.name) : { file, decl };
+    if (!decl.imported) return { file, decl };
+    const wanted = decl.imported.name === "*" ? member : decl.imported.name;
+    return wanted === undefined ? undefined : this.exported(file.path, decl.imported.from, wanted);
   }
 
   /** The declaration behind the export `name` of the module `from`, imported by the file at `path`. */

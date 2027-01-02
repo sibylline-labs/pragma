@@ -1,12 +1,15 @@
 /**
- * The shipped security ast-grep rules, matched over the kernel's own tokens so a host with no
+ * The shipped ast-grep rules, matched over the kernel's own tokens so a host with no
  * `ast-grep` binary can still run them. `rules/*.yml` stays the definition and `pragma lint` runs
  * it natively; a test compares the two, so change a rule and its matcher together.
  */
 
 import type { LexTok } from "../../parse/lex";
+import { punct } from "../../parse/static-value";
 import type { V2Workspace } from "../ir";
 import { astGrepPlan, type AstGrepHit } from "./ast-grep";
+import { Scopes } from "../scopes";
+import { bareCastOf } from "./shipped-casts";
 import { CorsFile } from "./shipped-cors";
 
 interface ShippedRule {
@@ -27,8 +30,7 @@ const TIGHT = new Set(["+", "-", "*", "/", "%", "**", "<", ">", "<=", ">=", "~",
 const STATEMENT_WORDS = new Set(["return", "throw", "case", "yield", "else", "do", "default", "of"]);
 const PREFIX_WORDS = new Set(["typeof", "void", "delete", "await", "new"]);
 
-const isPunct = (t: LexTok | undefined, value: string): boolean => t?.kind === "punct" && t.value === value;
-const isMember = (t: LexTok | undefined): boolean => isPunct(t, ".") || isPunct(t, "?.");
+const isMember = (t: LexTok | undefined): boolean => punct(t, ".") || punct(t, "?.");
 
 interface Operand {
   readonly secret: boolean;
@@ -134,11 +136,11 @@ function isSelect(text: string): boolean {
  * a single-name type argument as in sql<Row>`...`.
  */
 function isBoundTemplate(toks: readonly LexTok[], i: number): boolean {
-  const typed = isPunct(toks[i - 1], ">") && toks[i - 2]?.kind === "ident" && isPunct(toks[i - 3], "<");
+  const typed = punct(toks[i - 1], ">") && toks[i - 2]?.kind === "ident" && punct(toks[i - 3], "<");
   const tag = i - (typed ? 4 : 1);
   if (toks[tag]?.kind !== "ident" || toks[tag]!.value !== "sql") return false;
   if (!isMember(toks[tag - 1])) return true;
-  return isPunct(toks[tag - 1], ".") && toks[tag - 2]?.kind === "ident" && toks[tag - 2]!.value === "Prisma" && !isMember(toks[tag - 3]);
+  return punct(toks[tag - 1], ".") && toks[tag - 2]?.kind === "ident" && toks[tag - 2]!.value === "Prisma" && !isMember(toks[tag - 3]);
 }
 
 function rawSqlTemplates(toks: readonly LexTok[]): readonly number[] {
@@ -148,6 +150,25 @@ function rawSqlTemplates(toks: readonly LexTok[]): readonly number[] {
     const text = `\`${t.value}\``;
     const isSql = isSelect(text) || SQL_CLAUSE_RE.test(text) || SQL_WRITE_RE.test(text);
     return isSql && !isBoundTemplate(toks, i) ? [t.line] : [];
+  });
+}
+
+const CUSTODY_CAST_TYPES = new Set(["any", "CustodyTagged"]);
+
+/** Ends each import with a `;`, so a line after a semicolon-free one does not read as applied to its path. */
+function endImports(toks: readonly LexTok[]): readonly LexTok[] {
+  return toks.flatMap((t, i) => {
+    const path = t.kind === "string" && toks[i - 1]?.kind === "ident" && ["from", "import"].includes(toks[i - 1]!.value);
+    return path && !punct(toks[i + 1], ";") ? [t, { kind: "punct" as const, value: ";", line: t.line }] : [t];
+  });
+}
+
+function custodyCasts(source: readonly LexTok[]): readonly number[] {
+  const toks = endImports(source);
+  const scopes = new Scopes(toks);
+  return toks.flatMap((_, i) => {
+    const start = bareCastOf(toks, scopes, i, CUSTODY_CAST_TYPES);
+    return start === null ? [] : [toks[start]!.line];
   });
 }
 
@@ -161,6 +182,11 @@ const RULES: Readonly<Record<string, ShippedRule>> = {
     id: "sec-raw-sql-interpolation",
     message: "Do not interpolate dynamic expressions into SQL template strings; use parameterized queries and static identifier allowlists.",
     match: rawSqlTemplates,
+  },
+  "@sibylline-labs/pragma/rules/finance-no-custody-cast.yml": {
+    id: "finance-no-custody-cast",
+    message: "Do not cast to `any` or `CustodyTagged`; only a PciVaultWorker may reinterpret custody-tagged data.",
+    match: custodyCasts,
   },
   "@sibylline-labs/pragma/rules/sec-no-wildcard-cors.yml": {
     id: "sec-no-wildcard-cors",

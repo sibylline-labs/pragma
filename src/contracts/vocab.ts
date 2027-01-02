@@ -138,6 +138,7 @@ export const V1_FINDING_SLUGS = [
   "obj-type-unresolvable",
   "via-config-mismatch",
   "source-unreadable",
+  "srn-kind-invalid",
   "mint-owner-violation",
   "obj-state-owner-conflict",
   "mint-unanchored",

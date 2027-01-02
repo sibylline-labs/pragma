@@ -1,6 +1,7 @@
 /** Where a function is used, found by what a name refers to: renamed, indexed, cast and handed-on uses included. */
 
 import { literalOf, type LexTok } from "../parse/lex";
+import { punct, word } from "../parse/static-value";
 import { Scopes, type Decl, type Span } from "./scopes";
 
 interface NameUse {
@@ -25,8 +26,6 @@ const MODIFIERS = new Set(["async", "static", "public", "private", "protected", 
 /** Tokens a class or interface header may run to. A longer one is not recognised. */
 const MAX_HEADER = 500;
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 const wordIn = (t: LexTok | undefined, set: ReadonlySet<string>): boolean => t?.kind === "ident" && set.has(t.value);
 
 /** Puts the tokens of each `${…}` in the stream, as `(template, …)`, so they are read in the scope around them. */

@@ -29,7 +29,7 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
   const at = (line: number) => ({ file: src.path, line });
   const base = { service: service.name };
 
-  // Rules that look for uses read substitutions too. Readers of declared values keep the tokens as written.
+  // Substitutions are read too. An inlined template is a group, so it never reads as a string literal.
   const inlined = inlineTemplates(toks);
 
   for (const { hit, line } of bannedImports(inlined, ast?.forbidImports)) {
@@ -68,7 +68,7 @@ function verifyServiceSource(ctx: VerifyContext, src: SourceUnit, toks: readonly
   for (const { what, line } of pureSourceFinding(src, service.dir, ast)) {
     ctx.emit({ ...base, gate: "G-Archetype", slug: "arch-impure-call", symbol: what, message: `${archetype!.name} '${service.name}' keeps '${src.path}' pure, but it uses ${what}` }, at(line), mode);
   }
-  for (const call of findPrimitiveCalls(toks, MINT_CALLS)) {
+  for (const call of findPrimitiveCalls(inlined, MINT_CALLS)) {
     const object = targetState(call.args[0])?.split("#")[0];
     const owner = object && ctx.objectOwners.get(object);
     if (!owner || owner === service.name) continue;
@@ -94,16 +94,18 @@ function verifyZoneSource(ctx: VerifyContext, src: SourceUnit, toks: readonly Le
   const base = { gate: "G-Zone", service: src.service?.name ?? zone.name } as const;
   const where = `zone '${zone.name}' (${archetype.name})`;
 
-  for (const { hit, line } of bannedImports(inlineTemplates(toks), archetype.forbidImports)) {
+  const inlined = inlineTemplates(toks);
+
+  for (const { hit, line } of bannedImports(inlined, archetype.forbidImports)) {
     ctx.emit({ ...base, slug: "zone-import-forbidden", symbol: hit, message: `${where} may not import '${hit}'` }, at(line), mode);
   }
-  for (const c of archetype.forbidMinting ? findPrimitiveCalls(toks, MINT_CALLS) : []) {
+  for (const c of archetype.forbidMinting ? findPrimitiveCalls(inlined, MINT_CALLS) : []) {
     ctx.emit({ ...base, slug: "zone-mint-forbidden", symbol: c.symbol || c.callee, message: `${where} may not mint states (${c.callee})` }, at(c.line), mode);
   }
-  for (const c of archetype.forbidClients ? findPrimitiveCalls(toks, CLIENT_CALLS) : []) {
+  for (const c of archetype.forbidClients ? findPrimitiveCalls(inlined, CLIENT_CALLS) : []) {
     ctx.emit({ ...base, slug: "zone-client-forbidden", symbol: c.symbol || c.callee, message: `${where} may not declare clients (${c.callee})` }, at(c.line), mode);
   }
-  for (const c of findPrimitiveCalls(toks, new Set(["emitState"]))) {
+  for (const c of findPrimitiveCalls(inlined, new Set(["emitState"]))) {
     const state = c.args[0]?.t === "str" ? c.args[0].v : null;
     if (mayEmit(facts, state)) continue;
     ctx.emit({ ...base, slug: "zone-emit-disallowed", symbol: "emitState", message: `${where} may not emit ${state ? `'${state}'` : "a state that is not a string literal"}` }, at(c.line), mode);
