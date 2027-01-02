@@ -199,7 +199,9 @@ export function buildPyDoorDecl(
   sym: string,
   sigs: readonly PyDefSignature[],
   findings: V1Finding[],
+  at: (key: string) => string = () => file.path,
 ): ParsedDoorDecl | null {
+  const site: ReadSite = { file: file.path, line, symbol: sym || prim, idx, findings };
   const rawDoor = strVal(objMember(cfg, "door"));
   const door = rawDoor
     ? (isSrnKind(rawDoor, "door") ? rawDoor : /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(rawDoor) ? doorSrn(file.service, rawDoor) : null)
@@ -217,9 +219,8 @@ export function buildPyDoorDecl(
         ? normalizeCronTarget(fromRaw)
         : fromRaw)
     : undefined;
-  const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
-  const site: ReadSite = { file: file.path, line, symbol: sym || door, idx, findings };
-  const srnList = (key: string) => readSrnField(objMember(cfg, key), site);
+  const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), at("envelope"), idx);
+  const srnList = (key: string) => readSrnField(objMember(cfg, key), { ...site, file: at(key), symbol: sym || door });
   const explicitAccepts = srnList("accepts") ?? [];
   const explicitReturns = srnList("returns");
   const inSet = new Set<string>(explicitAccepts);
@@ -236,7 +237,7 @@ export function buildPyDoorDecl(
   const open = parseOpenReason(cfg, { file: file.path, line, symbol: sym || door, kind: "Door" }, findings);
   const floorRaw = strVal(objMember(cfg, "impact_floor"));
   const impactFloor = floorRaw && IMPACT_FLOORS.has(floorRaw as V1ImpactFloor) ? (floorRaw as V1ImpactFloor) : undefined;
-  const mints = parseDoorMints(objMember(cfg, "mints"), site);
+  const mints = parseDoorMints(objMember(cfg, "mints"), { ...site, file: at("mints"), symbol: sym || door });
   const returns = explicitReturns !== undefined || outSet.size > 0 ? [...outSet] : undefined;
   return {
     door, service: file.service, file: file.path, line, symbol: sym || door, primitive: prim,
@@ -256,15 +257,17 @@ export function buildPyClientDecl(
   sym: string,
   sigs: readonly PyDefSignature[],
   findings: V1Finding[],
+  at: (key: string) => string = () => file.path,
 ): ParsedClientDecl | null {
+  const site: ReadSite = { file: file.path, line, symbol: sym || prim, idx, findings };
   const toRaw = strVal(objMember(cfg, "to")) ?? strVal(objMember(cfg, "queue"));
   if (!toRaw) return null;
   const isQueuePrim = prim === "queue_client" || prim === "@queue_client";
   const to = isQueuePrim ? normalizeQueueTarget(toRaw) : toRaw;
   const from = strVal(objMember(cfg, "from")) ?? svcSrn(file.service);
   const authoredVia = parseKnownVia(objMember(cfg, "via")) ?? (isQueuePrim ? "queue:push" : undefined);
-  const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), file.path, idx);
-  const srnList = (key: string) => readSrnField(objMember(cfg, key), { file: file.path, line, symbol: sym || prim, idx, findings });
+  const authoredEnv = resolveWireOrStr(objMember(cfg, "envelope"), at("envelope"), idx);
+  const srnList = (key: string) => readSrnField(objMember(cfg, key), { ...site, file: at(key) });
   const explicitIn = srnList("in") ?? [];
   const explicitOut = srnList("out") ?? [];
   const inSet = new Set<string>(explicitIn);

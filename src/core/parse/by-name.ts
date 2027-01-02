@@ -19,7 +19,7 @@ export interface ReadSite {
   readonly findings: V1Finding[];
 }
 
-function unread(site: Omit<ReadSite, "idx">, message: string, fix: string): void {
+export function unread(site: Omit<ReadSite, "idx">, message: string, fix: string): void {
   const { file, line, symbol } = site;
   // One constant spread several times is one thing to fix.
   if (site.findings.some((f) => f.file === file && f.line === line && f.symbol === symbol && f.message === message)) return;
@@ -102,15 +102,30 @@ export function expandMembers(
   return [...out.values()];
 }
 
-const readSpreadConfig: typeof readHandlerMap = (expr, file, line, symbol, idx, findings) => {
+function readConfigPart(
+  expr: StaticExpr | undefined,
+  file: string,
+  line: number,
+  symbol: string,
+  idx: WorkspaceTypeIndex,
+  findings: V1Finding[],
+  what: "a spread" | "the config",
+): { readonly expr: StaticExpr | undefined; readonly file: string } {
   const held = readByName(expr, file, line, symbol, idx, []);
   // An unresolved name reads as nothing; a parameter does too, and stays quiet.
   const unresolved = expr?.t === "ident" && idx.resolveConstant(file, expr.name, line) === "unresolved";
   if (unresolved || (held.expr && held.expr.t !== "obj" && held.expr.t !== "null")) {
-    unread({ file, line, symbol, findings }, "Cannot read a spread in this declaration statically, so the fields it sets were not checked", "Write the fields in place, or spread a constant object");
+    unread(
+      { file, line, symbol, findings },
+      `Cannot read ${what} in this declaration statically, so the fields it sets were not checked`,
+      what === "a spread" ? "Write the fields in place, or spread a constant object" : "Write the config in place, or pass a constant object",
+    );
   }
   return held;
-};
+}
+
+const readSpreadConfig: typeof readHandlerMap = (expr, file, line, symbol, idx, findings) =>
+  readConfigPart(expr, file, line, symbol, idx, findings, "a spread");
 
 export interface PlacedConfig {
   readonly cfg: StaticExpr | undefined;
@@ -118,12 +133,76 @@ export interface PlacedConfig {
   readonly at: (key: string) => string;
 }
 
-/** A primitive's config object with its spreads expanded, as if the fields were written in place. */
-export function readConfig(expr: StaticExpr | undefined, { file, symbol, idx, findings }: ReadSite): PlacedConfig {
-  if (expr?.t !== "obj" || !expr.members.some((m) => m.value.t === "opaque" && m.value.spread)) return { cfg: expr, at: () => file };
-  const members = expandMembers(expr, file, symbol, idx, findings, readSpreadConfig);
+/** A primitive's config object (inline or passed by name) with its spreads expanded, as if written in place. */
+export function readConfig(
+  expr: StaticExpr | undefined,
+  { file, line, symbol, idx, findings }: ReadSite,
+  mapKey: (key: string) => string = (k) => k,
+): PlacedConfig {
+  const held = expr && expr.t !== "obj" ? readConfigPart(expr, file, line, symbol, idx, findings, "the config") : { expr, file };
+  const obj = held.expr;
+  if (obj?.t !== "obj") return { cfg: obj, at: () => held.file };
+  const hasSpread = obj.members.some((m) => m.value.t === "opaque" && m.value.spread);
+  if (!hasSpread) {
+    const members = obj.members.map((m) => (m.key ? { ...m, key: mapKey(m.key) } : m));
+    return { cfg: { ...obj, members }, at: () => held.file };
+  }
+  const members = expandMembers(obj, held.file, symbol, idx, findings, readSpreadConfig).map((m) => ({
+    ...m,
+    key: mapKey(m.key),
+  }));
   const files = new Map(members.map((m) => [m.key, m.file]));
-  return { cfg: { ...expr, members }, at: (key) => files.get(key) ?? file };
+  return { cfg: { ...obj, members }, at: (key) => files.get(key) ?? held.file };
+}
+
+function expandFieldItems(
+  items: readonly StaticExpr[],
+  site: ReadSite,
+  budget: { spent: number },
+): StaticExpr[] | undefined {
+  const out: StaticExpr[] = [];
+  for (const item of items) {
+    if (item.t !== "opaque" || !item.spread) { out.push(item); continue; }
+    if (!spend(budget, site)) break;
+    const spreadVal = readFieldValue(item.spread, site, "arr", budget);
+    if (spreadVal?.t === "arr") out.push(...spreadVal.items);
+  }
+  return out;
+}
+
+/** A `states`, `order` or `refusals` field: resolves constants and spreads, or warns if unreadable. */
+export function readFieldValue(
+  expr: StaticExpr | undefined,
+  site: ReadSite,
+  accept: "arr" | "obj-or-arr",
+  budget = { spent: 0 },
+): StaticExpr | undefined {
+  if (!expr) return undefined;
+  const { file, symbol, idx, findings } = site;
+  let held: { readonly expr: StaticExpr; readonly file: string } = { expr, file };
+  if (expr.t === "ident") {
+    const ref = idx.resolveConstant(file, expr.name, expr.line);
+    if (ref === null) return undefined;
+    if (ref === "unresolved") {
+      unread(site, `Cannot resolve '${expr.name}' statically, so this field was not checked`, `Declare '${expr.name}' once, or write the value in place`);
+      return undefined;
+    }
+    held = ref;
+  }
+  if (held.expr.t === "arr") {
+    const items = held.expr.items.some((x) => x.t === "opaque" && x.spread)
+      ? expandFieldItems(held.expr.items, { ...site, file: held.file }, budget)
+      : held.expr.items;
+    return items ? { ...held.expr, items } : undefined;
+  }
+  if (accept === "obj-or-arr" && held.expr.t === "obj") {
+    if (!held.expr.members.some((m) => m.value.t === "opaque" && m.value.spread)) return held.expr;
+    const members = expandMembers(held.expr, held.file, symbol, idx, findings, readSpreadConfig, budget);
+    return { ...held.expr, members };
+  }
+  const want = accept === "arr" ? "an array" : "an object or array";
+  unread(site, `Cannot read this field statically as ${want}, so it was not checked`, `Write the field in place as ${want}, or pass a constant`);
+  return undefined;
 }
 
 export interface PlacedExpr {

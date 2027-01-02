@@ -16,7 +16,7 @@ import {
   type V1ObjectStateDef,
 } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
-import { expandMembers, readByName, readHandlerMap } from "./by-name";
+import { expandMembers, readByName, readHandlerMap, unread } from "./by-name";
 import { ownerSlug, srnVal, strVal } from "./srn-expr";
 import type { WorkspaceTypeIndex } from "./type-index";
 
@@ -156,9 +156,17 @@ export function extractBoundaryMethods(
   for (const m of expandMembers(targetObj, map.file, symbol, idx, findings)) {
     const member = readByName(m.value, m.file, m.line, symbol, idx, findings);
     const fn = member.expr;
+    const sym = call.symbol ? `${call.symbol}.${m.key}` : m.key;
+    if (fn?.t === "call" || fn?.t === "opaque") {
+      unread(
+        { file: m.file, line: m.line, symbol: sym, findings },
+        `Cannot read handler '${m.key}' statically, so it was not checked`,
+        "Write the handler in place, or pass a named function",
+      );
+      continue;
+    }
     if (fn?.t !== "fn") continue;
     const at = member.file;
-    const sym = call.symbol ? `${call.symbol}.${m.key}` : m.key;
     for (const p of fn.params) {
       if (!p.typeText) {
         findings.push({
