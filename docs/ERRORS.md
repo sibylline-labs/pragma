@@ -58,7 +58,7 @@ An external `srn:res:...` trust anchor has `observed: false` in the supplied anc
 Fix: execute and verify the registered probe for the external anchor before trusting the transition or call.
 
 ### trust-anchor-stale
-An external `srn:res:...` trust anchor a client or door declares is marked `stale`, is older than its `ttl_seconds`, or is observed with a TTL and no `observed_at`. A warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`). An anchor observed `false` is `trust-anchor-unobserved` instead.
+An external `srn:res:...` trust anchor a client or door declares is marked `stale`, is older than its effective TTL (the tighter value when both declared `ttlSeconds` and observed `ttl_seconds` are set), or is observed with a TTL and no `observed_at`. A warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`). An anchor observed `false` is `trust-anchor-unobserved` instead.
 Fix: execute the registered probe again and supply the fresh observation.
 
 ### trust-self-forgeable
@@ -305,7 +305,7 @@ A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `Financia
 Fix: pass the payment call a `Minted<...>` value from the mint, with no cast. Where the value is minted and the check cannot see it, annotate the name `Minted<...>`.
 
 ### finance-anchor-frozen
-An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its TTL. Checked only when observations are supplied. No override applies.
+An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its effective TTL (the tighter value when both declared `ttlSeconds` and observed `ttl_seconds` are set). Checked only when observations are supplied. No override applies.
 Fix: refresh the anchor observation before relying on it.
 
 ### finance-hal-door-missing

@@ -95,13 +95,21 @@ export function combineAnyOf(exprs: readonly (TrustAnchorExpr | null | undefined
 
 type Freshness = Pick<TrustAnchorLeaf, "observed_at" | "ttl_seconds" | "stale" | "deploy_sha">;
 
-/** Freshness fields from `primary`, falling back field by field to `fallback`. Absent stays absent. */
+/** Effective TTL when declared and observed values are both present: the tighter bound (fail-closed). */
+export function effectiveTtlSeconds(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.min(a, b);
+}
+
+/** Freshness fields from `primary`, falling back field by field to `fallback`; `ttl_seconds` takes the tighter of both. Absent stays absent. */
 export function freshnessOf(primary: Freshness, fallback: Freshness): Freshness {
   const pick = <K extends keyof Freshness>(k: K): Pick<Freshness, K> | Record<string, never> => {
     const v = primary[k] ?? fallback[k];
     return v === undefined ? {} : ({ [k]: v } as Pick<Freshness, K>);
   };
-  return { ...pick("observed_at"), ...pick("ttl_seconds"), ...pick("stale"), ...pick("deploy_sha") };
+  const ttl = effectiveTtlSeconds(primary.ttl_seconds, fallback.ttl_seconds);
+  return { ...pick("observed_at"), ...(ttl === undefined ? {} : { ttl_seconds: ttl }), ...pick("stale"), ...pick("deploy_sha") };
 }
 
 /** Merge external anchor observations (`observed`, `env`, `probe`) onto leaves. */
