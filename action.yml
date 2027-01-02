@@ -69,6 +69,29 @@ runs:
           (cd "$GITHUB_ACTION_PATH" && bun install --frozen-lockfile)
         fi
 
+    - name: Install ast-grep
+      shell: bash
+      env:
+        AST_GREP_VERSION: "0.50.0"
+        AST_GREP_SHA256: "0fd3f489639abb8465a914b74b8779171577582318d8a940d00399f59dba81c5"
+      run: |
+        set -euo pipefail
+        if command -v ast-grep >/dev/null 2>&1; then
+          echo "Using the ast-grep already on PATH: $(ast-grep --version)"
+          exit 0
+        fi
+        if [ "$RUNNER_OS" != "Linux" ] || [ "$RUNNER_ARCH" != "X64" ]; then
+          echo "::notice::ast-grep is installed only on Linux x86_64 runners; put it on PATH yourself if an archetype attaches rule files"
+          exit 0
+        fi
+        dir="$(mktemp -d "$RUNNER_TEMP/ast-grep.XXXXXX")"
+        curl -fsSL --retry 3 -o "$dir/ast-grep.zip" \
+          "https://github.com/ast-grep/ast-grep/releases/download/$AST_GREP_VERSION/app-x86_64-unknown-linux-gnu.zip"
+        echo "$AST_GREP_SHA256  $dir/ast-grep.zip" | sha256sum --check
+        unzip -q "$dir/ast-grep.zip" ast-grep -d "$dir/bin"
+        chmod +x "$dir/bin/ast-grep"
+        echo "$dir/bin" >> "$GITHUB_PATH"
+
     - name: Run Pragma gates and render architecture diff
       id: pragma
       shell: bash
