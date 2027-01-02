@@ -109,6 +109,23 @@ export class TokenCursor {
   }
 }
 
+const PROPERTY_RE = /^[A-Za-z_$][\w$]*$/;
+
+/** `.b`, `?.b`, `["b"]` and the non-null `!` all name the same value as `a.b`. */
+export function readMemberPath(c: TokenCursor, parts: string[]): void {
+  for (;;) {
+    if (c.isPunct("?.") && c.isPunct("[", 1)) c.pos++;
+    if ((c.isPunct(".") || c.isPunct("?.")) && c.isIdent(undefined, 1)) {
+      parts.push(c.peek(1)!.value);
+      c.pos += 2;
+    } else if (c.isPunct("[") && c.isPunct("]", 2) && PROPERTY_RE.test(literalOf(c.peek(1)!) ?? "")) {
+      parts.push(literalOf(c.peek(1)!)!);
+      c.pos += 3;
+    } else if (c.isPunct("!") && c.peek()!.line === c.peek(-1)!.line) c.pos++;
+    else return;
+  }
+}
+
 const VALUE_END = new Set([",", ";"]);
 const STATEMENT_WORDS = new Set(["export", "import", "const", "let", "var", "type", "interface", "function", "class", "enum", "declare", "default"]);
 

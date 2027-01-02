@@ -1,0 +1,113 @@
+/**
+ * Values written as a name or a spread rather than in place (`calls: handlers`,
+ * `{ ...base }`, `accepts: LIST`): read from their constants, or reported. Zero I/O.
+ */
+
+import type { V1Finding } from "../../contracts/index";
+import type { StaticExpr, StaticObjMember } from "./expr-eval";
+import { resolveObjOrStr } from "./srn-expr";
+import type { WorkspaceTypeIndex } from "./type-index";
+
+/** Bounds a constant that spreads itself. */
+const MAX_SPREADS = 16;
+
+export interface ReadSite {
+  readonly file: string;
+  readonly line: number;
+  readonly symbol: string;
+  readonly idx: WorkspaceTypeIndex;
+  readonly findings: V1Finding[];
+}
+
+function unread(site: Omit<ReadSite, "idx">, message: string, fix: string): void {
+  const { file, line, symbol } = site;
+  site.findings.push({ gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "warn", file, line, symbol, message, fix });
+}
+
+/** A value passed by name reads as its constant's initializer, in the file that declares it. */
+export function readByName(
+  expr: StaticExpr | undefined,
+  file: string,
+  line: number,
+  symbol: string,
+  idx: WorkspaceTypeIndex,
+  findings: V1Finding[],
+): { readonly expr: StaticExpr | undefined; readonly file: string } {
+  if (expr?.t !== "ident") return { expr, file };
+  const held = idx.resolveConstant(file, expr.name, line);
+  if (held === "unresolved") {
+    unread(
+      { file, line, symbol, findings },
+      `Cannot resolve '${expr.name}' to one constant, so its handlers were not checked`,
+      `Declare '${expr.name}' once, in a scanned source file, or write the handlers in place`,
+    );
+  }
+  return held && held !== "unresolved" ? held : { expr: undefined, file };
+}
+
+/** `readByName` for a whole handler map, where a ternary, `??` or factory call hides every handler. */
+export function readHandlerMap(...args: Parameters<typeof readByName>): ReturnType<typeof readByName> {
+  const map = readByName(...args);
+  if (map.expr?.t === "opaque" || map.expr?.t === "call") {
+    const [, file, line, symbol, , findings] = args;
+    unread({ file, line, symbol, findings }, "Cannot read the handler map statically, so its handlers were not checked", "Write the handler map in place, or pass a constant by name");
+  }
+  return map;
+}
+
+export type PlacedMember = StaticObjMember & { readonly key: string; readonly file: string };
+
+/** An object's keyed members with its spreads expanded; a later key wins, as at run time. */
+export function expandMembers(
+  obj: Extract<StaticExpr, { t: "obj" }>,
+  file: string,
+  symbol: string,
+  idx: WorkspaceTypeIndex,
+  findings: V1Finding[],
+  depth = 0,
+): PlacedMember[] {
+  const out = new Map<string, PlacedMember>();
+  for (const m of obj.members) {
+    if (m.key) out.set(m.key, { ...m, key: m.key, file });
+    else if (m.value.t === "opaque" && m.value.spread && depth < MAX_SPREADS) {
+      const held = readHandlerMap(m.value.spread, file, m.line, symbol, idx, findings);
+      if (held.expr?.t !== "obj") continue;
+      for (const inner of expandMembers(held.expr, held.file, symbol, idx, findings, depth + 1)) out.set(inner.key, inner);
+    }
+  }
+  return [...out.values()];
+}
+
+export interface PlacedExpr {
+  readonly expr: StaticExpr;
+  /** Where the item's own names resolve. */
+  readonly file: string;
+}
+
+/** The items of a list written in place, named by constant or spread; one item that is not a list. */
+export function expandList(e: StaticExpr, site: ReadSite, depth = 0): PlacedExpr[] {
+  const { file, idx } = site;
+  if (depth > MAX_SPREADS) return [];
+  if (e.t === "arr") {
+    return e.items.flatMap((item) => (item.t === "opaque" && item.spread ? expandList(item.spread, site, depth + 1) : [{ expr: item, file }]));
+  }
+  if (e.t === "obj" || resolveObjOrStr(e, file, idx) !== undefined) return [{ expr: e, file }];
+  const name = e.t === "ident" ? e.name : null;
+  const held = name === null ? "unresolved" : idx.resolveConstant(file, name, e.line);
+  // A parameter or `this.x` is not a constant anyone declared.
+  if (held === null) return [];
+  if (held !== "unresolved") {
+    const at = { ...site, file: held.file };
+    if (held.expr.t === "arr") return expandList(held.expr, at, depth + 1);
+    if (held.expr.t === "obj" || resolveObjOrStr(held.expr, held.file, idx) !== undefined) return [{ expr: held.expr, file: held.file }];
+  }
+  unread(site, `Cannot read ${name === null ? "the list" : `'${name}' as a list`} statically, so its entries were not checked`, "Write the list in place, or declare it as one constant array");
+  return [];
+}
+
+/** The SRNs a list field names; `undefined` when it is absent or an unreadable expression. */
+export function readSrnField(e: StaticExpr | undefined, site: ReadSite): string[] | undefined {
+  if (!e) return undefined;
+  const srns = expandList(e, site).flatMap((p) => resolveObjOrStr(p.expr, p.file, site.idx) ?? []);
+  return srns.length > 0 || e.t === "arr" || e.t === "ident" ? srns : undefined;
+}

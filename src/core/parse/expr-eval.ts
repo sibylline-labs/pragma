@@ -5,7 +5,7 @@
 
 import { bindingSymbolBefore } from "./constants";
 import { literalOf, type LexTok } from "./lex";
-import { TokenCursor } from "./static-value";
+import { readMemberPath, TokenCursor } from "./static-value";
 import { readFnParams, readTypeArgs, readTypeText, type FnParamSig } from "./fn-sig";
 
 export type { FnParamSig } from "./fn-sig";
@@ -26,7 +26,8 @@ export type StaticExpr =
       readonly args: readonly StaticExpr[];
       readonly line: number;
     }
-  | { readonly t: "opaque"; readonly line: number };
+  /** `spread` is the operand of a `...x` item or member. */
+  | { readonly t: "opaque"; readonly line: number; readonly spread?: StaticExpr };
 
 export interface StaticObjMember {
   readonly key: string | null;
@@ -118,6 +119,15 @@ export function readExprArgs(c: TokenCursor): StaticExpr[] {
   return args;
 }
 
+/** At `...`: the operand, kept so a constant it names can be expanded. */
+function readSpread(c: TokenCursor): StaticExpr {
+  const line = c.peek()!.line;
+  c.pos++;
+  const spread = readExpr(c);
+  c.skipUntil(VALUE_END);
+  return { t: "opaque", line, spread };
+}
+
 export function readExpr(c: TokenCursor): StaticExpr {
   const t = c.peek();
   const line = t?.line ?? 0;
@@ -147,9 +157,7 @@ export function readExpr(c: TokenCursor): StaticExpr {
     while (c.peek() !== undefined && !c.isPunct("]")) {
       if (c.isPunct(",")) { c.pos++; continue; }
       if (c.isPunct("...")) {
-        const l = c.peek()!.line;
-        c.skipUntil(VALUE_END);
-        items.push({ t: "opaque", line: l });
+        items.push(readSpread(c));
         continue;
       }
       items.push(readExpr(c));
@@ -162,10 +170,7 @@ export function readExpr(c: TokenCursor): StaticExpr {
   } else if (t.kind === "ident") {
     const parts = [t.value];
     c.pos++;
-    while ((c.isPunct(".") || c.isPunct("?.")) && c.isIdent(undefined, 1)) {
-      parts.push(c.peek(1)!.value);
-      c.pos += 2;
-    }
+    readMemberPath(c, parts);
     const typeArgs = c.isPunct("<") ? (readTypeArgs(c) ?? []) : [];
     if (c.isPunct("(")) {
       value = { t: "call", callee: parts.join("."), typeArgs, args: readExprArgs(c), line };
@@ -197,8 +202,7 @@ function readObjExpr(c: TokenCursor): StaticExpr {
     if (c.isPunct(",")) { c.pos++; continue; }
     const k = c.peek()!;
     if (k.kind === "punct" && k.value === "...") {
-      c.skipUntil(VALUE_END);
-      members.push({ key: null, shorthand: false, value: { t: "opaque", line: k.line }, line: k.line });
+      members.push({ key: null, shorthand: false, value: readSpread(c), line: k.line });
       continue;
     }
     if (k.kind === "punct" && k.value === "[") {

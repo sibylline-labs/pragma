@@ -6,7 +6,8 @@
 import type { V1Finding } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
 import type { ParsedDoorDecl } from "./ir";
-import { extractBoundaryMethods, readByName } from "./primitive-helpers";
+import { readByName } from "./by-name";
+import { extractBoundaryMethods } from "./primitive-helpers";
 import { doorSrnOf } from "./srn-expr";
 import type { SourceFileInput, WorkspaceTypeIndex } from "./type-index";
 
@@ -34,6 +35,15 @@ export function readRouterBinding(
 ): ParsedRouterBinding | null {
   const target = call.args[0];
   const inPlace = target?.t === "call" && /(?:^|\.)defineDoor$/.test(target.callee);
+  const symbol = call.symbol || call.callee;
+  const unchecked = (message: string, fix: string): null => {
+    findings.push({ gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "warn", file, line: call.line, symbol, message, fix });
+    return null;
+  };
+  // A ternary, `??`, computed key or factory call: which door it is cannot be told statically.
+  if (!inPlace && (target?.t === "opaque" || target?.t === "call")) {
+    return unchecked("Cannot read the door statically, so its handlers were not checked", "Pass a defineDoor constant by name");
+  }
   if (target?.t !== "ident" && !inPlace) return null;
   const name = target.t === "ident" ? target.name : target.callee;
   let door = inPlace ? doorSrnOf(objMember(target.args[0], "door"), service) : idx.resolveDoor(file, name);
@@ -46,14 +56,11 @@ export function readRouterBinding(
       door = doorSrnOf(objMember(held.expr.args[0], "door"), idx.serviceOf(held.file));
     }
   }
-  const symbol = call.symbol || call.callee;
   if (!door) {
-    findings.push({
-      gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "warn", file, line: call.line, symbol,
-      message: `Cannot resolve door '${name}' to one defineDoor constant, so its handlers were not checked`,
-      fix: `Declare '${name}' once, as a defineDoor constant with a literal door in a scanned source file`,
-    });
-    return null;
+    return unchecked(
+      `Cannot resolve door '${name}' to one defineDoor constant, so its handlers were not checked`,
+      `Declare '${name}' once, as a defineDoor constant with a literal door in a scanned source file`,
+    );
   }
   const map = readByName(call.args[1], file, call.line, symbol, idx, findings);
   const types = extractBoundaryMethods(call, handlerMap(map.expr), map.file, idx, undefined, findings);
