@@ -6,7 +6,7 @@
  */
 
 import { PragmaCliError } from "../../contracts/errors";
-import { ConfigUnreadable, readCloudflareConfig } from "./cf-config/index";
+import { ConfigUnreadable, OTHER_MODE, readCloudflareConfig } from "./cf-config/index";
 import type { ServiceWranglerConfig, WranglerScopeBindings } from "./wrangler-facts";
 
 export function stripJsonc(raw: string): string {
@@ -196,7 +196,7 @@ export function parseCloudflareConfigText(service: string, relFile: string, text
       const scope = parseScope(mode, doc);
       return { ...scope, reach: { routes: 0, ...scope.reach, standalone: true } };
     });
-    return { service, file: relFile, envKeys: modes.flatMap((m) => m.mode || []).sort(), scopes };
+    return { service, file: relFile, envKeys: modes.flatMap((m) => (m.mode === OTHER_MODE ? [] : m.mode || [])).sort(), scopes };
   } catch (err) {
     // A nesting deep enough to exhaust the stack is unreadable too, never a crash.
     if (!(err instanceof ConfigUnreadable) && !(err instanceof RangeError)) throw err;

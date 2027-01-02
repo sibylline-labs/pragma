@@ -51,6 +51,8 @@ export type LanguageFileExtractor = (
 export interface ParseV1SourcesOptions {
   readonly source?: string;
   readonly infraByService?: ReadonlyMap<string, ServiceInfraFacts>;
+  readonly infraConfigs?: readonly ServiceInfraFacts[];
+  readonly infraProblems?: ParsedWorkspaceV1["infraProblems"];
   readonly typeIndexOptions?: TypeIndexOptions;
   /** Optional pluggable extractor for non-TS languages (such as Python). */
   readonly pyExtractor?: LanguageFileExtractor;
@@ -105,6 +107,8 @@ export function parseV1Sources(
     clients: clients.flatMap(kinds.client),
     reads,
     infraByService,
+    infraConfigs: opts.infraConfigs,
+    infraProblems: opts.infraProblems,
     typeIndex,
     parseFindings,
   };

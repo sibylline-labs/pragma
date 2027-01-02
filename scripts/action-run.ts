@@ -28,7 +28,7 @@ import {
   loadV2Workspace,
   scanAstGrep,
 } from "../src/io/index";
-import { checkKernel, lintKernel } from "../src/cli/kernel";
+import { checkKernel, lintKernel, unreportedByKernel } from "../src/cli/kernel";
 
 interface PrEventInfo {
   readonly repo: string;
@@ -131,7 +131,7 @@ export async function runAction(argv: readonly string[] = []): Promise<number> {
   const lintResult = runLint ? verifyV1(ws, assembled, { observations: obs, pinCache, strict }) : null;
   const kernelWs = loadV2Workspace(workdir);
   const kernelLint = runLint ? lintKernel(kernelWs, { observations: obs, astGrepHits: scanAstGrep(workdir, kernelWs), graph: assembled.graph }) : null;
-  const sourceFindings = lintResult ? waiveSourceFindings(kernelWs, lintResult.findings).findings : [];
+  const sourceFindings = lintResult ? waiveSourceFindings(kernelWs, unreportedByKernel(kernelWs, lintResult.findings)).findings : [];
   const lintErrors = sourceFindings.filter((f) => f.tier === "error").length + (kernelLint?.errors.length ?? 0);
 
   const base = loadBaseRevision(workdir, baseRef, { observations: obs });

@@ -13,6 +13,7 @@ import {
   type ServiceInfraFacts,
   type SourceFileInput,
 } from "../core/parse/index";
+import type { InfraProblem } from "../core/parse/infra";
 import type { ParsedService } from "../core/v2/ir";
 import { isTestRelPath, PRAGMA_FILE, SKIP_DIRS, toPosix } from "../core/v2/paths";
 import { projectDeclaredServices } from "../core/v2/project";
@@ -152,6 +153,8 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
   const services: DiscoveredService[] = [];
   const declaredServices: ParsedService[] = [];
   const infraByService = new Map<string, ServiceInfraFacts>();
+  const infraConfigs: ServiceInfraFacts[] = [];
+  const infraProblems: InfraProblem[] = [];
   const pkgEntrypoints = new Map<string, string>();
   const tsPathAliases: { prefix: string; targetDir: string }[] = [];
   const pySourceRootSet = new Set<string>();
@@ -164,6 +167,19 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
   const fileAllowed = (rel: string): boolean => {
     if (!onlyPrefixes || onlyPrefixes.length === 0) return true;
     return onlyPrefixes.some((p) => rel === p || rel.startsWith(`${p}/`));
+  };
+
+  const readDirs = new Set<string>();
+  // As in the kernel, a config under a test path is a harness, not a deployed Worker.
+  const deployed = (file: string): boolean => opts.includeTests === true || !isTestRelPath(file);
+  const readInfra = (dirRel: string, service: string): void => {
+    readDirs.add(dirRel);
+    const infra = loadV1ServiceInfraFromDir(absRoot, dirRel, service, (p) => {
+      if (deployed(p.file)) infraProblems.push(p);
+    });
+    if (!infra) return;
+    infraByService.set(service, infra);
+    if (deployed(infra.configFile)) infraConfigs.push(infra);
   };
 
   const walk = (dir: string): void => {
@@ -189,13 +205,11 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
 
     if (declared) {
       services.push({ dirRel: relDir, service: declared });
-      const infra = loadV1ServiceInfraFromDir(absRoot, relDir, declared);
-      if (infra) infraByService.set(declared, infra);
+      readInfra(relDir, declared);
     } else if (hasInfra && relDir !== "") {
       const inferred = pkgShort ?? pySvc ?? basename(dir);
       services.push({ dirRel: relDir, service: inferred });
-      const infra = loadV1ServiceInfraFromDir(absRoot, relDir, inferred);
-      if (infra) infraByService.set(inferred, infra);
+      readInfra(relDir, inferred);
     } else if (pySvc && (relDir === "" || /^(?:apps|services|packages)\/[^/]+$/.test(relDir))) {
       services.push({ dirRel: relDir, service: pySvc });
     } else if (pkgShort && /^(?:apps|services|packages)\/[^/]+$/.test(relDir)) {
@@ -231,14 +245,14 @@ export function loadV1Workspace(rootDir: string, opts: LoadV1WorkspaceOptions = 
     source: readFileSync(f.abs, "utf8"),
   }));
 
-  if (services.length === 0) {
-    const rootInfra = loadV1ServiceInfraFromDir(absRoot, "", basename(absRoot));
-    if (rootInfra) infraByService.set(rootInfra.service, rootInfra);
-  }
+  // A root Worker beside nested ones is deployed too. `--only` leaves it out unless it is all there is.
+  if (!readDirs.has("") && (services.length === 0 || !onlyPrefixes?.length)) readInfra("", basename(absRoot));
 
   const parsed = parseV1Sources(sources, {
     source: opts.sourceName ?? basename(absRoot),
     infraByService,
+    infraConfigs,
+    infraProblems,
     typeIndexOptions: {
       packageEntrypoints: pkgEntrypoints,
       tsPathAliases,
