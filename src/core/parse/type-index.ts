@@ -6,7 +6,7 @@
 
 import { resolveBoundaryTypeExpr, type BoundaryTypeResolution } from "./boundary-types";
 import { resolveConstant, type ConstantDecl, type ConstantRef } from "./constants";
-import { indexPyFile, resolvePySpecifier } from "./py-index";
+import { dirnamePosix, indexPyFile, normalizePosix, resolvePySpecifier } from "./py-index";
 import { objStateSrn } from "./srn-expr";
 import { indexTsFile, type DescriptorAlias } from "./ts-index";
 import type { FileImport, FileReExport, LocalExportAlias } from "./ts-types";
@@ -66,18 +66,6 @@ type NameSpace = "value" | "type";
 function declOf(table: FileTypeTable, name: string, space: NameSpace): TypeIndexEntry | undefined {
   return (space === "type" ? table.types?.get(name) : undefined) ?? table.decls.get(name);
 }
-
-function normalizePosix(p: string): string {
-  const parts: string[] = [];
-  for (const seg of p.replace(/\\/g, "/").split("/")) {
-    if (!seg || seg === ".") continue;
-    if (seg === "..") parts.pop();
-    else parts.push(seg);
-  }
-  return parts.join("/");
-}
-
-const dirnamePosix = (p: string): string => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
 function inferImplicitPyRoots(files: readonly SourceFileInput[]): string[] {
   const roots = new Set<string>();
