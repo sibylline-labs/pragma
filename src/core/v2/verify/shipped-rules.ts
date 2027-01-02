@@ -159,7 +159,7 @@ const CUSTODY_CAST_TYPES = new Set(["any", "CustodyTagged"]);
 function endImports(toks: readonly LexTok[]): readonly LexTok[] {
   return toks.flatMap((t, i) => {
     const path = t.kind === "string" && toks[i - 1]?.kind === "ident" && ["from", "import"].includes(toks[i - 1]!.value);
-    return path && !isPunct(toks[i + 1], ";") ? [t, { kind: "punct" as const, value: ";", line: t.line }] : [t];
+    return path && !punct(toks[i + 1], ";") ? [t, { kind: "punct" as const, value: ";", line: t.line }] : [t];
   });
 }
 
