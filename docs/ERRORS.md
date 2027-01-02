@@ -46,8 +46,8 @@ An external (`public` or `webhook`) door reaches a non-open internal door, servi
 Fix: require a minted object state from an anchored verifier/transition before this hop, or explicitly declare `open: { because }` if intentionally unauthenticated.
 
 ### trust-anchor-unobserved
-An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations.
-Fix: execute and verify the registered probe for the external anchor before trusting the transition.
+An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations. On a transition this is an error. On an anchor a client or door declares it is a warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`).
+Fix: execute and verify the registered probe for the external anchor before trusting the transition or call.
 
 ### trust-self-forgeable
 A state marked `independent: true` is backed by a boolean `trust_anchors` formula that can be satisfied using only estate-held secrets (for example an `anyOf` branch containing a service-read secret).
