@@ -136,6 +136,7 @@ describe("a Python list field naming a constant", () => {
     ["a tuple with an annotation", `T: tuple[str, ...] = (Hold.reserved,)\ndefine_door(door="a", accepts=T)`, (r: ReturnType<typeof py>) => r.door("a").accepts],
     ["a starred item", `define_door(door="a", accepts=[*LIST])`, (r: ReturnType<typeof py>) => r.door("a").accepts],
     ["a local in a function", `def make():\n    mine = [Hold.reserved]\n    return define_door(door="a", accepts=mine)\n`, (r: ReturnType<typeof py>) => r.door("a").accepts],
+    ["a class attribute", `class Lists:\n    MINE = [Hold.reserved]\ndefine_door(door="a", accepts=Lists.MINE)`, (r: ReturnType<typeof py>) => r.door("a").accepts],
     ["a decorator", `@door(door="a", accepts=LIST)\ndef go() -> None:\n    pass\n`, (r: ReturnType<typeof py>) => r.door("a").accepts],
   ])("reads %s", (_n, source, read) => {
     const result = py(source);

@@ -4,7 +4,7 @@
  */
 
 import type { ConstantDecl } from "./constants";
-import type { StaticExpr } from "./expr-eval";
+import type { StaticExpr, StaticObjMember } from "./expr-eval";
 import { computePyBlockEnd, PyCursor, readPyExpr } from "./py-expr";
 import type { PyTok } from "./py-lex";
 
@@ -50,10 +50,12 @@ function unpacked(toks: readonly PyTok[], at: number): string[] {
 /** Every name assigned at the start of a line. A name assigned twice, unpacked or extended is not readable. */
 export function collectPyConstants(toks: readonly PyTok[]): Map<string, ConstantDecl[]> {
   const out = new Map<string, ConstantDecl[]>();
-  const blocks: { readonly indent: number; readonly span: Span }[] = [];
+  const blocks: { readonly indent: number; readonly span: Span; readonly members?: StaticObjMember[] }[] = [];
   const declare = (name: string, expr: StaticExpr | null, col: number, line: number): void => {
     const block = [...blocks].reverse().find((b) => b.indent < col && line <= b.span.to);
     const decl: ConstantDecl = { expr, ...(block && col > 0 ? block.span : { from: 0, to: Number.MAX_SAFE_INTEGER }) };
+    // A class attribute is also a member of its class, so `Class.NAME` reads it.
+    if (expr) block?.members?.push({ key: name, shorthand: false, value: expr, line });
     const known = out.get(name);
     if (known) known.push(decl);
     else out.set(name, [decl]);
@@ -64,7 +66,10 @@ export function collectPyConstants(toks: readonly PyTok[]): Map<string, Constant
     if (t.value === "def" || t.value === "class" || (t.value === "async" && toks[i + 1]?.value === "def")) {
       const span = blockSpan(toks, i);
       while (blocks.length > 0 && blocks[blocks.length - 1]!.indent >= t.col) blocks.pop();
-      if (span) blocks.push({ indent: t.col, span });
+      const name = t.value === "class" && toks[i + 1]?.kind === "ident" ? toks[i + 1]!.value : null;
+      const members: StaticObjMember[] = [];
+      if (name) declare(name, { t: "obj", members, line: t.line }, t.col, t.line);
+      if (span) blocks.push({ indent: t.col, span, ...(name ? { members } : {}) });
       continue;
     }
     const names = unpacked(toks, i);
