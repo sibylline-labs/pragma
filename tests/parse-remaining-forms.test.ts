@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { parseV1Sources } from "../src/core/parse/index";
+import { lexTs } from "../src/core/parse/lex";
+import { fnBodySpan } from "../src/core/parse/param-scope";
+import { TokenCursor } from "../src/core/parse/static-value";
 
 const OBJECTS = `
 export const Hold = defineObject({
@@ -233,6 +236,17 @@ describe("a parameter shadowing a module constant", () => {
   // admits: algorithmic: lexical parameter scoping prevents reading outer module constants in TS
   test.each([
     ["function decl", `function make(base: unknown) {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["typed void function decl", `function make(base: any): void {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["typed object return function decl", `function make(base: any): { ok: true } {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["nested object return function decl", `function make(base: any): { a: { b: 1 } } {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["union object return function decl", `function make(base: any): { ok: true } | { ok: false } {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["generic object return function decl", `function make(base: any): Promise<{ ok: true }> {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["array of object return function decl", `function make(base: any): { ok: true }[] {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["conditional object return function decl", `function make(base: any): true extends false ? { a: 1 } : { b: 2 } {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["keyof object return function decl", `function make(base: any): keyof { a: 1; b: 2 } {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["predicate object return function decl", `function make(base: any): base is { ok: true } {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["type named is return function decl", `function make(base: any): is {\n  return defineDoor({ door: "a", calls: base });\n}`],
+    ["typed object return method", `const api = {\n  make(base: unknown): { ok: true } {\n    return defineDoor({ door: "a", calls: base });\n  },\n};`],
     ["arrow block", `const make = (base: unknown) => {\n  return defineDoor({ door: "a", calls: base });\n};`],
     ["arrow expr", `const make = (base: unknown) => defineDoor({ door: "a", calls: base });`],
     ["single-param arrow", `const make = base => defineDoor({ door: "a", calls: base });`],
@@ -273,5 +287,22 @@ describe("a parameter shadowing a module constant", () => {
     const { door, slugs } = py(`@door(door="a", accepts=LIST)\ndef make(LIST: Hold) -> None:\n    pass\n`);
     expect(slugs).toEqual([]);
     expect(door("a").accepts).toContain(RESERVED);
+  });
+
+  // admits: boundary-io: fnBodySpan must balance object/function return types and return null when no body follows
+  test.each([
+    ["void", `function go(x: any): void { return 1; }`, { from: 1, to: 1 }],
+    ["object", `function go(x: any): { ok: true } {\n  return 1;\n}`, { from: 1, to: 3 }],
+    ["fn returning object", `function go(x: any): () => { ok: true } { return () => ({ ok: true }); }`, { from: 1, to: 1 }],
+    ["readonly array of object", `function go(x: any): readonly { ok: true }[] { return []; }`, { from: 1, to: 1 }],
+    ["intersection", `function go(x: any): A & { ok: true } { return x; }`, { from: 1, to: 1 }],
+    ["overload semicolon", `function go(x: any): { ok: true };\nfunction other() {}`, null],
+    ["interface method", `interface I { go(x: any): { ok: true }; }`, null],
+    ["type literal comma", `type T = { go(x: any): { ok: true }, y: number };`, null],
+    ["type literal closing brace", `type T = { go(x: any): { ok: true } };`, null],
+  ])("fnBodySpan for non-arrow %s", (_n, source, expected) => {
+    const toks = lexTs(source)!;
+    const closeIdx = toks.findIndex((t) => t.kind === "punct" && t.value === ")");
+    expect(fnBodySpan(new TokenCursor(toks, closeIdx + 1), false)).toEqual(expected);
   });
 });
