@@ -2,6 +2,7 @@
 
 import type { ArchetypeAstRules } from "../../../contracts/v2/descriptors";
 import type { LexTok } from "../../parse/lex";
+import { punct } from "../../parse/static-value";
 import type { SourceUnit } from "../ir";
 import { inlineTemplates } from "../named-calls";
 import { isWithin } from "../paths";
@@ -18,8 +19,6 @@ export const DEFAULT_IMPURE_CALLS: readonly string[] = [
 const IMPURE_MODULE = "fs";
 const ENV_OWNER = "process";
 const ENV_MEMBER = "env";
-
-const isPunct = (t: LexTok | undefined, ...v: string[]): boolean => t?.kind === "punct" && v.includes(t.value);
 
 function matches(chain: string, pattern: string): boolean {
   return pattern.endsWith("*") ? chain.startsWith(pattern.slice(0, -1)) : chain === pattern;
@@ -47,8 +46,8 @@ export function impureUses(source: readonly LexTok[], ast: ArchetypeAstRules): r
     if (patterns.some((p) => matches(chain, p))) out.push({ what: `${chain}()`, line: call.line });
   }
   toks.forEach((t, i) => {
-    if (t.kind === "ident" && t.value === ENV_OWNER && !isPunct(toks[i - 1], ".", "?.")
-      && isPunct(toks[i + 1], ".", "?.") && toks[i + 2]?.value === ENV_MEMBER) out.push({ what: `${ENV_OWNER}.${ENV_MEMBER}`, line: t.line });
+    if (t.kind === "ident" && t.value === ENV_OWNER && !punct(toks[i - 1], ".", "?.")
+      && punct(toks[i + 1], ".", "?.") && toks[i + 2]?.value === ENV_MEMBER) out.push({ what: `${ENV_OWNER}.${ENV_MEMBER}`, line: t.line });
   });
   for (const i of importsOf(toks)) {
     const bare = i.from.startsWith("node") ? i.from.replace(/^node:/, "") : i.from;

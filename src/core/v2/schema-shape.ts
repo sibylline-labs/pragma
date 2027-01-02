@@ -1,7 +1,7 @@
 /** Whether the input a `Hera.rpcMethod` call decodes is an open `Schema.Struct`, which drops a key it does not declare. */
 
 import type { LexTok } from "../parse/lex";
-import { TokenCursor } from "../parse/static-value";
+import { punct, word, TokenCursor } from "../parse/static-value";
 import type { HandlerMethod } from "./handler-classes";
 import type { Modules, SourceFile } from "./modules";
 import type { Span } from "./scopes";
@@ -9,9 +9,6 @@ import type { Span } from "./scopes";
 const RPC_METHOD = "rpcMethod";
 /** Declarations followed from one `input`. */
 const MAX_DEPTH = 12;
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 
 /** Line of each `input` in the method that is an open struct at its outermost level. */
 export function openInputs(modules: Modules, { file, body }: HandlerMethod): readonly number[] {

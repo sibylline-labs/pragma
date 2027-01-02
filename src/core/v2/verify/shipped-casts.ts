@@ -2,6 +2,7 @@
 
 import type { LexTok } from "../../parse/lex";
 import type { Scopes } from "../scopes";
+import { punct } from "../../parse/static-value";
 
 const BRAND = "RegisteredOrigin";
 /** Binary operators whose left side the rules' parser keeps inside a cast's operand. */
@@ -13,7 +14,6 @@ const PREFIX_WORDS = new Set(["typeof", "void", "delete"]);
 /** Words an expression can follow, so they are not part of it. */
 const NOT_OPERAND = new Set(["return", "of", "case", "yield", "throw", "else", "default", "do", "const", "let", "var", "export", "in"]);
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
 const isOperandEnd = (t: LexTok | undefined): boolean =>
   t !== undefined && (t.kind === "punct" ? punct(t, ")", "]", "}") : !(t.kind === "ident" && (NOT_OPERAND.has(t.value) || PREFIX_WORDS.has(t.value) || t.value === "await" || t.value === "new")));
 
