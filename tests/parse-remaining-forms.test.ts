@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { collectConstants } from "../src/core/parse/constants";
 import { parseV1Sources } from "../src/core/parse/index";
 import { lexTs } from "../src/core/parse/lex";
 import { fnBodySpan } from "../src/core/parse/param-scope";
@@ -304,5 +305,62 @@ describe("a parameter shadowing a module constant", () => {
     const toks = lexTs(source)!;
     const closeIdx = toks.findIndex((t) => t.kind === "punct" && t.value === ")");
     expect(fnBodySpan(new TokenCursor(toks, closeIdx + 1), false)).toEqual(expected);
+  });
+
+  // admits: algorithmic: non-arrow headers and return-type annotations must not be re-parsed as arrow headers
+  test.each([
+    [
+      "function with function-type return annotation",
+      `function go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`,
+      "go",
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "generator function with function-type return annotation",
+      `function* go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`,
+      null,
+      [{ param: true, from: 1, to: 1 }],
+    ],
+    [
+      "overload signature with function-type return annotation",
+      `function go(base: any): (x: number) => void;\nfunction go(base: any) { return defineDoor({ door: "a", calls: base }); }`,
+      "go",
+      [{ param: true, from: 2, to: 2 }],
+    ],
+    [
+      "function with object return type containing function-type property",
+      `function go(base: any): { cb: (x: number) => void } {\n  return defineDoor({ door: "a", calls: base });\n}`,
+      "go",
+      [{ param: true, from: 1, to: 3 }],
+    ],
+    [
+      "object method with function-type return annotation",
+      `const api = { go(base: any): (x: number) => void {\n  return defineDoor({ door: "a", calls: base });\n} };`,
+      "api",
+      [{ param: true, from: 1, to: 3 }],
+    ],
+  ])("collectConstants does not leak return-type params for %s", (_n, source, declName, expectedBase) => {
+    const consts = collectConstants(lexTs(source)!);
+    if (declName) expect(consts.has(declName)).toBe(true);
+    expect(consts.get("x")).toBeUndefined();
+    expect(consts.get("base")?.map(({ param, from, to }) => ({ param, from, to }))).toEqual(expectedBase);
+  });
+
+  // admits: algorithmic: tryReadFn must skip object return types instead of treating them as function bodies
+  test("collectConstants records object returnType and reads the real function body", () => {
+    const consts = collectConstants(lexTs(`function go(base: any): { ok: true } { return defineDoor({ door: "a", calls: base }); }`)!);
+    const expr = consts.get("go")?.[0]?.expr;
+    expect(expr?.t).toBe("fn");
+    if (expr?.t === "fn") {
+      expect(expr.returnType).toContain("ok");
+      expect(expr.block?.result).toMatchObject({ t: "call", callee: "defineDoor" });
+    }
+  });
+
+  // admits: integration: parseV1Sources keeps base shadowed and defines door a for function-type return annotation
+  test("does not read module constant for TS function-type return function decl", () => {
+    const { door, slugs } = pay(`function go(base: any): (x: number) => void { return defineDoor({ door: "a", calls: base }); }`);
+    expect(slugs).toEqual([]);
+    expect(door("a").accepts).toEqual([]);
   });
 });
