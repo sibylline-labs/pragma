@@ -10,7 +10,7 @@ import { lexTs } from "../parse/lex";
 import { lexPy } from "../parse/py-lex";
 import { parseInfraConfigText, type TomlParser } from "../parse/wrangler-doc";
 import type { AllowComment, InfraUnit, ParsedService, ParsedZone, PragmaFile, ReadProblem, SourceUnit, V2Workspace } from "./ir";
-import { baseName, classifyRepoFile, dirName, INFRA_FILES, isWithin, toPosix, type RepoFileKind } from "./paths";
+import { baseName, classifyRepoFile, deepestWithin, dirName, INFRA_FILES, isWithin, toPosix, type RepoFileKind } from "./paths";
 import { readAllows, readHydrators, readPragmaFile } from "./read-file";
 
 export interface ParseV2Options {
@@ -21,11 +21,6 @@ export interface ParseV2Options {
 }
 
 const byDepth = (a: { dir: string }, b: { dir: string }): number => a.dir.length - b.dir.length;
-
-/** The deepest service whose directory holds `path`. */
-function owningService(services: readonly ParsedService[], path: string): ParsedService | null {
-  return services.filter((s) => isWithin(path, s.dir)).sort(byDepth).pop() ?? null;
-}
 
 function enclosingZones(zones: readonly ParsedZone[], path: string): readonly ParsedZone[] {
   return zones.filter((z) => isWithin(path, z.dir)).sort(byDepth);
@@ -55,7 +50,7 @@ export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: 
     const dir = dirName(path);
     if (configured.has(dir)) continue;
     configured.add(dir);
-    const service = owningService(services, path);
+    const service = deepestWithin(services, path, (s) => s.dir);
     const caller = service?.name ?? (baseName(dir) || "root");
     allows.push(...readAllows(source, path));
     try {
@@ -71,7 +66,7 @@ export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: 
   for (const { path, source } of pragmaFiles.length > 0 ? groups.python : []) {
     allows.push(...readAllows(source, path));
     if (lexPy(source) || !pragmaFiles.some((p) => isWithin(path, p.dir))) continue;
-    sources.push({ path, toks: null, service: owningService(services, path), zones: enclosingZones(zones, path), hydrators: [] });
+    sources.push({ path, toks: null, service: deepestWithin(services, path, (s) => s.dir), zones: enclosingZones(zones, path), hydrators: [] });
   }
   const sourceProblems: ReadProblem[] = [];
   // Ordinary sources matter only once a pragma.ts governs them.
@@ -81,7 +76,7 @@ export function parseV2Workspace(files: Readonly<Record<string, string>>, opts: 
     if (read) sourceProblems.push(...read.reader.problems);
     allows.push(...readAllows(source, path));
     sources.push({
-      path, toks, service: owningService(services, path), zones: enclosingZones(zones, path), hydrators: read?.hydrators ?? [],
+      path, toks, service: deepestWithin(services, path, (s) => s.dir), zones: enclosingZones(zones, path), hydrators: read?.hydrators ?? [],
     });
   }
 

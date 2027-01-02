@@ -1,7 +1,7 @@
 /** G-Manifest: `@pragma-allow` comments that match no finding, and would silence the next one of their slug. */
 
 import type { AllowComment, V2Workspace } from "../ir";
-import { isWithin } from "../paths";
+import { deepestWithin } from "../paths";
 import type { VerifyContext } from "./context";
 
 /** Judged by `waiveSourceFindings`, since the source scanner raises it outside this kernel. */
@@ -27,7 +27,7 @@ function unread(ws: V2Workspace, file: string): boolean {
 }
 
 export function unusedAllow(ws: V2Workspace, a: AllowComment) {
-  const owner = ws.services.filter((s) => isWithin(a.file, s.dir)).sort((x, y) => x.dir.length - y.dir.length).pop();
+  const owner = deepestWithin(ws.services, a.file, (s) => s.dir);
   return {
     gate: "G-Manifest", slug: "pragma-allow-unused", service: owner?.name ?? "estate", symbol: a.slug,
     message: `'@pragma-allow ${a.slug}' matches no finding on its line or the line below it`,

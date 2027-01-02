@@ -20,6 +20,10 @@ export const dirName = (p: string): string => (p.includes("/") ? p.slice(0, p.la
 export const isWithin = (path: string, dir: string): boolean =>
   dir === "" || path === dir || path.startsWith(`${dir}/`);
 
+/** The item with the deepest directory holding `path`; the last one wins a tie. */
+export const deepestWithin = <T>(items: readonly T[], path: string, dirOf: (item: T) => string): T | null =>
+  items.filter((i) => isWithin(path, dirOf(i))).sort((a, b) => dirOf(a).length - dirOf(b).length).pop() ?? null;
+
 export function isTestRelPath(relPath: string): boolean {
   const norm = toPosix(relPath);
   return (
