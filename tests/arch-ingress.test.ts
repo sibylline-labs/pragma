@@ -74,7 +74,7 @@ describe("archetype ingress rule", () => {
     expect(res.findings.find((f) => f.slug === SLUG)!.tier).toBe(tier as "warn" | "error");
   });
 
-  // admits: boundary: the static reader must refuse a value it cannot enforce
+  // admits: boundary-io: the static reader must refuse a value it cannot enforce
   test("an unknown ingress value is refused", () => {
     expect(verifyVirtualRepo(estate("public", CLOSED)).errors.map((f) => f.slug)).toContain("pragma-ts-unreadable");
   });
