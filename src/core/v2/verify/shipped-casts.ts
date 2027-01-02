@@ -1,4 +1,4 @@
-/** Where a cast to `RegisteredOrigin` is written, and where an expression starts, read from tokens. */
+/** Where a cast to a named type is written, and where an expression starts, read from tokens. */
 
 import type { LexTok } from "../../parse/lex";
 import type { Scopes } from "../scopes";
@@ -17,6 +17,23 @@ const NOT_OPERAND = new Set(["return", "of", "case", "yield", "throw", "else", "
 const isOperandEnd = (t: LexTok | undefined): boolean =>
   t !== undefined && (t.kind === "punct" ? punct(t, ")", "]", "}") : !(t.kind === "ident" && (NOT_OPERAND.has(t.value) || PREFIX_WORDS.has(t.value) || t.value === "await" || t.value === "new")));
 
+/** Whether an `as` written after `toks[k]` casts it: a non-null `!`, type arguments and keyword names all end an operand. */
+function endsCastOperand(toks: readonly LexTok[], k: number): boolean {
+  const t = toks[k];
+  if (punct(t, "!", "++", "--")) return endsCastOperand(toks, k - 1);
+  if (punct(t, ">")) return true;
+  return isOperandEnd(t) || (t?.kind === "ident" && (punct(toks[k - 1], ".", "?.") || toks[k - 1]?.value === "as" || (t.value === "void" && punct(toks[k - 1], "=>"))));
+}
+
+/** Whether the name at `i` is an `import` or `export` specifier rather than the operand of a cast. */
+function isRename(toks: readonly LexTok[], i: number): boolean {
+  let k = i - 1;
+  while (k >= 0 && (toks[k]!.kind !== "punct" || toks[k]!.value === ",")) k--;
+  if (!punct(toks[k], "{")) return punct(toks[k], "*");
+  const before = toks[k - 1];
+  return before?.value === "import" || before?.value === "export" || before?.value === "type" || (punct(before, ",") && toks[k - 3]?.value === "import");
+}
+
 /** The bracket or `<` that the closer at `k` ends. */
 function openerOf(toks: readonly LexTok[], scopes: Scopes, k: number): number {
   if (!punct(toks[k], ">")) return scopes.match(k);
@@ -30,7 +47,10 @@ function openerOf(toks: readonly LexTok[], scopes: Scopes, k: number): number {
 /** First token of the member, call and subscript chain that ends at `k`. */
 export function expressionStart(toks: readonly LexTok[], scopes: Scopes, k: number): number {
   for (;;) {
-    if (punct(toks[k], "!") && isOperandEnd(toks[k - 1])) k--;
+    const t = toks[k];
+    // A template after an operand is tagged by it, across a line break too.
+    if ((punct(t, "!", "++", "--") || t?.kind === "template") && isOperandEnd(toks[k - 1])) k--;
+    else if (punct(toks[k], ">") && openerOf(toks, scopes, k) > 0) k = openerOf(toks, scopes, k) - 1;
     else if (punct(toks[k], ")", "]", "}")) {
       const open = scopes.match(k);
       // The lexer only counts brackets, so broken source can leave one unpaired.
@@ -45,15 +65,22 @@ export function expressionStart(toks: readonly LexTok[], scopes: Scopes, k: numb
   }
 }
 
+const isBinary = (t: LexTok): boolean => (t.kind === "punct" && BINDS.has(t.value)) || (t.kind === "ident" && BINDS_WORDS.has(t.value));
+
 /** First token of the whole left side of an `as` at `at`, prefixes and tighter operators included. */
 function operandStart(toks: readonly LexTok[], scopes: Scopes, at: number): number {
   let k = expressionStart(toks, scopes, at - 1);
   for (;;) {
     const prev = toks[k - 1];
     if (prev === undefined) return k;
+    // `new` binds to the cast, but an operator before it still takes both into its left side.
+    let op = k - 1;
+    while (toks[op]?.value === "new") op--;
+    // The lexer splits a shift into single `<` or `>` tokens.
+    while (punct(toks[op], "<", ">") && punct(toks[op - 1], toks[op]!.value)) op--;
     if ((prev.kind === "ident" && PREFIX_WORDS.has(prev.value)) || (punct(prev, ...PREFIX_OPS) && !isOperandEnd(toks[k - 2]))) k--;
-    else if (((prev.kind === "punct" && BINDS.has(prev.value)) || (prev.kind === "ident" && BINDS_WORDS.has(prev.value))) && isOperandEnd(toks[k - 2])) {
-      k = expressionStart(toks, scopes, k - 2);
+    else if (toks[op] !== undefined && isBinary(toks[op]!) && isOperandEnd(toks[op - 1])) {
+      k = expressionStart(toks, scopes, op - 1);
     } else return k;
   }
 }
@@ -99,14 +126,39 @@ export function castOf(toks: readonly LexTok[], scopes: Scopes, i: number, tsx: 
   const prev = toks[i - 1];
   if (t.kind === "ident" && (t.value === "as" || t.value === "satisfies")) {
     // An `as` that starts a line ends the statement before it.
-    if (!isOperandEnd(prev) || prev!.line !== t.line || !unionAt(toks, scopes, i + 1).brand) return null;
-    // `import { a as RegisteredOrigin }` renames; it casts nothing.
-    for (let k = i - 1; k >= 0 && !punct(toks[k], ";", "}", "=", "("); k--) {
-      if (toks[k]!.value === "import" || (punct(toks[k], "{") && toks[k - 1]?.value === "export")) return null;
-    }
+    if (!endsCastOperand(toks, i - 1) || prev!.line !== t.line || !unionAt(toks, scopes, i + 1).brand || isRename(toks, i)) return null;
     return operandStart(toks, scopes, i);
   }
   if (tsx || !punct(t, "<") || isOperandEnd(prev)) return null;
   const type = unionAt(toks, scopes, i + 1);
   return type.brand && punct(toks[type.to], ">") ? i : null;
+}
+
+/** Whether the type name at `i` is one of `names` on its own: no array, union, member, or arguments. */
+function isBareType(toks: readonly LexTok[], i: number, names: ReadonlySet<string>): boolean {
+  const name = toks[i];
+  if (name?.kind !== "ident" || !names.has(name.value)) return false;
+  const next = toks[i + 1];
+  // `any` takes no type arguments, so a `<` after it compares; `extends` makes it part of a conditional type.
+  return !punct(next, "|", "&", ".", "[") && !(name.value !== "any" && punct(next, "<")) && next?.value !== "extends";
+}
+
+/** The `as` of a mapped type's `[K in T as U]` renames a key; it casts nothing. */
+function isKeyRemap(toks: readonly LexTok[], scopes: Scopes, i: number): boolean {
+  let k = i - 1;
+  while (k >= 0 && !punct(toks[k], "[")) k = punct(toks[k], ")", "]", "}") ? scopes.match(k) - 1 : k - 1;
+  return toks[k + 2]?.value === "in" && ["{", "readonly", ";"].includes(toks[k - 1]?.value ?? "") && punct(toks[scopes.match(k) + 1], ":", "?", "+", "-");
+}
+
+/** The first token of an `as` or `<…>` cast to one of `names` written at `i`, or null. `.ts` only. */
+export function bareCastOf(toks: readonly LexTok[], scopes: Scopes, i: number, names: ReadonlySet<string>): number | null {
+  const t = toks[i]!;
+  const prev = toks[i - 1];
+  if (t.kind === "ident" && t.value === "as") {
+    if (!endsCastOperand(toks, i - 1) || prev!.line !== t.line || !isBareType(toks, i + 1, names) || isRename(toks, i) || isKeyRemap(toks, scopes, i)) return null;
+    return operandStart(toks, scopes, i);
+  }
+  if (!punct(t, "<") || isOperandEnd(prev) || !isBareType(toks, i + 1, names) || !punct(toks[i + 2], ">")) return null;
+  // `<T>(a) => b` declares a type parameter.
+  return toks[i + 1]!.value !== "any" && punct(toks[i + 3], "(") && punct(toks[scopes.match(i + 3) + 1], "=>") ? null : i;
 }
