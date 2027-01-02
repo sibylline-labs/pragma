@@ -2,7 +2,8 @@
 
 import { literalOf, type LexTok } from "../parse/lex";
 import { logicalWranglerName } from "../parse/wrangler-facts";
-import type { ParsedService, SourceUnit, V2Workspace } from "./ir";
+import type { ParsedService, V2Workspace } from "./ir";
+import { inlineTemplates } from "./named-calls";
 import { Scopes, type Span } from "./scopes";
 import { callsOf, importsOf } from "./tokens";
 
@@ -237,7 +238,8 @@ class WorkerFile {
 
 /** Reads the source files of one service. */
 export function wiredClientsOf(ws: V2Workspace, service: ParsedService): WiredClients {
-  const files = ws.sources.filter((s): s is SourceUnit & { toks: readonly LexTok[] } => s.service === service && s.toks !== null);
+  // Call positions index into these tokens, so every reader of a file takes the same stream.
+  const files = ws.sources.flatMap((s) => (s.service === service && s.toks !== null ? [{ path: s.path, toks: inlineTemplates(s.toks) }] : []));
   const wired = files.some(({ toks }) => {
     const names = aliased(toks, ["createWorker"]);
     return callsOf(toks).some((c) => names.has(c.chain[c.chain.length - 1]!));
