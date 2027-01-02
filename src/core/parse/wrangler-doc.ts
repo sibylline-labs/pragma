@@ -115,6 +115,7 @@ function parseScope(scope: string, raw: Record<string, unknown>): WranglerScopeB
   const routes = routeList.length + (raw.route !== undefined && raw.route !== null && raw.route !== "" ? 1 : 0);
   const reach = {
     routes,
+    ...(raw.routes !== undefined || raw.route !== undefined ? { routes_stated: true } : {}),
     ...(typeof raw.workers_dev === "boolean" ? { workers_dev: raw.workers_dev } : {}),
     ...(typeof raw.preview_urls === "boolean" ? { preview_urls: raw.preview_urls } : {}),
   };

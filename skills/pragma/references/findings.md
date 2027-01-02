@@ -16,6 +16,7 @@ Every finding and runtime slug emitted by `@sibylline-labs/pragma` (`pragma lint
 | `boundary-type-missing` | G-Boundary | error | Missing or untyped (`any`, `unknown`, `Any`, `Response`, `JSONResponse`, `dict`, scalar, `*args`/`**kwargs`, unparameterized generic wire, inline literal) boundary annotation, or a type nested more than 12 levels deep. Annotate with a registered `@pragma:obj` / `@pragma:wire` type. |
 | `obj-type-unresolvable` | G-Boundary | error | Type cannot resolve to `@pragma:obj` / `@pragma:wire` within bounded AST depth. Add `@pragma:obj` / `@pragma:wire` and break cyclic barrels. |
 | `via-config-mismatch` | G-Boundary | error / warn | Exposure or transport `via` contradicts (error) or redundantly restates (warn) `cloudflare.config.ts` / `wrangler.*`. Align or omit redundant field. |
+| `ingress-backdoor-url` | G-Boundary | error | A routed scope without `workers_dev: false` and `preview_urls: false`, or a `workers_dev: false` scope without `preview_urls: false`. State both. |
 | `mint-owner-violation` | G-Mint | error | Service mints or directly constructs/deserializes/casts/subclasses a `minted` state owned by another service. Move to the owning service or obtain via a governed client. |
 | `mint-unanchored` | G-Mint | error | Transition mints a state with `anchor: null`. Declare a cryptographic secret or probed external resource anchor. |
 | `anchor-unprobed` | G-Mint | error | External `srn:res:...` trust anchor lacks a `probe` contract string. Add a non-empty `probe` string. |

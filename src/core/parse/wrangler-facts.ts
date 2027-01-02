@@ -18,6 +18,8 @@ export interface WranglerQueueConsumer {
 export interface WranglerReach {
   /** Count of `routes` entries plus a `route`, custom domains included. */
   readonly routes: number;
+  /** The scope states `routes` or `route`, so an env does not inherit them, even when empty. */
+  readonly routes_stated?: boolean;
   readonly workers_dev?: boolean;
   readonly preview_urls?: boolean;
   /** A `cloudflare.config.ts` mode states its whole config, so it inherits nothing from the default one. */
@@ -66,12 +68,41 @@ export function logicalWranglerName(raw: string, envKeys: readonly string[]): st
 /** A Worker's reachability: `public` from the internet, or `binding` (other Workers only). */
 export type WranglerExposure = "public" | "binding";
 
+/** A config flag as a scope ends up with it, after inheritance. */
+export type StatedFlag = "true" | "false" | "omitted";
+
+export interface ScopeIngress {
+  /** The config file, plus `env.<name>` or `mode <name>` off the top level. */
+  readonly where: string;
+  readonly routes: number;
+  readonly workersDev: StatedFlag;
+  readonly previewUrls: StatedFlag;
+}
+
 export interface ServiceExposure {
   readonly exposure: WranglerExposure;
   /** The wrangler config the exposure was read from. */
   readonly file: string;
   /** Why, for a finding's message: the first scope and key that made it public. */
   readonly because: string;
+  /** Every scope's reachability facets, whether or not it made the Worker public. */
+  readonly ingress: readonly ScopeIngress[];
+}
+
+const stated = (flag: boolean | undefined): StatedFlag => (flag === undefined ? "omitted" : flag ? "true" : "false");
+
+function scopeIngress(cfg: ServiceWranglerConfig): ScopeIngress[] {
+  const shared: WranglerReach = cfg.scopes.find((s) => s.scope === "")?.reach ?? { routes: 0 };
+  return cfg.scopes.map((s) => {
+    const own: WranglerReach = s.reach ?? { routes: 0 };
+    const top: WranglerReach = own.standalone ? { routes: 0 } : shared;
+    return {
+      where: s.scope === "" ? cfg.file : `${cfg.file} ${own.standalone ? "mode " : "env."}${s.scope}`,
+      routes: s.scope === "" || own.routes_stated ? own.routes : top.routes,
+      workersDev: stated(own.workers_dev ?? top.workers_dev),
+      previewUrls: stated(own.preview_urls ?? top.preview_urls),
+    };
+  });
 }
 
 /**
@@ -81,20 +112,13 @@ export interface ServiceExposure {
  * `cloudflare.config.ts` mode does not. The Worker is public when any scope is.
  */
 export function serviceExposure(cfg: ServiceWranglerConfig): ServiceExposure {
-  const shared: WranglerReach = cfg.scopes.find((s) => s.scope === "")?.reach ?? { routes: 0 };
-  for (const s of cfg.scopes) {
-    const own: WranglerReach = s.reach ?? { routes: 0 };
-    const top: WranglerReach = own.standalone ? { routes: 0 } : shared;
-    const routes = s.scope === "" || own.routes > 0 ? own.routes : top.routes;
-    const workersDev = own.workers_dev ?? top.workers_dev ?? routes === 0;
-    const previews = own.preview_urls ?? top.preview_urls ?? workersDev;
-    const where = s.scope === "" ? cfg.file : `${cfg.file} ${own.standalone ? "mode " : "env."}${s.scope}`;
-    if (routes > 0) return { exposure: "public", file: cfg.file, because: `${where} declares ${routes} route(s)` };
-    if (workersDev) {
-      const stated = own.workers_dev !== undefined || top.workers_dev !== undefined;
-      return { exposure: "public", file: cfg.file, because: stated ? `${where} sets workers_dev: true` : `${where} has no route and no workers_dev, so it deploys to its account subdomain` };
-    }
-    if (previews) return { exposure: "public", file: cfg.file, because: `${where} sets preview_urls: true` };
+  const ingress = scopeIngress(cfg);
+  const open = (because: string): ServiceExposure => ({ exposure: "public", file: cfg.file, because, ingress });
+  for (const { where, routes, workersDev, previewUrls } of ingress) {
+    if (routes > 0) return open(`${where} declares ${routes} route(s)`);
+    if (workersDev === "true") return open(`${where} sets workers_dev: true`);
+    if (workersDev === "omitted") return open(`${where} has no route and no workers_dev, so it deploys to its account subdomain`);
+    if (previewUrls === "true") return open(`${where} sets preview_urls: true`);
   }
-  return { exposure: "binding", file: cfg.file, because: `${cfg.file} has no route, workers_dev: false and no preview URLs` };
+  return { exposure: "binding", file: cfg.file, because: `${cfg.file} has no route, workers_dev: false and no preview URLs`, ingress };
 }
