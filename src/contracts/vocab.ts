@@ -133,6 +133,7 @@ export const V1GateNameSchema = z.enum(V1_GATE_NAMES);
 export type V1GateName = z.infer<typeof V1GateNameSchema>;
 
 export const V1_FINDING_SLUGS = [
+  "wrangler-invalid",
   "boundary-raw-transport",
   "boundary-type-missing",
   "obj-type-unresolvable",

@@ -30,7 +30,7 @@ import {
   loadV2Workspace,
   scanAstGrep,
 } from "../io/index";
-import { checkKernel, lintKernel, refuseYamlManifests, withinOnly } from "./kernel";
+import { checkKernel, lintKernel, refuseYamlManifests, unreportedByKernel, withinOnly } from "./kernel";
 import { emitV1Output, formatGithubAnnotations, formatV1FindingsText, parseOnlyDirs } from "./format";
 
 function isExistingFile(pathArg: string): boolean {
@@ -95,7 +95,7 @@ export function runV1LintCommand(rest: readonly string[]): number {
   const kernel = lintKernel(kernelWs, {
     observations: obs, onlyDirs: parseOnlyDirs(values.only), astGrepHits: scanAstGrep(dir, kernelWs), graph: sourceGraph,
   });
-  const source = waiveSourceFindings(kernelWs, graphResult.findings);
+  const source = waiveSourceFindings(kernelWs, unreportedByKernel(kernelWs, graphResult.findings));
   const unused = source.unused.filter(withinOnly(parseOnlyDirs(values.only)));
   const result = {
     findings: [...kernel.findings, ...unused, ...source.findings],

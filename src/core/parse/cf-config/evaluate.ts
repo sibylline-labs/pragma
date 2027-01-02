@@ -5,18 +5,19 @@
  * statement, or branching on an opaque value, throws `ConfigUnreadable`. Pure (zero I/O).
  */
 
-import { ConfigUnreadable, type Expr, type Param, type Pattern, type Stmt } from "./ast";
+import { BUILDERS, CONFIG_MODULES, ConfigUnreadable, IDENTITIES, ModeRefused, OTHER_MODE, type Expr, type Param, type Pattern, type Stmt } from "./ast";
+import { OPAQUE, Scope } from "./scope";
 
-export const OPAQUE: unique symbol = Symbol("opaque");
+export { OPAQUE } from "./scope";
 
-const CONFIG_MODULES = new Set(["cf/config", "@cloudflare/config", "@cloudflare/config/public"]);
-const IDENTITIES = new Set(["defineConfig", "defineWorker", "defineContainer"]);
-const BUILDERS = new Set(["bindings", "triggers", "exports"]);
 const MAX_DEPTH = 64;
 const MAX_CALLS = 20_000;
 /** A longer string is opaque, so doubling templates cannot grow without bound. */
 const MAX_STRING = 65_536;
 const bounded = (s: string): unknown => (s.length > MAX_STRING ? OPAQUE : s);
+
+const isThrow = (s: Stmt): boolean =>
+  s.t === "block" ? s.body.length === 1 && isThrow(s.body[0]!) : s.t === "unsupported" && s.what === "`throw`";
 
 export class Fn {
   constructor(readonly params: readonly Param[], readonly body: Expr | readonly Stmt[], readonly scope: Scope) {}
@@ -27,32 +28,6 @@ class Identity {}
 class BuilderNamespace {}
 class Builder {
   constructor(readonly type: string) {}
-}
-
-class Scope {
-  private readonly vars = new Map<string, () => unknown>();
-  constructor(private readonly parent?: Scope) {}
-
-  /** Bind a name to a value computed on first use, so a declaration may follow its uses. */
-  bind(name: string, read: () => unknown): void {
-    let state: "new" | "busy" | "done" = "new";
-    let value: unknown;
-    this.vars.set(name, () => {
-      if (state === "busy") return OPAQUE;
-      if (state === "new") {
-        state = "busy";
-        value = read();
-        state = "done";
-      }
-      return value;
-    });
-  }
-
-  get(name: string): unknown {
-    const read = this.vars.get(name);
-    if (read !== undefined) return read();
-    return this.parent === undefined ? OPAQUE : this.parent.get(name);
-  }
 }
 
 type Flow = { readonly kind: "return"; readonly value: unknown } | { readonly kind: "break" } | null;
@@ -66,6 +41,9 @@ export class Evaluator {
   /** Objects and arrays an opaque spread or key went into, so a missing field is unknown. */
   private readonly partial = new WeakSet<object>();
   private readonly exported: unknown;
+  /** Reading `OTHER_MODE`, and whether a table had no entry for it. */
+  probing = false;
+  missedMode = false;
   private depth = 0;
   private calls = 0;
 
@@ -128,6 +106,7 @@ export class Evaluator {
     if (Array.isArray(obj) || isRecord(obj)) {
       const name = String(key);
       if (Object.hasOwn(obj, name)) return (obj as Record<string, unknown>)[name];
+      this.missedMode ||= name === OTHER_MODE;
       return isRecord(obj) && !this.partial.has(obj) ? undefined : OPAQUE;
     }
     return OPAQUE;
@@ -165,12 +144,20 @@ export class Evaluator {
       if (s.t === "return") return { kind: "return", value: this.eval(s.e, scope) };
       if (s.t === "break") return { kind: "break" };
       if (s.t === "block") flow = this.run(s.body, new Scope(scope));
-      else if (s.t === "if") flow = this.run(this.truthy(s.test, scope, s.line) ? s.yes : s.no, new Scope(scope));
+      else if (s.t === "if") flow = this.run(this.branch(s, scope), new Scope(scope));
       else if (s.t === "switch") flow = this.runSwitch(s, scope);
-      else if (s.t !== "const") throw new ConfigUnreadable(`line ${s.line}: ${s.t === "unsupported" ? s.what : `\`${s.t}\``} is outside the static subset`);
+      else if (s.t !== "const") throw new (isThrow(s) ? ModeRefused : ConfigUnreadable)(`line ${s.line}: ${s.t === "unsupported" ? s.what : `\`${s.t}\``} is outside the static subset`);
       if (flow !== null) return flow;
     }
     return null;
+  }
+
+  private branch(s: Extract<Stmt, { t: "if" }>, scope: Scope): readonly Stmt[] {
+    const t = this.truth(s.test, scope);
+    if (t !== OPAQUE) return t ? s.yes : s.no;
+    // Either way such a guard decides only whether the mode deploys, so an unnamed one is read as deploying.
+    if (this.probing && s.no.length === 0 && s.yes.length === 1 && isThrow(s.yes[0]!)) return [];
+    throw new ConfigUnreadable(`line ${s.line}: a branch depends on a value that is not static`);
   }
 
   private runSwitch(s: Extract<Stmt, { t: "switch" }>, scope: Scope): Flow {
@@ -187,12 +174,6 @@ export class Evaluator {
   private known(v: unknown, line: number): unknown {
     if (v === OPAQUE) throw new ConfigUnreadable(`line ${line}: a branch depends on a value that is not static`);
     return v;
-  }
-
-  private truthy(test: Expr, scope: Scope, line: number): boolean {
-    const t = this.truth(test, scope);
-    if (t === OPAQUE) throw new ConfigUnreadable(`line ${line}: a branch depends on a value that is not static`);
-    return t;
   }
 
   /** A condition's truthiness. A known operand decides `&&`, `||` and `!` whatever an opaque one reads. */

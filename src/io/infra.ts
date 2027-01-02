@@ -6,7 +6,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { buildServiceInfraFacts, type ServiceInfraFacts } from "../core/parse/infra";
+import { PragmaCliError } from "../contracts/errors";
+import { buildServiceInfraFacts, type InfraProblem, type ServiceInfraFacts } from "../core/parse/infra";
 import { parseInfraConfigText } from "../core/parse/wrangler-doc";
 
 const INFRA_CONFIG_FILES = ["cloudflare.config.ts", "wrangler.json", "wrangler.jsonc", "wrangler.toml"] as const;
@@ -16,11 +17,15 @@ export function parseV1InfraConfigText(service: string, relFile: string, text: s
   return buildServiceInfraFacts(parseInfraConfigText(service, relFile, text, Bun.TOML.parse));
 }
 
-/** Discover and parse `cloudflare.config.ts` / `wrangler.*` for a service directory on disk. */
+/**
+ * Discover and parse `cloudflare.config.ts` / `wrangler.*` for a service directory on disk. Null means
+ * no config, or one that cannot be read: `onProblem` is told about the second.
+ */
 export function loadV1ServiceInfraFromDir(
   rootDir: string,
   serviceDirRel: string,
   service: string,
+  onProblem?: (problem: InfraProblem) => void,
 ): ServiceInfraFacts | null {
   const absDir = resolve(rootDir, serviceDirRel || ".");
   for (const name of INFRA_CONFIG_FILES) {
@@ -30,7 +35,11 @@ export function loadV1ServiceInfraFromDir(
     const text = readFileSync(absFile, "utf8");
     try {
       return parseV1InfraConfigText(service, relFile, text);
-    } catch {
+    } catch (err) {
+      if (onProblem) {
+        if (!(err instanceof PragmaCliError)) throw err;
+        onProblem({ service, file: relFile, what: err.message });
+      }
       return null;
     }
   }
