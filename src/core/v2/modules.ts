@@ -2,6 +2,7 @@
 
 import type { LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
+import { word } from "../parse/static-value";
 import type { SourceUnit } from "./ir";
 import { dirName } from "./paths";
 import { Scopes, type Decl } from "./scopes";
@@ -19,7 +20,6 @@ export function relativeModule(path: string, from: string, has: (path: string) =
   return [base, ...["ts", "tsx", "mts", "cts", "js", "jsx", "mjs"].flatMap((x) => [`${stem}.${x}`, `${base}.${x}`]), `${base}/index.ts`, `${base}/index.tsx`].find(has);
 }
 
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 /** Words between `export` and the keyword that declares a name. */
 const BEFORE_DECL = new Set(["abstract", "async", "declare", "default"]);
 

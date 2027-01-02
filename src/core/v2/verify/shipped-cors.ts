@@ -6,6 +6,7 @@
 
 import type { LexTok } from "../../parse/lex";
 import { Scopes } from "../scopes";
+import { punct } from "../../parse/static-value";
 import { castOf, expressionStart } from "./shipped-casts";
 
 /** A list of names, which is the form the reflect rule reads as writing nothing. */
@@ -22,7 +23,6 @@ const PREFIX = new Set(["return", "of", "in", "case", "yield", "await", "typeof"
 /** Single words an array can hold and still be a list of names. */
 const CONSTANTS = new Set(["null", "undefined", "true", "false", "this", "super"]);
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
 const isText = (t: LexTok | undefined): boolean => t?.kind === "string" || (t?.kind === "template" && t.plain === true);
 const isName = (t: LexTok | undefined): boolean => isText(t) && HEADERS.has(t!.value.toLowerCase());
 const isStar = (t: LexTok): boolean => isText(t) && t.value === "*";

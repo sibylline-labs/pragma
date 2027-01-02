@@ -1,6 +1,7 @@
 /** Whether one call is certain to have run before another, read from tokens alone. A doubt is a finding. */
 
 import type { LexTok } from "../parse/lex";
+import { punct, word } from "../parse/static-value";
 import { mentionsName, NamedCalls } from "./named-calls";
 import { Scopes, type Span } from "./scopes";
 
@@ -14,9 +15,6 @@ const RUNS_ARGUMENTS = new Set([...IN_ORDER, ...RUNS_CALLBACK, "then", "all", "r
 const RUNS_HANDED = new Set(["tap", "flatMap", "andThen", "then", ...RUNS_CALLBACK]);
 const RECOVERS = new Set(["catch", "catchAll", "catchAllCause", "catchCause", "catchTag", "catchTags", "orElse", "ignore", "either", "exit", "option"]);
 const SHORT_CIRCUIT = ["&&", "||", "??", "&&=", "||=", "??=", "?", "?."];
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && values.includes(t.value);
 
 /** The tokens after a use that it has certainly run ahead of. */
 interface Coverage {
