@@ -26,7 +26,7 @@ import type {
   ParsedTransitionDecl,
 } from "./ir";
 import { parseOpenReason } from "./open-reason";
-import { expandList, readConfig, readSrnField, type ReadSite } from "./by-name";
+import { expandList, readConfig, readSrnField, readSrnItem, type ReadSite } from "./by-name";
 import {
   extractBoundaryMethods,
   normalizeCronTarget,
@@ -172,10 +172,11 @@ export function extractTsPrimitives(
         mints = [];
         for (const { expr: item, file: at } of mintItems) {
           if (item.t !== "obj") {
-            const to = resolveObjOrStr(item, at, idx);
+            const to = readSrnItem({ expr: item, file: at }, site);
             if (to) mints.push({ to });
           } else {
-            const to = resolveObjOrStr(objMember(item, "to"), at, idx);
+            const target = objMember(item, "to");
+            const to = target && readSrnItem({ expr: target, file: at }, site);
             if (!to) continue;
             const mFrom = readSrnField(objMember(item, "from"), { ...site, file: at });
             const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;

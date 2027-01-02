@@ -157,9 +157,9 @@ export class WorkspaceTypeIndex {
   }
 
   /** What the constant `name` was declared as, seen from `line` of `file`. */
-  resolveConstant(file: string, name: string, line: number): ConstantRef {
+  resolveConstant(file: string, name: string, line: number, isRef?: (name: string, file: string) => boolean): ConstantRef {
     const scope = { table: (f: string) => this.tables.get(f), resolveSpecifier: (f: string, s: string) => this.resolveSpecifier(f, s) };
-    return resolveConstant(scope, normalizePosix(file), name, line);
+    return resolveConstant(scope, normalizePosix(file), name, line, isRef);
   }
 
   serviceOf = (file: string): string => this.services.get(file) ?? "";

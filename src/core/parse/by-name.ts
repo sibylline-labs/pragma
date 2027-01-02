@@ -146,7 +146,7 @@ export function expandList(e: StaticExpr, site: ReadSite, budget = { spent: 0 },
   }
   if (!spread && (e.t === "obj" || resolveObjOrStr(e, file, idx) !== undefined)) return [{ expr: e, file }];
   const name = e.t === "ident" ? e.name : null;
-  const held = name === null ? "unresolved" : idx.resolveConstant(file, name, e.line);
+  const held = name === null ? "unresolved" : idx.resolveConstant(file, name, e.line, namesSrn(idx));
   // A parameter or `this.x` is not a constant anyone declared.
   if (held === null) return [];
   if (held !== "unresolved") {
@@ -158,9 +158,28 @@ export function expandList(e: StaticExpr, site: ReadSite, budget = { spent: 0 },
   return [];
 }
 
+const namesSrn = (idx: WorkspaceTypeIndex) => (name: string, file: string): boolean =>
+  resolveObjOrStr({ t: "ident", name, line: 0 }, file, idx) !== undefined;
+
+/** The SRN one item names, directly or through a constant; an item that cannot be read is reported. */
+export function readSrnItem({ expr, file }: PlacedExpr, site: ReadSite): string | undefined {
+  const { idx } = site;
+  const direct = resolveObjOrStr(expr, file, idx);
+  if (direct !== undefined) return direct;
+  const held = expr.t === "ident" ? idx.resolveConstant(file, expr.name, expr.line, namesSrn(idx)) : "unresolved";
+  // A parameter or `this.x` is not a constant anyone declared.
+  if (held === null) return undefined;
+  const through = held === "unresolved" ? undefined : resolveObjOrStr(held.expr, held.file, idx);
+  if (through === undefined) {
+    const what = expr.t === "ident" ? `'${expr.name}'` : "a list entry";
+    unread(site, `Cannot read ${what} as one SRN statically, so it was not checked`, "Write the SRN or object state in place, or name one constant that holds it");
+  }
+  return through;
+}
+
 /** The SRNs a list field names; `undefined` when it is absent or an unreadable expression. */
 export function readSrnField(e: StaticExpr | undefined, site: ReadSite): string[] | undefined {
   if (!e) return undefined;
-  const srns = expandList(e, site).flatMap((p) => resolveObjOrStr(p.expr, p.file, site.idx) ?? []);
+  const srns = expandList(e, site).flatMap((p) => readSrnItem(p, site) ?? []);
   return srns.length > 0 || e.t === "arr" || e.t === "ident" ? srns : undefined;
 }

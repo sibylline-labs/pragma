@@ -12,7 +12,7 @@ import {
   type V1Finding,
   type V1ImpactFloor,
 } from "../../contracts/index";
-import { expandList, readSrnField, type ReadSite } from "./by-name";
+import { expandList, readSrnField, readSrnItem, type ReadSite } from "./by-name";
 import { objMember, type StaticExpr } from "./expr-eval";
 import type { ParsedClientDecl, ParsedDoorDecl, ParsedDoorMint } from "./ir";
 import { parseOpenReason } from "./open-reason";
@@ -176,10 +176,11 @@ function parseDoorMints(mintsExpr: StaticExpr | undefined, site: ReadSite): Pars
   const out: ParsedDoorMint[] = [];
   for (const { expr: item, file } of expandList(mintsExpr, site)) {
     if (item.t !== "obj") {
-      const to = resolveObjOrStr(item, file, site.idx);
+      const to = readSrnItem({ expr: item, file }, site);
       if (to) out.push({ to });
     } else {
-      const to = resolveObjOrStr(objMember(item, "to"), file, site.idx);
+      const target = objMember(item, "to");
+      const to = target && readSrnItem({ expr: target, file }, site);
       if (!to) continue;
       const mFrom = readSrnField(objMember(item, "from"), { ...site, file });
       const anchor = objMember(item, "anchor") !== undefined ? parseAnchorExpr(objMember(item, "anchor")) : undefined;

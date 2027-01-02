@@ -3,8 +3,8 @@
  * a constant passed by name (`calls: handlers`, `doors.rpc`) was declared as. Zero I/O.
  */
 
-import { objMember, readExpr, type StaticExpr } from "./expr-eval";
-import type { LexTok } from "./lex";
+import { objMember, readExpr, type StaticExpr, type StaticObjMember } from "./expr-eval";
+import { literalOf, type LexTok } from "./lex";
 import type { FileImport, FileReExport, LocalExportAlias } from "./module-edges";
 import { TokenCursor } from "./static-value";
 
@@ -84,7 +84,22 @@ function patternNames(c: TokenCursor, names: string[] = [], depth = 0): string[]
   return names;
 }
 
-/** Every `const` / `let` / `var` / `function` of a file, with the block each is visible in. */
+/** At the `{` of an enum: its members that have an initializer, as an object. */
+function readEnum(c: TokenCursor): StaticExpr {
+  const line = c.peek()!.line;
+  const members: StaticObjMember[] = [];
+  c.pos++;
+  while (c.peek() !== undefined && !c.isPunct("}")) {
+    const key = c.peek()!;
+    c.pos++;
+    if (!c.isPunct("=")) continue;
+    c.pos++;
+    members.push({ key: literalOf(key) ?? key.value, shorthand: false, value: readExpr(c), line: key.line });
+  }
+  return { t: "obj", members, line };
+}
+
+/** Every `const` / `let` / `var` / `function` / `enum` of a file, with the block each is visible in. */
 export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantDecl[]> {
   const out = new Map<string, ConstantDecl[]>();
   const blocks: { from: number; to: number }[] = [{ from: 0, to: Number.MAX_SAFE_INTEGER }];
@@ -94,8 +109,9 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     else if (t.kind === "punct" && t.value === "}" && blocks.length > 1) blocks.pop()!.to = t.line;
     const next = toks[i + 1];
     if (t.kind !== "ident" || !next) continue;
+    const isEnum = t.value === "enum" && next.kind === "ident" && toks[i + 2]?.value === "{";
     const isFunction = t.value === "function";
-    if (!isFunction && t.value !== "const" && t.value !== "let" && t.value !== "var") continue;
+    if (!isEnum && !isFunction && t.value !== "const" && t.value !== "let" && t.value !== "var") continue;
     const block = blocks[blocks.length - 1]!;
     // `block` is shared so that its closing line, not yet read, reaches every declaration in it.
     const declare = (name: string, expr: StaticExpr | null): void => {
@@ -111,6 +127,10 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
       continue;
     }
     if (next.kind !== "ident") continue;
+    if (isEnum) {
+      declare(next.value, readEnum(new TokenCursor(toks, i + 2)));
+      continue;
+    }
     const c = new TokenCursor(toks, isFunction ? i : i + 2);
     if (!isFunction) {
       if (c.isPunct(":") && !skipAnnotation(c)) continue;
@@ -143,14 +163,22 @@ export type ConstantRef = { readonly expr: StaticExpr; readonly file: string } |
 const MAX_HOPS = 16;
 
 /** What `name` (possibly `a.b.c`) was declared as, as seen from `line` of `file`. Without a line, top level only. */
-export function resolveConstant(scope: ConstantScope, file: string, name: string, line?: number, hops = 0): ConstantRef {
+export function resolveConstant(
+  scope: ConstantScope,
+  file: string,
+  name: string,
+  line?: number,
+  /** True for a name that already says what it means, so an alias of it is not followed further. */
+  isRef: (name: string, file: string) => boolean = () => false,
+  hops = 0,
+): ConstantRef {
   const table = scope.table(file);
   const [root, ...members] = name.split(".") as [string, ...string[]];
   if (!table || root === "this") return null;
   if (hops > MAX_HOPS) return "unresolved";
   const follow = (spec: string, target: string): ConstantRef => {
     const next = scope.resolveSpecifier(file, spec);
-    return (next ? resolveConstant(scope, next, target, undefined, hops + 1) : null) ?? "unresolved";
+    return (next ? resolveConstant(scope, next, target, undefined, isRef, hops + 1) : null) ?? "unresolved";
   };
 
   const namespace = table.imports.find((i) => i.local === root && i.imported === "*");
@@ -163,18 +191,18 @@ export function resolveConstant(scope: ConstantScope, file: string, name: string
     const [first, ...others] = visible.filter((d) => d.from === innermost);
     const { expr } = first!;
     if (others.length > 0 || !expr) return "unresolved";
-    ref = expr.t === "ident" && expr.name !== root ? resolveConstant(scope, file, expr.name, line, hops + 1) : { expr, file };
+    ref = expr.t === "ident" && expr.name !== root && !isRef(expr.name, file) ? resolveConstant(scope, file, expr.name, line, isRef, hops + 1) : { expr, file };
   } else {
     const renamed = table.localExports.find((e) => e.exported === root && e.local !== root);
     const imported = table.imports.find((i) => i.local === root);
     const reExported = table.reExports.find((r) => r.exported === root);
-    if (renamed) ref = resolveConstant(scope, file, renamed.local, undefined, hops + 1);
+    if (renamed) ref = resolveConstant(scope, file, renamed.local, undefined, isRef, hops + 1);
     else if (imported) ref = follow(imported.from, imported.imported);
     else if (reExported) ref = follow(reExported.from, reExported.local);
     else {
       for (const star of table.reExports) {
         const next = star.exported === "*" ? scope.resolveSpecifier(file, star.from) : null;
-        if (next) ref ??= resolveConstant(scope, next, root, undefined, hops + 1);
+        if (next) ref ??= resolveConstant(scope, next, root, undefined, isRef, hops + 1);
       }
     }
   }
@@ -183,7 +211,7 @@ export function resolveConstant(scope: ConstantScope, file: string, name: string
     if (ref === null || ref === "unresolved") return ref;
     const value: StaticExpr | undefined = objMember(ref.expr, member);
     if (!value) return "unresolved";
-    ref = value.t === "ident" ? (resolveConstant(scope, ref.file, value.name, value.line, hops + 1) ?? "unresolved") : { expr: value, file: ref.file };
+    ref = value.t === "ident" && !isRef(value.name, ref.file) ? (resolveConstant(scope, ref.file, value.name, value.line, isRef, hops + 1) ?? "unresolved") : { expr: value, file: ref.file };
   }
   return ref;
 }

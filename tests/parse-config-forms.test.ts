@@ -169,3 +169,42 @@ describe("a Python list field naming a constant", () => {
     expect(py(`def make(inputs):\n    return define_door(door="a", accepts=inputs)\n`).slugs).toEqual([]);
   });
 });
+
+describe("a list item or enum member naming an SRN", () => {
+  const DECLS = `const ONE = Hold.reserved;\nenum S { A = "srn:obj:pay/hold#reserved@1", B }\nconst enum C { A = "srn:obj:pay/hold#reserved@1" }\nconst O = { A: Hold.reserved } as const;\n`;
+
+  // admits: boundary-io: each is a distinct way an item names its SRN
+  test.each(["accepts: [ONE]", "accepts: ONE", "accepts: [S.A]", "accepts: S.A", "accepts: [C.A]", "accepts: [O.A]", "mints: [ONE]", "mints: [{ to: ONE }]", "mints: [S.A]"])(
+    "reads %s",
+    (field) => {
+      const { door, slugs } = pay(`${DECLS}defineDoor({ door: "a", ${field} });`);
+      expect(slugs).toEqual([]);
+      expect(field.startsWith("mints") ? door("a").mints?.map((m) => m.to) : door("a").accepts).toEqual([RESERVED]);
+    },
+  );
+
+  // admits: boundary-io: an item that cannot be read must be said
+  test.each(["accepts: [build()]", "mints: [mint(Hold.reserved)]", "mints: [{ to: mint(Hold.reserved) }]", "accepts: [S.B]", "guards: [flag ? ONE : ONE]", "accepts: [Gone.reserved]"])(
+    "warns on %s",
+    (field) => {
+      expect(pay(`import { Gone } from "elsewhere";\n${DECLS}defineDoor({ door: "a", ${field} });`).findings).toEqual(UNREAD);
+    },
+  );
+
+  // admits: algorithmic: a factory's parameter is not a constant anyone declared
+  test("says nothing about a parameter item", () => {
+    expect(pay(`const f = (x) => defineDoor({ door: "a", accepts: [x, x.state] });`).slugs).toEqual([]);
+  });
+
+  // admits: boundary-io: the Python parser reads items through the same path
+  test("reads and reports Python items", () => {
+    const head = `from .objects import Hold\nfrom enum import Enum\nONE = Hold.reserved\nclass S(Enum):\n    A = "${RESERVED}"\n`;
+    const run = (field: string) =>
+      parse({ "apps/pay/objects.py": `Hold = define_object(id="srn:obj:pay/hold@1", states={"reserved": {"kind": "minted", "owner": "srn:svc:pay"}})\n`, "apps/pay/main.py": `${head}define_door(door="a", ${field})` }, "py");
+    for (const field of ["accepts=[ONE]", "accepts=[S.A]"]) {
+      expect(run(field).door("a").accepts).toEqual([RESERVED]);
+      expect(run(field).slugs).toEqual([]);
+    }
+    expect(run("mints=[mint(Hold.reserved)]").findings).toEqual(UNREAD);
+  });
+});
