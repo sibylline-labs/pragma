@@ -56,9 +56,22 @@ describe("a spread handler map", () => {
     expect(pay(`defineDoor({ door: "a", calls: { ${spread} } });`).findings).toEqual(UNREAD);
   });
 
-  // admits: algorithmic: a map that spreads itself must terminate, and a parameter stays quiet
-  test.each(["const m = { ...m };\ndefineDoor({ door: \"a\", calls: m });", `const f = (o) => defineDoor({ door: "a", calls: { ...o } });`])("stays quiet: %s", (source) => {
-    expect(pay(source).slugs).toEqual([]);
+  // admits: algorithmic: a parameter is not a constant anyone declared
+  test("says nothing about a spread parameter", () => {
+    expect(pay(`const f = (o) => defineDoor({ door: "a", calls: { ...o } });`).slugs).toEqual([]);
+  });
+
+  // admits: algorithmic: branching self-spreads grow exponentially, and a cut-off must be said once
+  test.each([
+    `const m = { ...m, ...m, ...m, ...m };\ndefineDoor({ door: "a", calls: m });`,
+    `const L = [...L, ...L, ...L, ...L, ...L, ...L];\ndefineDoor({ door: "a", accepts: L });`,
+  ])("terminates with one warning: %s", (source) => {
+    expect(pay(source).findings).toEqual(UNREAD);
+  });
+
+  // admits: boundary-io: deeply nested source must not overflow the stack
+  test.each([["[...", "]"], ["{...", "}"]])("reads 20000 nested %s without throwing", (open, close) => {
+    expect(() => pay(`const L = ${open.repeat(20000)}x${close.repeat(20000)};`)).not.toThrow();
   });
 });
 
@@ -141,6 +154,28 @@ describe("a destructured constant", () => {
   // admits: algorithmic: the inner binding shadows the outer constant, which must not be read for it
   test("never falls back to an outer constant of the same name", () => {
     const { findings, door } = pay(`function f() {\n  const { base } = build();\n  return defineDoor({ door: "a", calls: base });\n}`);
+    expect(findings).toEqual(UNREAD);
+    expect(door("a").accepts).toEqual([]);
+  });
+});
+
+describe("names a pattern does not bind", () => {
+  // admits: boundary-io: a loop head, a default and a computed key are not declarations of the block
+  test.each([
+    "for (const [base, n] of entries) { use(base) }",
+    "for await (const { base } of entries) {}",
+    "const { a = opts.x || base } = opts;",
+    "const { b = opts ?? base, c: [d = base] } = opts;",
+    "const { [base]: _x, ...rest } = user;",
+  ])("keeps the outer constant readable after %s", (statement) => {
+    const { door, slugs } = pay(`${statement}\ndefineDoor({ door: "a", calls: base });`);
+    expect(slugs).toEqual([]);
+    expect(door("a").accepts).toEqual([RESERVED]);
+  });
+
+  // admits: algorithmic: a spread operand is a list, never one state of an object
+  test("does not read a spread member as a state", () => {
+    const { door, findings } = pay(`defineDoor({ door: "a", accepts: [...Hold.all] });`);
     expect(findings).toEqual(UNREAD);
     expect(door("a").accepts).toEqual([]);
   });

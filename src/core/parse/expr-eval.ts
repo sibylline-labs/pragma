@@ -9,7 +9,6 @@ import { readMemberPath, TokenCursor } from "./static-value";
 import { readFnParams, readTypeArgs, readTypeText, type FnParamSig } from "./fn-sig";
 
 export type { FnParamSig } from "./fn-sig";
-
 export type StaticExpr =
   | { readonly t: "str"; readonly v: string; readonly line: number }
   | { readonly t: "num"; readonly v: number; readonly line: number }
@@ -51,6 +50,7 @@ export interface PrimitiveCallSite {
 
 const VALUE_END = new Set([",", ";"]);
 const CLOSERS = new Set([")", "]", "}"]);
+const MAX_NESTED_SPREADS = 32; // bounds the recursion on hostile input
 const STATEMENT_WORDS = new Set([
   "export", "import", "const", "let", "var", "type", "interface", "function", "class", "enum", "declare", "default",
 ]);
@@ -123,7 +123,9 @@ export function readExprArgs(c: TokenCursor): StaticExpr[] {
 function readSpread(c: TokenCursor): StaticExpr {
   const line = c.peek()!.line;
   c.pos++;
-  const spread = readExpr(c);
+  c.spreadDepth++;
+  const spread: StaticExpr = c.spreadDepth > MAX_NESTED_SPREADS ? { t: "opaque", line } : readExpr(c);
+  c.spreadDepth--;
   c.skipUntil(VALUE_END);
   return { t: "opaque", line, spread };
 }

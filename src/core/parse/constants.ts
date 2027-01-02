@@ -13,6 +13,7 @@ const CLOSERS = new Set([")", "]", "}", ">"]);
 const BINDERS = new Set(["const", "let", "var", "static", "readonly", "public", "private", "protected"]);
 /** No real annotation is longer; bounds the walk on hostile input. */
 const MAX_ANNOTATION_TOKENS = 200;
+const DEFAULT_END = new Set([","]);
 
 /** The name a value starting at `at` is bound to: `x =`, `key:`, or `const x: Type =`. */
 export function bindingSymbolBefore(toks: readonly LexTok[], at: number): string {
@@ -55,22 +56,31 @@ function skipAnnotation(c: TokenCursor): boolean {
   return false;
 }
 
-/** The names `{ a, b: c = d }` or `[e, ...f]` binds; `toks[at]` opens the pattern. */
-function patternNames(toks: readonly LexTok[], at: number): string[] {
-  const names: string[] = [];
-  for (let k = at, depth = 0, parens = 0; k < toks.length; k++) {
-    const t = toks[k]!;
-    if (t.kind === "punct") {
-      if (t.value === "{" || t.value === "[") depth++;
-      else if (t.value === "}" || t.value === "]") { if (--depth === 0) break; }
-      else if (t.value === "(") parens++;
-      else if (t.value === ")") parens--;
-      continue;
-    }
-    const next = toks[k + 1]?.value ?? "";
-    const before = toks[k - 1]?.value ?? "";
-    if (t.kind === "ident" && parens === 0 && before !== "=" && before !== "." && [",", "}", "]", "="].includes(next)) names.push(t.value);
+/** No real pattern nests this far; bounds the recursion on hostile input. */
+const MAX_PATTERN_DEPTH = 32;
+
+/** At the `{` or `[` of `{ a, b: c = d }` or `[e, ...f]`: the names it binds, moving past it. */
+function patternNames(c: TokenCursor, names: string[] = [], depth = 0): string[] {
+  if (depth > MAX_PATTERN_DEPTH) {
+    c.skipGroup();
+    return names;
   }
+  const object = c.isPunct("{");
+  c.pos++;
+  while (c.peek() !== undefined && !c.isPunct("}") && !c.isPunct("]")) {
+    const t = c.peek()!;
+    if (object && c.isPunct("[")) c.skipGroup(); // a computed key reads a name and binds none
+    else if (c.isPunct("{") || c.isPunct("[")) patternNames(c, names, depth + 1);
+    else if (c.isPunct("=")) { c.pos++; c.skipUntil(DEFAULT_END); }
+    else if (c.isPunct(":")) {
+      c.pos++;
+      if (c.isPunct("{") || c.isPunct("[")) patternNames(c, names, depth + 1);
+    } else {
+      if (t.kind === "ident" && !c.isPunct(":", 1)) names.push(t.value);
+      c.pos++;
+    }
+  }
+  c.pos++;
   return names;
 }
 
@@ -95,7 +105,9 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
       else out.set(name, [decl]);
     };
     if (next.kind === "punct" && (next.value === "{" || next.value === "[")) {
-      for (const name of patternNames(toks, i + 1)) declare(name, null);
+      // A loop head binds its names inside the loop, not in the block around it.
+      const inLoopHead = toks[i - 1]?.value === "(" && (toks[i - 2]?.value === "for" || toks[i - 2]?.value === "await");
+      if (!inLoopHead) for (const name of patternNames(new TokenCursor(toks, i + 1))) declare(name, null);
       continue;
     }
     if (next.kind !== "ident") continue;
