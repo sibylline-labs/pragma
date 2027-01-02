@@ -10,7 +10,7 @@ import { readMemberPath, TokenCursor } from "./static-value";
 import { readFnBlock, type FnBlock } from "./fn-block";
 import { readObjExpr } from "./obj-expr";
 import { readFnParams, readTypeArgs, readTypeText, tokensToTypeText, type FnParamSig } from "./fn-sig";
-import { FN_RET_END, skipTypeUntil } from "./param-scope";
+import { ARROW_RET_END, FN_RET_END, skipTypeUntil } from "./param-scope";
 
 export type { FnBlock } from "./fn-block";
 export type { FnParamSig } from "./fn-sig";
@@ -96,13 +96,9 @@ function tryReadFn(c: TokenCursor): StaticExpr | null {
   let returnType: string | null = null;
   if (c.isPunct(":")) {
     c.pos++;
-    if (isFunctionKw) {
-      const retStart = c.pos;
-      skipTypeUntil(c, FN_RET_END);
-      returnType = tokensToTypeText(c.toks.slice(retStart, c.pos)) || null;
-    } else {
-      returnType = readTypeText(c, new Set(["=>", "{"])) || null;
-    }
+    const retStart = c.pos;
+    skipTypeUntil(c, isFunctionKw ? FN_RET_END : ARROW_RET_END);
+    returnType = tokensToTypeText(c.toks.slice(retStart, c.pos)) || null;
   }
   if (!isFunctionKw && c.isPunct("=>")) {
     c.pos++;

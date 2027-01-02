@@ -5,8 +5,9 @@
 
 import { readExpr, readSpread, type StaticExpr, type StaticObjMember } from "./expr-eval";
 import { readFnBlock } from "./fn-block";
-import { readFnParams, readTypeText } from "./fn-sig";
+import { readFnParams, tokensToTypeText } from "./fn-sig";
 import { literalOf } from "./lex";
+import { FN_RET_END, skipTypeUntil } from "./param-scope";
 import type { TokenCursor } from "./static-value";
 
 const VALUE_END = new Set([",", ";"]);
@@ -17,7 +18,12 @@ function readMethod(c: TokenCursor, line: number): StaticExpr | null {
   if (!c.isPunct("(")) return null;
   const params = readFnParams(c);
   let returnType: string | null = null;
-  if (c.isPunct(":")) { c.pos++; returnType = readTypeText(c, new Set(["{", ",", "}"])) || null; }
+  if (c.isPunct(":")) {
+    c.pos++;
+    const retStart = c.pos;
+    skipTypeUntil(c, FN_RET_END);
+    returnType = tokensToTypeText(c.toks.slice(retStart, c.pos)) || null;
+  }
   return { t: "fn", params, returnType, ...(c.isPunct("{") ? { block: readFnBlock(c) } : {}), line };
 }
 

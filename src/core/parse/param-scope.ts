@@ -54,6 +54,43 @@ function isTypeObjectBrace(c: TokenCursor): boolean {
   return prev?.kind === "ident" && TYPE_BRACE_PREV_KW.has(prev.value) && !(prev.value === "is" && c.isPunct(":", -2));
 }
 
+/** True when `)` at `closePos` closes a TS function-type parameter list rather than a parenthesized type. */
+function isFnParamListBefore(toks: readonly LexTok[], closePos: number): boolean {
+  let depth = 0;
+  let openPos = -1;
+  for (let i = closePos - 1; i >= 0; i--) {
+    const t = toks[i]!;
+    if (t.kind !== "punct") continue;
+    if (CLOSERS.has(t.value)) depth++;
+    else if (OPENERS.has(t.value)) {
+      if (depth === 0) {
+        openPos = t.value === "(" ? i : -1;
+        break;
+      }
+      depth--;
+    }
+  }
+  if (openPos < 0) return false;
+  if (openPos + 1 === closePos) return true;
+  for (let i = openPos + 1, d = 0; i < closePos; i++) {
+    const t = toks[i]!;
+    if (t.kind === "punct") {
+      if (OPENERS.has(t.value)) { d++; continue; }
+      if (CLOSERS.has(t.value)) { d--; continue; }
+      if (d !== 0) continue;
+      if (t.value === "..." || t.value === "," || t.value === ":") return true;
+      if (t.value === "?") {
+        const next = toks[i + 1];
+        return next?.kind === "punct" && (next.value === ":" || next.value === "," || next.value === ")");
+      }
+      if (t.value === "|" || t.value === "&") return false;
+    } else if (d === 0 && t.kind === "ident" && t.value === "extends") {
+      return false;
+    }
+  }
+  return false;
+}
+
 /** Moves past a type annotation until a depth-0 closer or token in `stop`; returns that token or undefined at EOF. */
 export function skipTypeUntil(c: TokenCursor, stop: ReadonlySet<string>): LexTok | undefined {
   for (let depth = 0; c.peek() !== undefined; c.pos++) {
@@ -64,7 +101,10 @@ export function skipTypeUntil(c: TokenCursor, stop: ReadonlySet<string>): LexTok
     else if (CLOSERS.has(t.value)) {
       if (depth === 0) return t;
       depth--;
-    } else if (depth === 0 && stop.has(t.value)) return t;
+    } else if (depth === 0 && stop.has(t.value)) {
+      if (t.value === "=>" && c.isPunct(")", -1) && isFnParamListBefore(c.toks, c.pos - 1)) continue;
+      return t;
+    }
   }
   return undefined;
 }
