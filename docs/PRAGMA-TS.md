@@ -78,7 +78,7 @@ export default defineService("acme-cms", {
 
 The value `defineService` returns keeps in its type whether a tenant is declared: `tenant` is a required member when the spec declares one, no member when it omits it, and optional when the input type only may hold one. A bare `ServiceSpec` keeps `tenant?`. A spec first stored in a variable typed without `tenant` hides it from the type.
 
-An `anchor` also reaches the architecture graph: its `probe`, `ttlSeconds` and any observation describe the `srn:res` node, and it anchors the `calls` edge the declaration draws (a client's call, or the edge from a door's queue or schedule). It is not inherited by calls further downstream. An anchor whose `srn` or `probe` is invalid anchors nothing. An anchor observed `false` still anchors the call and warns with `trust-anchor-unobserved`; use `onStale: "freeze"` to block on it.
+An `anchor` also reaches the architecture graph: its `probe`, `ttlSeconds` and any observation describe the `srn:res` node, and it anchors the `calls` edge the declaration draws (a client's call, or the edge from a door's queue or schedule). It is not inherited by calls further downstream. An anchor whose `srn` or `probe` is invalid anchors nothing. An anchor observed `false` still anchors the call and warns with `trust-anchor-unobserved`, and a stale one (marked `stale` or past its TTL) warns with `trust-anchor-stale`; use `onStale: "freeze"` to block on it.
 
 Write every value as a literal, or as the name of a declared symbol. Doors, clients, keys and Durable Objects are written inline or bound to a name in the same file. A spread, a computed key, a variable or an unknown field is `pragma-ts-unreadable`.
 

@@ -22,7 +22,8 @@ Every finding and runtime slug emitted by `@sibylline-labs/pragma` (`pragma lint
 | `anchor-unprobed` | G-Mint | error | External `srn:res:...` trust anchor lacks a `probe` contract string. Add a non-empty `probe` string. |
 | `anchor-probe-invalid` | G-Mint | error | External `srn:res:...` anchor probe matches no allowed prefix. Use `deploy:<substrate>/<resource>`, `infra:<check>`, `https://<url>` or `eth_call:<chain>:<addr>:<calldata>[:<expectedPrefix>]`. |
 | `trust-unanchored-path` | G-Trust | error | External door reaches a non-open internal target or `srn:res:public-web/...` with empty `trust_anchors`. Require an anchored minted state or declare `open: { because }`. |
-| `trust-anchor-unobserved` | G-Trust | error | External `srn:res:...` anchor has `observed: false`. Run and verify its probe before trusting the transition. |
+| `trust-anchor-unobserved` | G-Trust | error | External `srn:res:...` anchor has `observed: false`. Run and verify its probe before trusting the transition. A warning on a client or door anchor. |
+| `trust-anchor-stale` | G-Trust | warn | A client or door anchor is marked stale or past its TTL. Re-run its probe and supply a fresh observation; `onStale: "freeze"` blocks instead. |
 | `trust-self-forgeable` | G-Trust | error | `independent: true` state has an anchor formula satisfiable solely by estate-held secrets (e.g. mixed `anyOf`). Require an external anchor via `allOf`. |
 | `contract-target-missing` | G-Contract | error | `defineClient` targets an undeclared `srn:door:...` with no cross-repo `pin`. Declare the door via `defineDoor` or fix the SRN. |
 | `contract-in-mismatch` | G-Contract | error | Caller/producer sends an input object state not accepted by the target door. Align `in` with door `accepts`. |
