@@ -5,6 +5,7 @@
 
 import type { V1KnownVia } from "../../contracts/index";
 import { queueResSrn } from "../../contracts/index";
+import { deepestWithin, dirName } from "../v2/paths";
 import {
   logicalWranglerName,
   serviceExposure,
@@ -93,4 +94,40 @@ export function deriveClientVia(
   if (infra.queueProducers.has(targetSrn)) return "queue:push";
   if (targetService && infra.targetToBindings.has(targetService)) return "binding";
   return null;
+}
+
+/**
+ * Configs governing a `(service, file)` site. When two Workers share a service name, the config
+ * whose directory encloses `file` wins; if none encloses it, every config for that service applies.
+ */
+export function resolveServiceInfra(
+  workspace: {
+    readonly infraByService: ReadonlyMap<string, ServiceInfraFacts>;
+    readonly infraConfigs?: readonly ServiceInfraFacts[] | undefined;
+  },
+  service: string,
+  file?: string,
+): readonly ServiceInfraFacts[] {
+  const matching = workspace.infraConfigs?.filter((c) => c.service === service) ?? [];
+  if (matching.length === 0) {
+    const single = workspace.infraByService.get(service);
+    return single ? [single] : [];
+  }
+  if (file !== undefined) {
+    const owned = deepestWithin(matching, file, (c) => dirName(c.configFile));
+    if (owned) return [owned];
+  }
+  return matching;
+}
+
+/** Combine binding maps when a source file sits outside multiple Workers sharing one service name. */
+export function mergeRawTransportInfra(infras: readonly ServiceInfraFacts[]): ServiceInfraFacts | undefined {
+  if (infras.length <= 1) return infras[0];
+  const serviceBindings = new Map<string, string>();
+  const queueProducerBindings = new Map<string, string>();
+  for (const infra of infras) {
+    for (const [k, v] of infra.serviceBindings) serviceBindings.set(k, v);
+    for (const [k, v] of infra.queueProducerBindings) queueProducerBindings.set(k, v);
+  }
+  return { ...infras[0]!, serviceBindings, queueProducerBindings };
 }

@@ -6,9 +6,9 @@
  */
 
 import { BUILDERS, CONFIG_MODULES, ConfigUnreadable, IDENTITIES, ModeRefused, OTHER_MODE, type Expr, type Param, type Pattern, type Stmt } from "./ast";
-import { OPAQUE, Scope } from "./scope";
+import { isNullish, MISSING_MODE, OPAQUE, Scope, settleMissing } from "./scope";
 
-export { OPAQUE } from "./scope";
+export { MISSING_MODE, OPAQUE } from "./scope";
 
 const MAX_DEPTH = 64;
 const MAX_CALLS = 20_000;
@@ -41,9 +41,8 @@ export class Evaluator {
   /** Objects and arrays an opaque spread or key went into, so a missing field is unknown. */
   private readonly partial = new WeakSet<object>();
   private readonly exported: unknown;
-  /** Reading `OTHER_MODE`, and whether a table had no entry for it. */
+  /** Reading `OTHER_MODE`: a table miss returns `MISSING_MODE` so fallbacks (`??`) clear it. */
   probing = false;
-  missedMode = false;
   private depth = 0;
   private calls = 0;
 
@@ -61,13 +60,13 @@ export class Evaluator {
   }
 
   /** The config in one mode; `undefined` is the default mode. */
-  config(mode: string | undefined): unknown {
-    return this.resolve(this.exported, mode);
+  config(mode: string | undefined, isPreview = false): unknown {
+    return this.resolve(this.exported, mode, isPreview);
   }
 
   /** A config input is a value, or a function of the context. */
-  resolve(value: unknown, mode: string | undefined): unknown {
-    return value instanceof Fn ? this.call(value, [this.record({ mode, isPreview: false })]) : value;
+  resolve(value: unknown, mode: string | undefined, isPreview = false): unknown {
+    return value instanceof Fn ? this.call(value, [this.record({ mode, isPreview })]) : value;
   }
 
   isPartial(v: object): boolean {
@@ -93,12 +92,13 @@ export class Evaluator {
     for (const p of pattern.props) {
       scope.bind(p.name, () => {
         const v = this.property(read(), p.key);
-        return v === undefined && p.init !== undefined ? this.eval(p.init, scope) : v;
+        return (v === undefined || v === MISSING_MODE) && p.init !== undefined ? this.eval(p.init, scope) : v;
       });
     }
   }
 
   private property(obj: unknown, key: unknown): unknown {
+    if (obj === MISSING_MODE) return MISSING_MODE;
     if (obj instanceof BuilderNamespace) {
       return typeof key === "string" ? new Builder(key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)) : OPAQUE;
     }
@@ -106,8 +106,8 @@ export class Evaluator {
     if (Array.isArray(obj) || isRecord(obj)) {
       const name = String(key);
       if (Object.hasOwn(obj, name)) return (obj as Record<string, unknown>)[name];
-      this.missedMode ||= name === OTHER_MODE;
-      return isRecord(obj) && !this.partial.has(obj) ? undefined : OPAQUE;
+      if (isRecord(obj) && !this.partial.has(obj)) return this.probing && name === OTHER_MODE ? MISSING_MODE : undefined;
+      return OPAQUE;
     }
     return OPAQUE;
   }
@@ -127,7 +127,7 @@ export class Evaluator {
       const scope = new Scope(fn.scope);
       fn.params.forEach((p, i) => {
         const init = p.init;
-        this.declare(scope, p.pattern, () => (args[i] === undefined && init !== undefined ? this.eval(init, scope) : args[i]));
+        this.declare(scope, p.pattern, () => ((args[i] === undefined || args[i] === MISSING_MODE) && init !== undefined ? this.eval(init, scope) : args[i]));
       });
       if (!Array.isArray(fn.body)) return this.eval(fn.body as Expr, scope);
       const flow = this.run(fn.body as readonly Stmt[], scope);
@@ -191,7 +191,7 @@ export class Evaluator {
       return l === OPAQUE || r === OPAQUE ? OPAQUE : !decides;
     }
     const v = this.eval(e, scope);
-    return v === OPAQUE ? OPAQUE : Boolean(v);
+    return v === OPAQUE ? OPAQUE : v === MISSING_MODE ? false : Boolean(v);
   }
 
   private eval(e: Expr, scope: Scope): unknown {
@@ -207,7 +207,7 @@ export class Evaluator {
       case "call":
         return this.call(this.eval(e.fn, scope), e.args.map((a) => this.eval(a, scope)));
       case "tmpl": {
-        const parts = e.parts.map((p) => (typeof p === "string" ? p : this.eval(p, scope)));
+        const parts = e.parts.map((p) => (typeof p === "string" ? p : settleMissing(this.eval(p, scope))));
         return parts.some((p) => p === OPAQUE || (typeof p === "object" && p !== null)) ? OPAQUE : bounded(parts.map(String).join(""));
       }
       case "get": {
@@ -235,16 +235,17 @@ export class Evaluator {
   private binary(e: Extract<Expr, { t: "bin" }>, scope: Scope): unknown {
     const l = this.eval(e.l, scope);
     if (l === OPAQUE) return OPAQUE;
-    if (e.op === "&&") return l ? this.eval(e.r, scope) : l;
-    if (e.op === "||") return l ? l : this.eval(e.r, scope);
-    if (e.op === "??") return l ?? this.eval(e.r, scope);
+    if (e.op === "&&") return l && l !== MISSING_MODE ? this.eval(e.r, scope) : l;
+    if (e.op === "||") return l && l !== MISSING_MODE ? l : this.eval(e.r, scope);
+    if (e.op === "??") return isNullish(l) ? this.eval(e.r, scope) : l;
     const r = this.eval(e.r, scope);
     if (r === OPAQUE) return OPAQUE;
-    if (e.op === "+") return [l, r].every((v) => typeof v === "string" || typeof v === "number") ? bounded(String((l as string) + (r as string))) : OPAQUE;
+    const lv = settleMissing(l), rv = settleMissing(r);
+    if (e.op === "+") return [lv, rv].every((v) => typeof v === "string" || typeof v === "number") ? bounded(String((lv as string) + (rv as string))) : OPAQUE;
     const equality = /^([!=])==?$/.exec(e.op);
     if (equality === null) return OPAQUE;
     for (const side of [e.l, e.r]) if (side.t === "lit" && typeof side.v === "string") this.literals.add(side.v);
-    const same = e.op.length === 3 ? l === r : l === r || (l == null && r == null);
+    const same = e.op.length === 3 ? lv === rv : lv === rv || (lv == null && rv == null);
     return (equality[1] === "=") === same;
   }
 
@@ -272,7 +273,7 @@ export class Evaluator {
       } else if (isRecord(v)) {
         Object.assign(out, v);
         if (this.partial.has(v)) this.partial.add(out);
-      } else if (v !== undefined && v !== null && typeof v !== "boolean") this.partial.add(out);
+      } else if (!isNullish(v) && typeof v !== "boolean") this.partial.add(out);
     }
     return out;
   }

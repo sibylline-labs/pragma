@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ConfigUnreadable, readCloudflareConfig } from "../src/core/parse/cf-config";
+import { parseCloudflareConfigText } from "../src/core/parse/wrangler-doc";
+import { logicalWranglerName } from "../src/core/parse/wrangler-facts";
 
 const HEAD = `import { bindings, defineConfig } from "cf/config";\n`;
 const read = (src: string) => readCloudflareConfig(src);
@@ -52,5 +54,18 @@ describe("conditions whose first operand is not static", () => {
     ["opaque || false", `value === "" || false`],
   ])("%s still refuses", (_n, guard) => {
     expect(() => read(cfg(guard))).toThrow(ConfigUnreadable);
+  });
+});
+
+describe("synthetic modes stay out of envKeys", () => {
+  // admits: boundary-io: putting synthetic preview mode names into envKeys would strip -preview from real resource names
+  test("preview and unnamed modes never enter envKeys", () => {
+    const src =
+      `${HEAD}export default defineConfig(({ mode, isPreview }) => ({` +
+      ` worker: { name: "a", workersDev: false, previewUrls: isPreview ? true : false,` +
+      ` triggers: mode === "staging" ? [{ type: "queue", name: "jobs-preview" }] : [] } }));`;
+    const parsed = parseCloudflareConfigText("a", "apps/a/cloudflare.config.ts", src);
+    expect(parsed.envKeys).toEqual(["staging"]);
+    expect(logicalWranglerName("jobs-preview", parsed.envKeys)).toBe("jobs-preview");
   });
 });
