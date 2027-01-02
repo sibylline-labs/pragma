@@ -2,7 +2,7 @@
 
 import { literalOf, type LexTok } from "../parse/lex";
 import { extractModuleEdges } from "../parse/module-edges";
-import { TokenCursor } from "../parse/static-value";
+import { punct, word, TokenCursor } from "../parse/static-value";
 
 /** Token positions, `to` excluded. */
 export interface Span {
@@ -41,9 +41,6 @@ const EXPECTS_OPERAND = new Set([
 ]);
 /** A line that starts with one of these continues the one before. */
 const CONTINUES = new Set(["as", "satisfies", "in", "of", "instanceof", "is", "extends", "else"]);
-
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 
 export class Scopes {
   readonly decls: readonly Decl[];

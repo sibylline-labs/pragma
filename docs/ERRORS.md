@@ -21,6 +21,14 @@ Fix: annotate the type with `/** @pragma:obj srn:obj:<owner>/<Name> */` / `/** @
 A door's `exposure` / queue consumer binding or a client's `via` / queue producer binding contradicts (error) or redundantly restates (warn) `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}`.
 Fix: align `cloudflare.config.ts` / `wrangler.*` with the declared transport, or omit redundant `exposure`/`via` fields so infrastructure config remains the single source of truth.
 
+### ingress-backdoor-url
+A `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` scope leaves an account-subdomain (`workers_dev`) or Version URL that reaches the Worker outside its zone's WAF and rate limits. Reported per scope, env or mode, whatever doors the Worker declares:
+- a scope with a route or custom domain must state both `workers_dev: false` and `preview_urls: false` (`workersDev` / `previewUrls` in `cloudflare.config.ts`);
+- a scope with `workers_dev: false` and no route must state `preview_urls: false`.
+
+Omitting `preview_urls` keeps whatever Version URL setting the deployed Worker already has, and `workers_dev: false` does not change it. An omitted `workers_dev` leaves the dashboard able to turn the URL on between deploys. A Worker with no route that is served from its account subdomain is not reported. Only configs pragma finds and reads are checked: one it cannot read is skipped unless a `pragma.ts` declares the service.
+Fix: set `workers_dev: false` and `preview_urls: false` in the named scope.
+
 ### mint-owner-violation
 A transition, verifier, or direct Python construction (`Cls(...)`, `.model_validate*`, `.model_construct`, `.parse_*`, `.from_orm`, `TypeAdapter`, `cast`, `.model_copy`, `__new__`, or foreign subclassing) in one service attempted to construct or mint a `minted` object state owned by a different service. Note: indirect nested Pydantic `BaseModel` field deserialization is outside single-pass pure-AST scope; keep minted states at explicit boundary signatures.
 Fix: move the minting transition or construction into the state's owning service or obtain the state through `defineClient` / `@client`.
@@ -46,8 +54,8 @@ An external (`public` or `webhook`) door reaches a non-open internal door, servi
 Fix: require a minted object state from an anchored verifier/transition before this hop, or explicitly declare `open: { because }` if intentionally unauthenticated.
 
 ### trust-anchor-unobserved
-An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations.
-Fix: execute and verify the registered probe for the external anchor before trusting the transition.
+An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations. On a transition this is an error. On an anchor a client or door declares it is a warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`).
+Fix: execute and verify the registered probe for the external anchor before trusting the transition or call.
 
 ### trust-self-forgeable
 A state marked `independent: true` is backed by a boolean `trust_anchors` formula that can be satisfied using only estate-held secrets (for example an `anyOf` branch containing a service-read secret).
@@ -158,8 +166,8 @@ A service holds a key whose category or name prefix its archetype forbids.
 Fix: move the key to a service whose archetype allows it.
 
 ### arch-ingest-must-queue
-A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously.
-Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call.
+A service whose archetype sets `mustTerminateOn: "queue"` publishes to no queue, or calls another service synchronously outside a queue door.
+Fix: publish to a queue client (`via: "queue:push"`) in place of a synchronous call. A call made while consuming a queue stays synchronous when the client names that door in `from` ([`mustTerminateOn`](PRAGMA-TS.md#queue-consumer-doors)).
 
 ### arch-declaration-missing
 `pragma lint` read the service's source and found a vendor, client or key its `pragma.ts` does not declare. `Hera.rpcClient(env.X)` is a call to the service the Worker config binds to `X`; with no such binding it is matched to a declared client by unique key or target service name, and reported as `env.X` when none matches uniquely. Keys are compared only for a service whose archetype sets `graph.keys`, since source gives a key no category. The finding sits at the source line, and the archetype's vendor, key, `calls` and `isolatedFrom` rules judge the undeclared use too. A service with `planned` set is skipped.

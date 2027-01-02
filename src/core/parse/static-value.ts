@@ -7,6 +7,11 @@
 
 import { literalOf, type LexTok } from "./lex";
 
+/** Is `t` punctuation with one of `values`? */
+export const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
+/** Is `t` an identifier, and one of `values` when any are given? */
+export const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
+
 export type StaticValue =
   | { readonly t: "str"; readonly v: string; readonly line: number }
   | { readonly t: "arr"; readonly items: readonly StaticValue[]; readonly line: number }

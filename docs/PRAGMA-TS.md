@@ -66,7 +66,7 @@ export default defineService("acme-cms", {
 |---|---|
 | `defineEstate` | The repository, with its property packs |
 | `defineArchetype` | A kind of service and its rules (below) |
-| `defineZoneArchetype`, `defineZone` | Limits on a subtree: `mayEmit`, `forbidMinting`, `forbidClients`, `forbidImports` |
+| `defineZoneArchetype`, `defineZone` | Limits on a subtree: `mayEmit`, `forbidMinting`, `forbidClients`, `forbidImports`. Calls inside a template substitution count |
 | `defineTenant` | A tenant key pattern, jurisdiction and wrapper function |
 | `defineObject` | A domain object: `domain`, `states`, `custody`, `privateFields` |
 | `defineService` | One deployable service |
@@ -78,7 +78,7 @@ export default defineService("acme-cms", {
 
 The value `defineService` returns keeps in its type whether a tenant is declared: `tenant` is a required member when the spec declares one, no member when it omits it, and optional when the input type only may hold one. A bare `ServiceSpec` keeps `tenant?`. A spec first stored in a variable typed without `tenant` hides it from the type.
 
-An `anchor` also reaches the architecture graph: its `probe`, `ttlSeconds` and any observation describe the `srn:res` node, and it anchors the `calls` edge the declaration draws (a client's call, or the edge from a door's queue or schedule). It is not inherited by calls further downstream. An anchor whose `srn` or `probe` is invalid anchors nothing.
+An `anchor` also reaches the architecture graph: its `probe`, `ttlSeconds` and any observation describe the `srn:res` node, and it anchors the `calls` edge the declaration draws (a client's call, or the edge from a door's queue or schedule). It is not inherited by calls further downstream. An anchor whose `srn` or `probe` is invalid anchors nothing. An anchor observed `false` still anchors the call and warns with `trust-anchor-unobserved`; use `onStale: "freeze"` to block on it.
 
 Write every value as a literal, or as the name of a declared symbol. Doors, clients, keys and Durable Objects are written inline or bound to a name in the same file. A spread, a computed key, a variable or an unknown field is `pragma-ts-unreadable`.
 
@@ -89,12 +89,12 @@ Write every value as a literal, or as the name of a declared symbol. Doors, clie
 - `graph.keys`: `allowCategories`, `forbidPrefixes`.
 - `graph.calls`: `allowArchetypes`, `forbidArchetypes`, `allowServices`.
 - `graph.custody`: `forbidTags`, `allowTags`.
-- `graph.mustTerminateOn: "queue"`.
+- `graph.mustTerminateOn: "queue"`: the service publishes to a queue and calls no service synchronously, except from its queue doors ([Queue-consumer doors](#queue-consumer-doors)).
 - `graph.moneyDoor`: `requireMandate`, `forbidOpen`, `closedInput`.
 - `graph.handlerMethods: "declared"`: every public method of a handler class needs a door ([Handler methods](#handler-methods)).
 - `ast.forbidImports`, `ast.requireWrapper`, `ast.mustPrecede`, `ast.forbidSinkTags`, `ast.mintedArgs`: checks on the service's TypeScript and JavaScript files. They look at one file at a time. Only `ast.mintedArgs` follows a value, from a `verifier(...)` call to the names that hold it in the same scope ([`finance-amount-unminted`](ERRORS.md#finance-amount-unminted)). It and `ast.mustPrecede` find a call by what its name refers to, so an alias, a bracket index or a template substitution does not hide one. Python files are not checked, but one that cannot be read is `source-unreadable`.
 - `ast.purePaths`, `ast.forbidImpureCalls`: opt-in purity. Files under `purePaths` (relative to the service directory, whole path segments) may not call `Date.now`, `Math.random`, `fetch`, `crypto.randomUUID` or `Effect.run*` (or any chain in `forbidImpureCalls`; a trailing `*` matches a prefix), read `process.env`, or import `fs` / `node:fs`. Each use is `arch-impure-call`, including one inside a template substitution; a method signature or declaration with one of those names is not a call.
-- `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The [browser entry](#in-the-browser) runs `sec-empty-secret-compare`, `sec-raw-sql-interpolation`, `sec-no-wildcard-cors` and `sec-no-unvalidated-origin-reflect` itself and no others.
+- `ast.astGrepRules`: ast-grep rule files run over the service's directory by `pragma lint` (needs `ast-grep` on `PATH`; a missing tool or rule file is `ast-grep-failed`, never a skip). Each match is an `arch-ast-rule-violation` at the match line, so `// @pragma-allow` follows the archetype's override mode. A path starting `@sibylline-labs/pragma/` names a rule shipped with the package; any other is relative to the repository root. The [browser entry](#in-the-browser) runs `sec-empty-secret-compare`, `sec-raw-sql-interpolation`, `sec-no-wildcard-cors`, `sec-no-unvalidated-origin-reflect` and `finance-no-custody-cast` itself and no others.
 - `dst`: simulation-test obligations each service of this kind owes.
 - `dstEvidence`: per `dst` kind, `{ negativeMutants: [...], projectionModule? }`. Once declared, a kind with no mutant is `dst-negative-mutants-missing`, and a `projectionModule` that is not a source file of the service is `dst-projection-missing`. Emitted obligations then carry `negativeMutants` (sorted) and `projectionModule` (repository path); neither changes `obligationId`.
 
@@ -122,8 +122,19 @@ It provides two archetypes and one zone archetype, all with `overrides: { mode: 
 
 - `FinancialWorker` and `PciVaultWorker`: every door with `money: true` must accept a `#verified` mandate and declare `mandateScope`, and may not declare `open` (`finance-mandate-required`, `finance-money-door-open`). The entrypoint method behind it may not decode its `Hera.rpcMethod` input with an open `Schema.Struct` (`finance-money-input-open`), and every public method of the service needs a door ([Handler methods](#handler-methods)). On a change, a money door may not lose a predicate, relax `directRootOnly` or drop its scope (`finance-authority-widened`, checked against `--base`). Each owns at most one domain, requires a tenant and Durable Objects it owns, and owes a `value-conservation` obligation per owned object.
 - Custody: a `FinancialWorker` may hold no `pci`, `secret` or `cookie` object, key or Durable Object; a `PciVaultWorker` may hold `pci` and `secret` but never `cookie` (`custody-scope-violation`). In both, a call on `Demeter`, `LlmPrompt`, `BusEnvelope` or `LogfireSpan` may not mention a field in `CUSTODY_FIELDS` (`pan`, `cardNumber`, `cvv`, `cvc`, `expiry`, `secret`, `clientSecret`, `cookie`, `setCookie`), however many lines the call spans, including a call inside a template substitution (`custody-sink-violation`).
-- Cast ban: a `FinancialWorker` also runs the `finance-no-custody-cast` ast-grep rule, which reports `as any`, `as CustodyTagged` and the `<any>x` forms as `arch-ast-rule-violation`. A `PciVaultWorker` does not run it, so the vault is the one place a custody-tagged value may be cast. Like every ast-grep rule it needs `ast-grep` on `PATH` and does not run in the browser entry.
+- Cast ban: a `FinancialWorker` also runs the `finance-no-custody-cast` ast-grep rule, which reports `as any`, `as CustodyTagged` and the `<any>x` forms as `arch-ast-rule-violation`. A `PciVaultWorker` does not run it, so the vault is the one place a custody-tagged value may be cast. `pragma lint` needs `ast-grep` on `PATH` for it; the browser entry matches it itself.
 - `LiquidAdapter` zone: code under a `defineZone({ archetype: LiquidAdapter })` directory may emit only `srn:obj:errands/offer#raw` and `srn:obj:errands/checkout-step#proposed`, may not mint (`verifier`, `defineTransition`) or call out (`defineClient`, `bffClient`, `rpcBoundary`, `queueClient`, `rpcClient`, `httpRpcClient`), and may not import any of these, `HeraV1`, anything from `@sibylline-labs/hera/v1`, or `@olympus/core/do` (`zone-*`). `LiquidZone` has the same limits on minting, calls and imports.
+
+## Queue-consumer doors
+
+A Worker that ingests into a queue may also consume from one. A synchronous client passes `mustTerminateOn: "queue"` when its `from` is the `door` of a door of the same service with `exposure: "queue"`:
+
+```ts
+doors: { drain: defineDoor({ door: "srn:door:acme-ingest/drain", exposure: "queue", accepts: ["srn:obj:acme/event#recorded"] }) },
+clients: { settle: defineClient({ to: "srn:door:acme-billing/rpc", from: "srn:door:acme-ingest/drain", via: "binding" }) },
+```
+
+Where the service uses `Hera.createWorker`, the claim is checked. The client is refused if a handler of another door reads it, passes on the client bag or the context, or is not written inline (a reference, a wrapper or a spread). Calls made outside the handler map, dispatches to the queue door and clients built from `env` are not followed. Without `createWorker` the declaration is taken as written.
 
 ## Entrypoint callers
 
@@ -190,7 +201,7 @@ const { errors, overrides, obligations } = verifyVirtualRepo({
 
 The entry takes `path -> source` and uses no Node, Bun or network API. `{ base }` adds the base-to-head check, `{ packs }` supplies property packs, and `{ parseToml }` is needed only to read `wrangler.toml`.
 
-Archetypes that list `sec-empty-secret-compare`, `sec-raw-sql-interpolation`, `sec-no-wildcard-cors` or `sec-no-unvalidated-origin-reflect` in `ast.astGrepRules` have them checked here too, over the same files as `pragma lint`. The built-in matchers read tokens rather than a syntax tree; they agree with ast-grep on every case in `rule-tests/`, and unusual code outside those cases can differ. Three differences:
+Archetypes that list `sec-empty-secret-compare`, `sec-raw-sql-interpolation`, `sec-no-wildcard-cors`, `sec-no-unvalidated-origin-reflect` or `finance-no-custody-cast` in `ast.astGrepRules` have them checked here too, over the same files as `pragma lint`. The built-in matchers read tokens rather than a syntax tree; they agree with ast-grep on every case in `rule-tests/`, and unusual code outside those cases can differ. Three differences:
 
 - Any other rule file is not run. Compare `astGrepPlan(parseV2Workspace(files))` with `IN_MEMORY_AST_GREP_RULES` to list the rules that were left out.
 - `// ast-grep-ignore` comments have no effect. Use `// @pragma-allow arch-ast-rule-violation: <reason>`. In a `.py` file the comment is `# @pragma-allow arch-ast-rule-violation: <reason>`; a marker inside a string is not a comment.
@@ -241,7 +252,7 @@ Each finding has a `slug`, `file`, `line`, `message` and `fix`:
 
 ## Source reconciliation
 
-`pragma lint` also reads each service's source and compares what it reaches with what its `pragma.ts` declares. A vendor, client or key used in source and not declared is `arch-declaration-missing`; a declaration with nothing left in source is `arch-declaration-stale`. For a service that still has a client in source, or that is built with `Hera.createWorker`, source is what each declaration is compared with: a client counts as used when a handler reads `clients.<key>`, not when its factory is written. `Hera.rpcClient(env.X)` counts as a call to the service the Worker config binds to `X`, and inside a `createWorker` `clients` bag each factory key is also checked against its own declared `service.clients.<key>.to` target (`arch-client-binding-mismatch` catches swapped declared bindings as well as binding names that cannot be verified without a Worker config). `rpcClient(x)` on a parameter is not read, since a Durable Object stub looks the same. A service with neither is judged by its declared clients, so only a vendor that no client names is stale. Keys are compared only where the archetype sets `graph.keys`. An undeclared source use is judged by the archetype like a declared one, so `isolatedFrom` and `graph.calls` cover source clients as well. A declared `srn:svc:x` client covers source calls to any door of `x`, and a service with `planned` set is skipped.
+`pragma lint` also reads each service's source and compares what it reaches with what its `pragma.ts` declares. A vendor, client or key used in source and not declared is `arch-declaration-missing`; a declaration with nothing left in source is `arch-declaration-stale`. For a service that still has a client in source, or that is built with `Hera.createWorker`, source is what each declaration is compared with: a client counts as used when a handler reads `clients.<key>`, not when its factory is written. `Hera.rpcClient(env.X)` counts as a call to the service the Worker config binds to `X`, and inside a `createWorker` `clients` bag each factory key is also checked against its own declared `service.clients.<key>.to` target (`arch-client-binding-mismatch` catches swapped declared bindings as well as binding names that cannot be verified without a Worker config). `rpcClient(x)` on a parameter is not read, since a Durable Object stub looks the same. Source inside a template substitution is read like any other. A service with neither is judged by its declared clients, so only a vendor that no client names is stale. Keys are compared only where the archetype sets `graph.keys`. An undeclared source use is judged by the archetype like a declared one, so `isolatedFrom` and `graph.calls` cover source clients as well. A declared `srn:svc:x` client covers source calls to any door of `x`, and a service with `planned` set is skipped.
 
 Durable Objects are compared with the Worker config, by class name. A class the service's `cloudflare.config.ts` or `wrangler.*` binds to itself, or exports, must be in `owns.durableObjects` (`arch-declaration-missing`), under every archetype, including one with `durableObjects: "owned-only"` or `"forbidden"`. A declared class that no mode binds, exports or migrates is `arch-declaration-stale`. A binding to another Worker's class is not ownership. Where `exports` is built at run time (`Object.fromEntries`), bound classes are still compared but nothing is called stale, and an unbound export is not seen.
 

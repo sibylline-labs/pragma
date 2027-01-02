@@ -250,6 +250,8 @@ function buildCleanEstate(): { files: SourceFileInput[]; infra: Map<string, Serv
         `export default {
           worker: {
             name: "acme-gateway",
+            workersDev: false,
+            previewUrls: false,
             domains: ["api.example.com"],
             env: {
               ACCOUNTS: { type: "worker", worker: "acme-accounts" },
@@ -282,6 +284,8 @@ function buildCleanEstate(): { files: SourceFileInput[]; infra: Map<string, Serv
         "apps/acme-ingest/wrangler.jsonc",
         `{
           "name": "acme-ingest",
+          "workers_dev": false,
+          "preview_urls": false,
           "routes": [{ "pattern": "hooks.example.com/*" }],
           "queues": { "producers": [{ "binding": "EVENTS_Q", "queue": "events" }] }
         }`,

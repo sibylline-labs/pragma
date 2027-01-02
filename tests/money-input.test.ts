@@ -36,6 +36,7 @@ describe("a money door's input is closed", () => {
     ["a workspace package", `import { Pay } from "@acme/contracts";`, named, OPEN, { files: { "packages/contracts/src/pay.ts": "export const Pay = Schema.Struct({});" } }],
     ["a closed struct", "const Pay = HeraSchema.closedStruct({ id: Schema.String, inner: Schema.Struct({}) });", named, []],
     ["a closed wrapper", "const wrap = (request) => HeraSchema.closedStruct({ request });\nconst Pay = wrap(Schema.Struct({}));", named, []],
+    ["a namespace library builder the repository also declares", `import * as S from "effect/Schema";\nconst Pay = S.Struct({});`, named, OPEN, { files: { "packages/x/src/x.ts": "export const Struct = 1;" } }],
     ["a schema it cannot follow", `import { Pay } from "elsewhere";`, named, []],
     ["a door that moves no money", "const Show = Schema.Struct({});", `("show", { input: Show, handler })`, [], { method: "show" }],
     ["the Durable Object behind the door", "const Pay = Schema.Struct({});", named, [], { base: "DurableObject" }],
