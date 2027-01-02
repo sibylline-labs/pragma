@@ -100,7 +100,7 @@ function readGraph(r: DescriptorReader, a: Fields<Omit<ArchetypeSpec, "name">>, 
     custody: custody && defined({ forbidTags: custody.manyOf("forbidTags", CUSTODY_TAGS), allowTags: custody.manyOf("allowTags", CUSTODY_TAGS) }),
     moneyDoor: money && defined({ requireMandate: money.bool("requireMandate"), forbidOpen: money.bool("forbidOpen"), closedInput: money.bool("closedInput") }),
     handlerMethods: g.oneOf("handlerMethods", ["declared"]),
-    ingress: g.oneOf("ingress", ["binding-only", "custom-domain-only"]),
+    ingress: g.oneOf("ingress", ["binding-only", "custom-domain-only", "custom-domain-if-public"]),
   });
 }
 

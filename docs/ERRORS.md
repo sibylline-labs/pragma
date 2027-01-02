@@ -146,7 +146,7 @@ Two declarations share an archetype name, object id, service name or door SRN. N
 Fix: keep one declaration and delete or rename the other.
 
 ### pragma-allow-unused
-An `@pragma-allow` comment matches no finding on its line or the line below it: the code it excused is gone, or its slug is misspelled. Left in place it would quiet the next finding of that slug there. It is a warning. `pragma lint` reports it; `check`, `diff` and a [browser run](PRAGMA-TS.md#in-the-browser) without a `graph` do not, since they skip some of the checks that could match it.
+An `@pragma-allow` comment matches no finding on its line or immediately below its contiguous `@pragma-allow` stack: the code it excused is gone, its slug is misspelled, a blank line or non-allow line broke the stack, or a nearer comment already matched the same slug. Left in place it would quiet the next finding of that slug there. It is a warning. `pragma lint` reports it; `check`, `diff` and a [browser run](PRAGMA-TS.md#in-the-browser) without a `graph` do not, since they skip some of the checks that could match it.
 Fix: delete the comment, or correct its slug or line.
 
 ### srn-kind-invalid
@@ -190,7 +190,7 @@ Fix: wire the client factory to the binding that targets the declared client, or
 
 ### arch-ingress-forbidden
 
-A Worker config opens a way in that the archetype's `graph.ingress` rule forbids. The rule is read from the config alone, so a door that omits or declares `exposure` does not change it, and neither does having no doors. Under both rules every scope (top level, each env or mode) must state `workers_dev: false` and `preview_urls: false`. `binding-only` also forbids routes and custom domains; `custom-domain-only` requires at least one.
+A Worker config opens a way in that the archetype's `graph.ingress` rule forbids. Under `binding-only` and `custom-domain-only`, the rule is read from the config alone, so a door that omits or declares `exposure` does not change it, and neither does having no doors. Under `custom-domain-if-public`, a service that declares a `public` or `webhook` door enforces `custom-domain-only`, and any other service (cron, queue, binding, omitted exposure, or no doors) enforces `binding-only`. Under every rule, every scope (top level, each env or mode) must state `workers_dev: false` and `preview_urls: false`. `binding-only` also forbids routes and custom domains; `custom-domain-only` requires at least one.
 
 **Fix:** state both flags as `false`, then remove the routes (`binding-only`) or add a route or custom domain (`custom-domain-only`). In `cloudflare.config.ts` the keys are `workersDev`, `previewUrls` and `domains`.
 

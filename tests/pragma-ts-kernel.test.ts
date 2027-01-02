@@ -175,6 +175,47 @@ describe("@pragma-allow", () => {
     expect(res.errors.map((f) => f.slug)).toEqual(["arch-order-violated"]);
     expect(res.overrides).toEqual([expect.objectContaining({ slug: "arch-order-violated", honoured: false, line: 1 })]);
   });
+
+  // admits: algorithmic: 3+ contiguous stacked allows on defineService must honour each slug while blank/comment gaps break the stack and duplicate slugs stay unused
+  test("honours contiguous stacked allows above defineService and breaks on gaps", () => {
+    const stack = (gap = "", extra = "") => ({
+      "pragma.ts": `
+export const Tight = defineArchetype("Tight", {
+  summary: "t",
+  graph: { vendors: { max: 1 }, mustTerminateOn: "queue", ingress: "binding-only" },
+  overrides: { mode: "warn-and-log" },
+});
+export default defineEstate({ name: "acme" });
+`,
+      "apps/w/pragma.ts": [
+        extra,
+        "// @pragma-allow arch-ingress-forbidden: pending migration",
+        gap,
+        "// @pragma-allow arch-ingest-must-queue: held in memory",
+        'export default defineService("w", { // @pragma-allow arch-vendor-limit-exceeded: two feeds',
+        "  archetype: Tight,",
+        '  vendors: ["a/service/a", "b/service/b"],',
+        "});",
+      ].filter((l) => l !== "").join("\n"),
+      "apps/w/wrangler.json": JSON.stringify({ name: "w", workers_dev: false, preview_urls: false, routes: ["w.acme.test/*"] }),
+    });
+    const clean = verifyVirtualRepo(stack());
+    expect(clean.errors).toEqual([]);
+    expect(clean.warnings.map((f) => f.slug).sort()).toEqual([
+      "arch-ingest-must-queue", "arch-ingress-forbidden", "arch-vendor-limit-exceeded",
+    ]);
+    expect(clean.overrides.map((o) => o.slug).sort()).toEqual([
+      "arch-ingest-must-queue", "arch-ingress-forbidden", "arch-vendor-limit-exceeded",
+    ]);
+    const blank = verifyVirtualRepo(stack(" "));
+    expect(blank.errors.map((f) => f.slug)).toEqual(["arch-ingress-forbidden"]);
+    const note = verifyVirtualRepo(stack("// plain comment"));
+    expect(note.errors.map((f) => f.slug)).toEqual(["arch-ingress-forbidden"]);
+    const dup = verifyVirtualRepo(stack("", "// @pragma-allow arch-ingest-must-queue: duplicate"));
+    expect(dup.errors).toEqual([]);
+    expect(dup.overrides.filter((o) => o.slug === "arch-ingest-must-queue")).toHaveLength(1);
+    expect(dup.overrides.find((o) => o.slug === "arch-ingest-must-queue")!.line).toBe(3);
+  });
 });
 
 describe("base to head and observations", () => {

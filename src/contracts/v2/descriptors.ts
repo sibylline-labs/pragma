@@ -12,11 +12,13 @@ export type { AnchorSpec, ClientSpec, DeprecationSpec, DoorSpec, MandateScopeSpe
 /** `warn-and-log` lets `// @pragma-allow` downgrade a finding; `deny` refuses it. */
 export type OverrideMode = "warn-and-log" | "deny";
 /**
- * How a service's Workers may be reached. Both forbid account-subdomain and Version URLs, so
+ * How a service's Workers may be reached. All rules forbid account-subdomain and Version URLs, so
  * `workers_dev` and `preview_urls` must be stated `false`. `binding-only` also forbids routes;
- * `custom-domain-only` requires at least one route or custom domain.
+ * `custom-domain-only` requires at least one route or custom domain; `custom-domain-if-public`
+ * enforces `custom-domain-only` when the service declares a `public` or `webhook` door, else
+ * `binding-only`.
  */
-export type IngressRule = "binding-only" | "custom-domain-only";
+export type IngressRule = "binding-only" | "custom-domain-only" | "custom-domain-if-public";
 export type CustodyTag = "pci" | "secret" | "cookie" | "pii";
 export type Jurisdiction = "us" | "eu" | "global";
 

@@ -85,11 +85,34 @@ describe("archetype ingress rule", () => {
     expect(Object.fromEntries(rules)).toEqual({
       EdgeGateway: "custom-domain-only",
       Bff: "custom-domain-only",
-      IngestWorker: "custom-domain-only",
+      IngestWorker: "custom-domain-if-public",
       OrgPlane: "binding-only",
       DomainWorker: "binding-only",
       FinancialWorker: "binding-only",
       PciVaultWorker: "binding-only",
     });
+  });
+
+  const doorCases: readonly (readonly [string, string, Record<string, unknown>, readonly string[]])[] = [
+    ["no doors, closed and unrouted", "", CLOSED, []],
+    ["cron door, closed and unrouted", 'doors: { poll: defineDoor({ door: "srn:door:w/poll", exposure: "cron" }) }', CLOSED, []],
+    ["queue door, closed and unrouted", 'doors: { drain: defineDoor({ door: "srn:door:w/drain", exposure: "queue" }) }', CLOSED, []],
+    ["binding door, closed and unrouted", 'doors: { rpc: defineDoor({ door: "srn:door:w/rpc", exposure: "binding" }) }', CLOSED, []],
+    ["omitted exposure, closed and unrouted", 'doors: { rpc: defineDoor({ door: "srn:door:w/rpc" }) }', CLOSED, []],
+    ["cron door, route declared", 'doors: { poll: defineDoor({ door: "srn:door:w/poll", exposure: "cron" }) }', ROUTED, ["binding-only", "1 route"]],
+    ["cron door, workers_dev omitted", 'doors: { poll: defineDoor({ door: "srn:door:w/poll", exposure: "cron" }) }', { preview_urls: false }, ["workers_dev is omitted"]],
+    ["webhook door, closed and routed", 'doors: { hook: defineDoor({ door: "srn:door:w/hook", exposure: "webhook" }) }', ROUTED, []],
+    ["public door, closed and routed", 'doors: { api: defineDoor({ door: "srn:door:w/api", exposure: "public" }) }', ROUTED, []],
+    ["webhook door, unrouted", 'doors: { hook: defineDoor({ door: "srn:door:w/hook", exposure: "webhook" }) }', CLOSED, ["custom-domain-only", "no route or custom domain"]],
+    ["public door, preview_urls omitted", 'doors: { api: defineDoor({ door: "srn:door:w/api", exposure: "public" }) }', { workers_dev: false, routes: ["a.acme.test/*"] }, ["preview_urls is omitted"]],
+    ["cron and webhook doors, unrouted", 'doors: { poll: defineDoor({ door: "srn:door:w/poll", exposure: "cron" }), hook: defineDoor({ door: "srn:door:w/hook", exposure: "webhook" }) }', CLOSED, ["custom-domain-only", "no route or custom domain"]],
+    ["cron and webhook doors, closed and routed", 'doors: { poll: defineDoor({ door: "srn:door:w/poll", exposure: "cron" }), hook: defineDoor({ door: "srn:door:w/hook", exposure: "webhook" }) }', ROUTED, []],
+  ];
+  // admits: algorithmic: custom-domain-if-public must enforce binding-only without public/webhook doors and custom-domain-only with them, failing closed on both sides
+  test.each(doorCases)("custom-domain-if-public: %s", (_name, service, config, reasons) => {
+    const got = found(estate("custom-domain-if-public", config, service));
+    const message = got.map((f) => f.message).join("\n");
+    expect(got.length > 0).toBe(reasons.length > 0);
+    for (const reason of reasons) expect(message).toContain(reason);
   });
 });
