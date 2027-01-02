@@ -5,6 +5,7 @@
  */
 
 import type { LexTok } from "../../parse/lex";
+import { punct } from "../../parse/static-value";
 import type { V2Workspace } from "../ir";
 import { astGrepPlan, type AstGrepHit } from "./ast-grep";
 import { Scopes } from "../scopes";
@@ -29,8 +30,7 @@ const TIGHT = new Set(["+", "-", "*", "/", "%", "**", "<", ">", "<=", ">=", "~",
 const STATEMENT_WORDS = new Set(["return", "throw", "case", "yield", "else", "do", "default", "of"]);
 const PREFIX_WORDS = new Set(["typeof", "void", "delete", "await", "new"]);
 
-const isPunct = (t: LexTok | undefined, value: string): boolean => t?.kind === "punct" && t.value === value;
-const isMember = (t: LexTok | undefined): boolean => isPunct(t, ".") || isPunct(t, "?.");
+const isMember = (t: LexTok | undefined): boolean => punct(t, ".") || punct(t, "?.");
 
 interface Operand {
   readonly secret: boolean;
@@ -136,11 +136,11 @@ function isSelect(text: string): boolean {
  * a single-name type argument as in sql<Row>`...`.
  */
 function isBoundTemplate(toks: readonly LexTok[], i: number): boolean {
-  const typed = isPunct(toks[i - 1], ">") && toks[i - 2]?.kind === "ident" && isPunct(toks[i - 3], "<");
+  const typed = punct(toks[i - 1], ">") && toks[i - 2]?.kind === "ident" && punct(toks[i - 3], "<");
   const tag = i - (typed ? 4 : 1);
   if (toks[tag]?.kind !== "ident" || toks[tag]!.value !== "sql") return false;
   if (!isMember(toks[tag - 1])) return true;
-  return isPunct(toks[tag - 1], ".") && toks[tag - 2]?.kind === "ident" && toks[tag - 2]!.value === "Prisma" && !isMember(toks[tag - 3]);
+  return punct(toks[tag - 1], ".") && toks[tag - 2]?.kind === "ident" && toks[tag - 2]!.value === "Prisma" && !isMember(toks[tag - 3]);
 }
 
 function rawSqlTemplates(toks: readonly LexTok[]): readonly number[] {

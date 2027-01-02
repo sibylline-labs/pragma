@@ -2,6 +2,7 @@
 
 import { literalOf, type LexTok } from "../parse/lex";
 import { logicalWranglerName } from "../parse/wrangler-facts";
+import { punct, word } from "../parse/static-value";
 import type { ParsedService, SourceUnit, V2Workspace } from "./ir";
 import { Scopes, type Span } from "./scopes";
 import { callsOf, importsOf } from "./tokens";
@@ -41,8 +42,6 @@ const BAG = "clients";
 /** A name in capitals is read as a binding when accessed off a non-type receiver. */
 const BINDING_RE = /^[A-Z][A-Z0-9_]*$/;
 
-const punct = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "punct" && values.includes(t.value);
-const word = (t: LexTok | undefined, ...values: string[]): boolean => t?.kind === "ident" && (values.length === 0 || values.includes(t.value));
 const inside = (i: number, span: Span): boolean => i >= span.from && i < span.to;
 const flat = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 const targetKey = (to: string): string => (to.startsWith("srn:door:") ? `srn:svc:${to.slice("srn:door:".length).split("/")[0]}` : to);
