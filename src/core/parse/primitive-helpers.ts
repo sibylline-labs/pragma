@@ -16,6 +16,7 @@ import {
   type V1ObjectStateDef,
 } from "../../contracts/index";
 import { objMember, type PrimitiveCallSite, type StaticExpr } from "./expr-eval";
+import { expandMembers, readByName, readHandlerMap } from "./by-name";
 import { ownerSlug, srnVal, strVal } from "./srn-expr";
 import type { WorkspaceTypeIndex } from "./type-index";
 
@@ -136,27 +137,6 @@ export function parseOrder(e: StaticExpr | undefined): [string, string][] | unde
   return undefined;
 }
 
-/** A value passed by name reads as its constant's initializer, in the file that declares it. */
-export function readByName(
-  expr: StaticExpr | undefined,
-  file: string,
-  line: number,
-  symbol: string,
-  idx: WorkspaceTypeIndex,
-  findings: V1Finding[],
-): { readonly expr: StaticExpr | undefined; readonly file: string } {
-  if (expr?.t !== "ident") return { expr, file };
-  const held = idx.resolveConstant(file, expr.name, line);
-  if (held === "unresolved") {
-    findings.push({
-      gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "warn", file, line, symbol,
-      message: `Cannot resolve '${expr.name}' to one constant, so its handlers were not checked`,
-      fix: `Declare '${expr.name}' once, in a scanned source file, or write the handlers in place`,
-    });
-  }
-  return held && held !== "unresolved" ? held : { expr: undefined, file };
-}
-
 export function extractBoundaryMethods(
   call: PrimitiveCallSite,
   methodsObj: StaticExpr | undefined,
@@ -169,15 +149,14 @@ export function extractBoundaryMethods(
   const outSet = new Set<string>();
   const envSet = new Set<string>();
   const symbol = call.symbol || call.callee;
-  const map = readByName(methodsObj, file, call.line, symbol, idx, findings);
+  const map = readHandlerMap(methodsObj, file, call.line, symbol, idx, findings);
   const targetObj0 = map.expr;
   const targetObj =
     targetObj0?.t === "obj" ? targetObj0 : targetObj0?.t === "fn" && targetObj0.body?.t === "obj" ? targetObj0.body : undefined;
   if (!targetObj) return { inObjs: [], outObjs: [] };
 
-  for (const m of targetObj.members) {
-    if (!m.key) continue;
-    const member = readByName(m.value, map.file, m.line, symbol, idx, findings);
+  for (const m of expandMembers(targetObj, map.file, symbol, idx, findings)) {
+    const member = readByName(m.value, m.file, m.line, symbol, idx, findings);
     const fn = member.expr;
     if (fn?.t !== "fn") continue;
     const at = member.file;

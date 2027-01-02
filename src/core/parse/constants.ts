@@ -13,6 +13,7 @@ const CLOSERS = new Set([")", "]", "}", ">"]);
 const BINDERS = new Set(["const", "let", "var", "static", "readonly", "public", "private", "protected"]);
 /** No real annotation is longer; bounds the walk on hostile input. */
 const MAX_ANNOTATION_TOKENS = 200;
+const DEFAULT_END = new Set([","]);
 
 /** The name a value starting at `at` is bound to: `x =`, `key:`, or `const x: Type =`. */
 export function bindingSymbolBefore(toks: readonly LexTok[], at: number): string {
@@ -35,7 +36,8 @@ export function bindingSymbolBefore(toks: readonly LexTok[], at: number): string
 }
 
 export interface ConstantDecl {
-  readonly expr: StaticExpr;
+  /** Null for a destructured name: declared, so it shadows, but not readable. */
+  readonly expr: StaticExpr | null;
   /** Lines of the block that declares it; the whole file at top level. */
   readonly from: number;
   readonly to: number;
@@ -54,6 +56,34 @@ function skipAnnotation(c: TokenCursor): boolean {
   return false;
 }
 
+/** No real pattern nests this far; bounds the recursion on hostile input. */
+const MAX_PATTERN_DEPTH = 32;
+
+/** At the `{` or `[` of `{ a, b: c = d }` or `[e, ...f]`: the names it binds, moving past it. */
+function patternNames(c: TokenCursor, names: string[] = [], depth = 0): string[] {
+  if (depth > MAX_PATTERN_DEPTH) {
+    c.skipGroup();
+    return names;
+  }
+  const object = c.isPunct("{");
+  c.pos++;
+  while (c.peek() !== undefined && !c.isPunct("}") && !c.isPunct("]")) {
+    const t = c.peek()!;
+    if (object && c.isPunct("[")) c.skipGroup(); // a computed key reads a name and binds none
+    else if (c.isPunct("{") || c.isPunct("[")) patternNames(c, names, depth + 1);
+    else if (c.isPunct("=")) { c.pos++; c.skipUntil(DEFAULT_END); }
+    else if (c.isPunct(":")) {
+      c.pos++;
+      if (c.isPunct("{") || c.isPunct("[")) patternNames(c, names, depth + 1);
+    } else {
+      if (t.kind === "ident" && !c.isPunct(":", 1)) names.push(t.value);
+      c.pos++;
+    }
+  }
+  c.pos++;
+  return names;
+}
+
 /** Every `const` / `let` / `var` / `function` of a file, with the block each is visible in. */
 export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantDecl[]> {
   const out = new Map<string, ConstantDecl[]>();
@@ -62,9 +92,25 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     const t = toks[i]!;
     if (t.kind === "punct" && t.value === "{") blocks.push({ from: t.line, to: Number.MAX_SAFE_INTEGER });
     else if (t.kind === "punct" && t.value === "}" && blocks.length > 1) blocks.pop()!.to = t.line;
-    if (t.kind !== "ident" || toks[i + 1]?.kind !== "ident") continue;
+    const next = toks[i + 1];
+    if (t.kind !== "ident" || !next) continue;
     const isFunction = t.value === "function";
     if (!isFunction && t.value !== "const" && t.value !== "let" && t.value !== "var") continue;
+    const block = blocks[blocks.length - 1]!;
+    // `block` is shared so that its closing line, not yet read, reaches every declaration in it.
+    const declare = (name: string, expr: StaticExpr | null): void => {
+      const decl: ConstantDecl = { expr, get from() { return block.from; }, get to() { return block.to; } };
+      const known = out.get(name);
+      if (known) known.push(decl);
+      else out.set(name, [decl]);
+    };
+    if (next.kind === "punct" && (next.value === "{" || next.value === "[")) {
+      // A loop head binds its names inside the loop, not in the block around it.
+      const inLoopHead = toks[i - 1]?.value === "(" && (toks[i - 2]?.value === "for" || toks[i - 2]?.value === "await");
+      if (!inLoopHead) for (const name of patternNames(new TokenCursor(toks, i + 1))) declare(name, null);
+      continue;
+    }
+    if (next.kind !== "ident") continue;
     const c = new TokenCursor(toks, isFunction ? i : i + 2);
     if (!isFunction) {
       if (c.isPunct(":") && !skipAnnotation(c)) continue;
@@ -74,13 +120,7 @@ export function collectConstants(toks: readonly LexTok[]): Map<string, ConstantD
     const expr = readExpr(c);
     // An overload signature has no body and reads as no function.
     if (isFunction && expr.t !== "fn") continue;
-    const name = toks[i + 1]!.value;
-    const block = blocks[blocks.length - 1]!;
-    // `block` is shared so that its closing line, not yet read, reaches every declaration in it.
-    const decl: ConstantDecl = { expr, get from() { return block.from; }, get to() { return block.to; } };
-    const known = out.get(name);
-    if (known) known.push(decl);
-    else out.set(name, [decl]);
+    declare(next.value, expr);
   }
   return out;
 }
@@ -121,8 +161,8 @@ export function resolveConstant(scope: ConstantScope, file: string, name: string
   if (visible.length > 0) {
     const innermost = Math.max(...visible.map((d) => d.from));
     const [first, ...others] = visible.filter((d) => d.from === innermost);
-    if (others.length > 0) return "unresolved";
     const { expr } = first!;
+    if (others.length > 0 || !expr) return "unresolved";
     ref = expr.t === "ident" && expr.name !== root ? resolveConstant(scope, file, expr.name, line, hops + 1) : { expr, file };
   } else {
     const renamed = table.localExports.find((e) => e.exported === root && e.local !== root);
