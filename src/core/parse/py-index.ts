@@ -24,7 +24,7 @@ export interface PyFileTypeTable {
   readonly constants?: ReadonlyMap<string, readonly ConstantDecl[]>;
 }
 
-function normalizePosix(p: string): string {
+export function normalizePosix(p: string): string {
   const parts: string[] = [];
   for (const seg of p.replace(/\\/g, "/").split("/")) {
     if (!seg || seg === ".") continue;
@@ -34,7 +34,7 @@ function normalizePosix(p: string): string {
   return parts.join("/");
 }
 
-const dirnamePosix = (p: string): string => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+export function dirnamePosix(p: string): string { return p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : ""; }
 
 /** Extract all `import` and `from ... import` statements anywhere in `toks` (including `TYPE_CHECKING` and function bodies). */
 export function extractPyImports(toks: readonly PyTok[]): { readonly imports: FileImport[]; readonly reExports: FileReExport[] } {
