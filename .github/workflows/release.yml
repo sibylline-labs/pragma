@@ -84,8 +84,8 @@ jobs:
     timeout-minutes: 15
     env:
       TAG: ${{ needs.plan.outputs.tag }}
-      ASTGREP_VERSION: 0.39.9
-      ASTGREP_SHA256: ef0f01cd410bf4dafaa2877d592bc5ee0c0978f9a0854a4633ed6082a48963c6
+      ASTGREP_VERSION: 0.50.0
+      ASTGREP_SHA256: 0fd3f489639abb8465a914b74b8779171577582318d8a940d00399f59dba81c5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

@@ -15,6 +15,16 @@ export function verifyBoundary(workspace: ParsedWorkspaceV1, assembled: Assemble
     ...workspace.parseFindings.filter((f) => f.gate === "G-Boundary"),
     ...assembled.assemblyFindings.filter((f) => f.gate === "G-Boundary"),
     ...verifyIngress(workspace),
+    ...(workspace.infraProblems ?? []).map((p): V1Finding => ({
+      gate: "G-Boundary",
+      slug: "wrangler-invalid",
+      tier: "error",
+      file: p.file,
+      line: 1,
+      symbol: p.service,
+      message: p.what,
+      fix: "Fix the file's syntax, or write the values pragma reads as static literals",
+    })),
   ];
 
   const servicesWithPublicDoor = new Set(

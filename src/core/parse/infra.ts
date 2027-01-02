@@ -27,6 +27,13 @@ export interface ServiceInfraFacts {
   readonly queueDlqs: ReadonlySet<string>;
 }
 
+/** A Worker config that is there and cannot be read. */
+export interface InfraProblem {
+  readonly service: string;
+  readonly file: string;
+  readonly what: string;
+}
+
 /** Extract pure v1 infra facts from a parsed `ServiceWranglerConfig`. */
 export function buildServiceInfraFacts(cfg: ServiceWranglerConfig): ServiceInfraFacts {
   const exposure = serviceExposure(cfg);

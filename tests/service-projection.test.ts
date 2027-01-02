@@ -164,6 +164,52 @@ describe("declared anchors in GraphV1", () => {
     expect(validateGraphV1(assembled.graph, observations).filter((f) => f.slug === "trust-anchor-unobserved")).toEqual(unobserved);
   });
 
+  // admits: integration: an anchor observed true but marked stale or past its TTL raised no finding unless it froze
+  test.each([
+    ["marked stale", { stale: true }, ["warn"]],
+    ["past its TTL", { observed_at: "2027-01-01T00:00:00Z", ttl_seconds: 60 }, ["warn"]],
+    ["inside its TTL", { observed_at: "2027-01-01T00:59:00Z", ttl_seconds: 7200 }, []],
+    ["holding a TTL and no observation time", { ttl_seconds: 60 }, ["warn"]],
+  ])("a call anchor %s is judged in both verifiers", (_, freshness, tiers) => {
+    const nowMs = Date.parse("2027-01-01T01:00:00Z");
+    const observations: V1Observations = { anchors: [{ srn: mail.srn, observed: true, ...freshness }], service_envs: {} };
+    const ws = loadV1Workspace(tree({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED }), { sourceName: "acme" });
+    const assembled = assembleV1Graph(ws, { observations });
+    const stale = verifyV1(ws, assembled, { observations, nowMs }).findings.filter((f) => f.slug === "trust-anchor-stale");
+    expect(stale.map((f) => f.tier)).toEqual(tiers as "warn"[]);
+    expect(validateGraphV1(assembled.graph, observations, nowMs).filter((f) => f.slug === "trust-anchor-stale")).toEqual(stale);
+  });
+
+  // admits: integration: declared ttlSeconds and observed ttl_seconds took opposite precedence between freeze and warn, so they disagreed on staleness
+  test.each([
+    ["declared shorter than observed and age in between", 180, 7200, "2027-01-01T00:00:00Z", 180],
+    ["observed shorter than declared and age in between", 7200, 60, "2027-01-01T00:00:00Z", 60],
+    ["age inside both TTLs", 180, 7200, "2027-01-01T00:59:00Z", null],
+  ])("freeze and warn agree when %s", (_, declaredTtl, observedTtl, observedAt, expectedTtl) => {
+    const nowMs = Date.parse("2027-01-01T01:00:00Z");
+    const anchored = ANCHORED.replaceAll("ttlSeconds: 180", `ttlSeconds: ${declaredTtl}`);
+    const root = tree({ ...SHARED, "apps/jobs/pragma.ts": anchored });
+    const observations: V1Observations = {
+      anchors: [{ srn: mail.srn, observed: true, observed_at: observedAt, ttl_seconds: observedTtl }],
+      service_envs: {},
+    };
+    const ws = loadV1Workspace(root, { sourceName: "acme" });
+    const assembled = assembleV1Graph(ws, { observations });
+    const frozen = verifyV2(loadV2Workspace(root), { graph: assembled.graph, observations, nowMs }).findings
+      .filter((f) => f.slug === "finance-anchor-frozen" && f.message.includes(mail.srn));
+    const stale = verifyV1(ws, assembled, { observations, nowMs }).findings
+      .filter((f) => f.slug === "trust-anchor-stale");
+    const graphStale = validateGraphV1(assembled.graph, observations, nowMs)
+      .filter((f) => f.slug === "trust-anchor-stale");
+    expect(frozen.map((f) => f.tier)).toEqual(expectedTtl === null ? [] : ["error"]);
+    expect(stale.map((f) => f.tier)).toEqual(expectedTtl === null ? [] : ["warn"]);
+    expect(graphStale).toEqual(stale);
+    if (expectedTtl !== null) {
+      expect(frozen[0]!.message).toContain(`${expectedTtl}s TTL`);
+      expect(stale[0]!.message).toContain(`${expectedTtl}s TTL`);
+    }
+  });
+
   // admits: algorithmic: the source declaration wins the dedupe and source cannot express an anchor, so it would be lost
   test("a client also declared in source keeps the pragma.ts anchor", () => {
     const g = project({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED, "apps/jobs/src/x.ts": `defineClient({ to: "srn:res:mailer/service/mailer" });` });

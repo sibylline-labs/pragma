@@ -8,8 +8,8 @@ import type { StaticExpr, StaticObjMember } from "./expr-eval";
 import { resolveObjOrStr } from "./srn-expr";
 import type { WorkspaceTypeIndex } from "./type-index";
 
-/** Bounds a constant that spreads itself. */
-const MAX_SPREADS = 16;
+/** Spreads one map or list may expand; bounds constants that spread themselves or each other. */
+const MAX_SPREADS = 256;
 
 export interface ReadSite {
   readonly file: string;
@@ -21,6 +21,8 @@ export interface ReadSite {
 
 function unread(site: Omit<ReadSite, "idx">, message: string, fix: string): void {
   const { file, line, symbol } = site;
+  // One constant spread several times is one thing to fix.
+  if (site.findings.some((f) => f.file === file && f.line === line && f.symbol === symbol && f.message === message)) return;
   site.findings.push({ gate: "G-Boundary", slug: "obj-type-unresolvable", tier: "warn", file, line, symbol, message, fix });
 }
 
@@ -69,6 +71,13 @@ export function readHandlerMap(...args: Parameters<typeof readByName>): ReturnTy
 
 export type PlacedMember = StaticObjMember & { readonly key: string; readonly file: string };
 
+/** True while the budget lasts; the spread that exhausts it is reported. */
+function spend(budget: { spent: number }, site: Omit<ReadSite, "idx">): boolean {
+  if (++budget.spent <= MAX_SPREADS) return true;
+  unread(site, `More than ${MAX_SPREADS} spreads to expand, so the rest were not checked`, "Write the entries in place");
+  return false;
+}
+
 /** An object's keyed and computed members with its spreads expanded; a later key wins, as at run time. */
 export function expandMembers(
   obj: Extract<StaticExpr, { t: "obj" }>,
@@ -77,16 +86,17 @@ export function expandMembers(
   idx: WorkspaceTypeIndex,
   findings: V1Finding[],
   read = readHandlerMap,
-  depth = 0,
+  budget = { spent: 0 },
 ): PlacedMember[] {
   const out = new Map<string, PlacedMember>();
   for (const m of obj.members) {
     const key = m.key ?? m.computed;
     if (key !== undefined) out.set(key, { ...m, key, file });
-    else if (m.value.t === "opaque" && m.value.spread && depth < MAX_SPREADS) {
+    else if (m.value.t === "opaque" && m.value.spread) {
+      if (!spend(budget, { file, line: m.line, symbol, findings })) break;
       const held = read(m.value.spread, file, m.line, symbol, idx, findings);
       if (held.expr?.t !== "obj") continue;
-      for (const inner of expandMembers(held.expr, held.file, symbol, idx, findings, read, depth + 1)) out.set(inner.key, inner);
+      for (const inner of expandMembers(held.expr, held.file, symbol, idx, findings, read, budget)) out.set(inner.key, inner);
     }
   }
   return [...out.values()];
@@ -122,22 +132,27 @@ export interface PlacedExpr {
   readonly file: string;
 }
 
-/** The items of a list written in place, named by constant or spread; one item that is not a list. */
-export function expandList(e: StaticExpr, site: ReadSite, depth = 0): PlacedExpr[] {
+/**
+ * The items of a list written in place, named by constant or spread; one item that is not a list.
+ * A spread operand is always a list, so `...Obj.all` is never read as a state of `Obj`.
+ */
+export function expandList(e: StaticExpr, site: ReadSite, budget = { spent: 0 }, spread = false): PlacedExpr[] {
   const { file, idx } = site;
-  if (depth > MAX_SPREADS) return [];
   if (e.t === "arr") {
-    return e.items.flatMap((item) => (item.t === "opaque" && item.spread ? expandList(item.spread, site, depth + 1) : [{ expr: item, file }]));
+    return e.items.flatMap((item) => {
+      if (item.t !== "opaque" || !item.spread) return [{ expr: item, file }];
+      return spend(budget, site) ? expandList(item.spread, site, budget, true) : [];
+    });
   }
-  if (e.t === "obj" || resolveObjOrStr(e, file, idx) !== undefined) return [{ expr: e, file }];
+  if (!spread && (e.t === "obj" || resolveObjOrStr(e, file, idx) !== undefined)) return [{ expr: e, file }];
   const name = e.t === "ident" ? e.name : null;
   const held = name === null ? "unresolved" : idx.resolveConstant(file, name, e.line);
   // A parameter or `this.x` is not a constant anyone declared.
   if (held === null) return [];
   if (held !== "unresolved") {
     const at = { ...site, file: held.file };
-    if (held.expr.t === "arr") return expandList(held.expr, at, depth + 1);
-    if (held.expr.t === "obj" || resolveObjOrStr(held.expr, held.file, idx) !== undefined) return [{ expr: held.expr, file: held.file }];
+    if (held.expr.t === "arr") return expandList(held.expr, at, budget, spread);
+    if (!spread && (held.expr.t === "obj" || resolveObjOrStr(held.expr, held.file, idx) !== undefined)) return [{ expr: held.expr, file: held.file }];
   }
   unread(site, `Cannot read ${name === null ? "the list" : `'${name}' as a list`} statically, so its entries were not checked`, "Write the list in place, or declare it as one constant array");
   return [];

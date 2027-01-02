@@ -1,5 +1,6 @@
 /** G-Authority, G-Value, G-Freshness and G-Hal: money doors, payment clients, anchors and links. */
 
+import { effectiveTtlSeconds } from "../../../contracts/trust-anchors";
 import { isValidProbeSpec } from "../../../contracts/vocab";
 import type { AnchorSpec } from "../../../contracts/v2/descriptors";
 import type { Located, ParsedDoor, V2Workspace } from "../ir";
@@ -29,7 +30,7 @@ function verifyAnchor(ctx: VerifyContext, service: string, symbol: string, ancho
   // Without observations there is nothing to judge freshness by; probing is the caller's job.
   if (anchor.onStale !== "freeze" || !ctx.observations) return;
   const seen = ctx.observations.anchors.find((o) => o.srn === anchor.srn);
-  const ttl = anchor.ttlSeconds ?? seen?.ttl_seconds;
+  const ttl = effectiveTtlSeconds(anchor.ttlSeconds, seen?.ttl_seconds);
   const age = seen?.observed_at ? (ctx.nowMs - Date.parse(seen.observed_at)) / 1000 : undefined;
   const why = !seen?.observed ? "is not observed"
     : seen.stale ? "is marked stale"

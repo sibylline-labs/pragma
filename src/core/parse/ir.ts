@@ -13,7 +13,7 @@ import type {
   V1ObjectStateDef,
   V1OpenReason,
 } from "../../contracts/index";
-import type { ServiceInfraFacts } from "./infra";
+import type { InfraProblem, ServiceInfraFacts } from "./infra";
 import type { WorkspaceTypeIndex } from "./type-index";
 
 export interface ParsedObjectDecl {
@@ -123,6 +123,9 @@ export interface ParsedWorkspaceV1 {
   readonly clients: readonly ParsedClientDecl[];
   readonly reads: readonly ParsedReadDecl[];
   readonly infraByService: ReadonlyMap<string, ServiceInfraFacts>;
+  /** Every Worker config read. Two Workers may share a service name, which the map holds once. */
+  readonly infraConfigs?: readonly ServiceInfraFacts[] | undefined;
+  readonly infraProblems?: readonly InfraProblem[] | undefined;
   readonly typeIndex: WorkspaceTypeIndex;
   readonly parseFindings: readonly V1Finding[];
 }

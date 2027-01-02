@@ -31,6 +31,9 @@ const OPEN: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
 const CLOSERS = new Set([")", "]", "}"]);
 
 export class TokenCursor {
+  /** How many spread operands the reader is inside. */
+  spreadDepth = 0;
+
   constructor(readonly toks: readonly LexTok[], public pos = 0) {}
 
   peek(o = 0): LexTok | undefined {

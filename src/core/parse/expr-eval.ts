@@ -3,6 +3,7 @@
  * Never evaluates or imports target code. Zero I/O.
  */
 
+import { declarationsIn } from "../v2/named-calls";
 import { bindingSymbolBefore } from "./constants";
 import { literalOf, type LexTok } from "./lex";
 import { readMemberPath, TokenCursor } from "./static-value";
@@ -12,7 +13,6 @@ import { readFnParams, readTypeArgs, readTypeText, type FnParamSig } from "./fn-
 
 export type { FnBlock } from "./fn-block";
 export type { FnParamSig } from "./fn-sig";
-
 export type StaticExpr =
   | { readonly t: "str"; readonly v: string; readonly line: number }
   | { readonly t: "num"; readonly v: number; readonly line: number }
@@ -56,6 +56,7 @@ export interface PrimitiveCallSite {
 
 const VALUE_END = new Set([",", ";"]);
 const CLOSERS = new Set([")", "]", "}"]);
+const MAX_NESTED_SPREADS = 32; // bounds the recursion on hostile input
 const STATEMENT_WORDS = new Set([
   "export", "import", "const", "let", "var", "type", "interface", "function", "class", "enum", "declare", "default",
 ]);
@@ -129,7 +130,9 @@ export function readExprArgs(c: TokenCursor): StaticExpr[] {
 export function readSpread(c: TokenCursor): StaticExpr {
   const line = c.peek()!.line;
   c.pos++;
-  const spread = readExpr(c);
+  c.spreadDepth++;
+  const spread: StaticExpr = c.spreadDepth > MAX_NESTED_SPREADS ? { t: "opaque", line } : readExpr(c);
+  c.spreadDepth--;
   c.skipUntil(VALUE_END);
   return { t: "opaque", line, spread };
 }
@@ -203,6 +206,7 @@ export function readExpr(c: TokenCursor): StaticExpr {
 /** Find all bare or qualified (`HeraV1.defineDoor(...)`) calls to named primitives. */
 export function findPrimitiveCalls(toks: readonly LexTok[], callees: ReadonlySet<string>): PrimitiveCallSite[] {
   const out: PrimitiveCallSite[] = [];
+  const declared = declarationsIn(toks);
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i]!;
     if (t.kind !== "ident" || !callees.has(t.value)) continue;
@@ -218,21 +222,19 @@ export function findPrimitiveCalls(toks: readonly LexTok[], callees: ReadonlySet
       start -= 2;
     }
     const prev = toks[start - 1];
-    if (prev?.kind === "ident" && (prev.value === "function" || prev.value === "typeof")) continue;
+    if (prev?.kind === "ident" && prev.value === "typeof") continue;
 
     const probe = new TokenCursor(toks, i + 1);
     const typeArgs = probe.isPunct("<") ? readTypeArgs(probe) : [];
-    if (typeArgs === null || !probe.isPunct("(")) continue;
+    if (typeArgs === null || !probe.isPunct("(") || declared(i)) continue;
     let argsStart = probe.pos; probe.skipGroup();
     const curried = probe.pos === argsStart + 2 && probe.isPunct("(");
     if (curried) { argsStart = probe.pos; probe.skipGroup(); }
     const endPos = probe.pos;
-    if (probe.isPunct("{") || probe.isPunct(":") || probe.isPunct("=>")) continue;
 
-    const reader = new TokenCursor(toks, argsStart);
     out.push({
       callee: t.value, fullCallee: parts.join("."), line: t.line, startPos: start, endPos,
-      symbol: bindingSymbolBefore(toks, start), typeArgs, args: readExprArgs(reader), curried,
+      symbol: bindingSymbolBefore(toks, start), typeArgs, args: readExprArgs(new TokenCursor(toks, argsStart)), curried,
     });
   }
   return out;

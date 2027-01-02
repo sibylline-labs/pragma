@@ -32,6 +32,7 @@ export const OrgTenant = defineTenant("OrgTenant", {
 export const EdgeGateway = defineArchetype("EdgeGateway", {
   summary: "Public edge router: authenticates, routes and hands off; owns no domain object and reaches no vendor.",
   graph: {
+    ingress: "custom-domain-only",
     vendors: "none",
     owns: "none",
     keys: { allowCategories: ["auth", "routing", "signing"] },
@@ -44,6 +45,7 @@ export const EdgeGateway = defineArchetype("EdgeGateway", {
 export const OrgPlane = defineArchetype("OrgPlane", {
   summary: "Product-agnostic org plane (orgs, members, credentials, sessions, billing): holds no product-specific key, object or vendor.",
   graph: {
+    ingress: "binding-only",
     owns: { allowDomains: ["org", "accounts", "identity", "billing"], tenant: "required", durableObjects: "owned-only" },
     vendors: { allow: ["linear/service/linear", "stripe/service/stripe", "github/service/github"] },
     keys: { allowCategories: ["auth", "signing"], forbidPrefixes: ["LOGFIRE_", "CROSSMINT_", "AGENTCARD_"] },
@@ -56,6 +58,7 @@ export const OrgPlane = defineArchetype("OrgPlane", {
 export const DomainWorker = defineArchetype("DomainWorker", {
   summary: "Bounded-context domain Worker: owns at most one domain and its tenant-scoped Durable Object.",
   graph: {
+    ingress: "binding-only",
     owns: { maxDomains: 1, tenant: "required", durableObjects: "owned-only" },
     calls: { forbidArchetypes: ["Bff"] },
     custody: { forbidTags: ["pci"] },
@@ -67,6 +70,7 @@ export const DomainWorker = defineArchetype("DomainWorker", {
 export const IngestWorker = defineArchetype("IngestWorker", {
   summary: "Dedicated webhook ingest Worker: receives one external source, verifies it and terminates on a queue.",
   graph: {
+    ingress: "custom-domain-only",
     vendors: { max: 1 },
     mustTerminateOn: "queue",
     owns: { maxDomains: 1, tenant: "optional", durableObjects: "owned-only" },
@@ -78,6 +82,7 @@ export const IngestWorker = defineArchetype("IngestWorker", {
 export const Bff = defineArchetype("Bff", {
   summary: "Browser-facing portal: talks only to an EdgeGateway and never binds internal Workers or Durable Objects.",
   graph: {
+    ingress: "custom-domain-only",
     vendors: "none",
     owns: "none",
     calls: { allowArchetypes: ["EdgeGateway"] },

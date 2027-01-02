@@ -11,6 +11,12 @@ export type { AnchorSpec, ClientSpec, DeprecationSpec, DoorSpec, MandateScopeSpe
 
 /** `warn-and-log` lets `// @pragma-allow` downgrade a finding; `deny` refuses it. */
 export type OverrideMode = "warn-and-log" | "deny";
+/**
+ * How a service's Workers may be reached. Both forbid account-subdomain and Version URLs, so
+ * `workers_dev` and `preview_urls` must be stated `false`. `binding-only` also forbids routes;
+ * `custom-domain-only` requires at least one route or custom domain.
+ */
+export type IngressRule = "binding-only" | "custom-domain-only";
 export type CustodyTag = "pci" | "secret" | "cookie" | "pii";
 export type Jurisdiction = "us" | "eu" | "global";
 
@@ -58,6 +64,8 @@ export interface ArchetypeGraphRules {
   readonly moneyDoor?: MoneyDoorRules;
   /** Every public method of an exported Worker entrypoint, Durable Object or `RpcTarget` class needs a door. */
   readonly handlerMethods?: "declared";
+  /** Judged against each service's Worker configs, whatever its doors declare. */
+  readonly ingress?: IngressRule;
 }
 
 /** A member call on an owned Durable Object binding must go through `via(...)`. */

@@ -17,7 +17,7 @@ function openFlags({ routes, workersDev, previewUrls }: ScopeIngress): string[] 
 }
 
 export function verifyIngress(workspace: ParsedWorkspaceV1): V1Finding[] {
-  return [...workspace.infraByService.values()].flatMap((infra) =>
+  return (workspace.infraConfigs ?? [...workspace.infraByService.values()]).flatMap((infra) =>
     infra.exposure.ingress.flatMap((scope): V1Finding[] => {
       const flags = openFlags(scope);
       if (flags.length === 0) return [];

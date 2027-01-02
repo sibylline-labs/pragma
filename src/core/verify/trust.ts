@@ -2,7 +2,7 @@
  * Verifier 3: G-Trust
  * Enforces end-to-end trust guarantees: no unanchored path from an external door
  * to a non-open internal door/service or `srn:res:public-web/...` target, no
- * unobserved external anchors (a warning on a call, an error on a mint), and no `independent: true` state backed by a
+ * unobserved external anchors (a warning on a call, an error on a mint), a warning on a stale call anchor, and no `independent: true` state backed by a
  * self-forgeable boolean anchor formula. Zero I/O.
  */
 
@@ -22,7 +22,7 @@ import {
   type V1Finding,
   type V1Node,
 } from "../../contracts/index";
-import { unobservedCallAnchorFindings } from "../../contracts/call-anchors";
+import { callAnchorFindings } from "../../contracts/call-anchors";
 import type { AssembledV1 } from "../graph/assemble";
 
 export interface UnanchoredReach {
@@ -118,7 +118,7 @@ export function findUnanchoredExternalPaths(graph: GraphV1): UnanchoredReach[] {
   return results;
 }
 
-export function verifyTrust(assembled: AssembledV1): V1Finding[] {
+export function verifyTrust(assembled: AssembledV1, nowMs: number = Date.now()): V1Finding[] {
   const findings: V1Finding[] = [];
   const { graph, estateReadTargets } = assembled;
   const nodesById = new Map<string, V1Node>(graph.nodes.map((n) => [n.id, n]));
@@ -161,7 +161,7 @@ export function verifyTrust(assembled: AssembledV1): V1Finding[] {
   }
 
   const callEdges = graph.edges.filter((e): e is V1CallEdge => e.type === "calls");
-  findings.push(...unobservedCallAnchorFindings(callEdges, graph.transitions, estateReadTargets));
+  findings.push(...callAnchorFindings(callEdges, graph.transitions, estateReadTargets, nowMs));
 
   const reportedForgeable = new Set<string>();
   for (const t of graph.transitions) {

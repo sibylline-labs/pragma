@@ -30,6 +30,7 @@ const MONEY_DOOR = { requireMandate: true, forbidOpen: true, closedInput: true }
 export const FinancialWorker = defineArchetype("FinancialWorker", {
   summary: "Money-moving Worker: every money door needs a verified mandate, and it holds no pci, secret or cookie data.",
   graph: {
+    ingress: "binding-only",
     owns: { maxDomains: 1, tenant: "required", durableObjects: "owned-only" },
     custody: { forbidTags: ["pci", "secret", "cookie"] },
     moneyDoor: MONEY_DOOR,
@@ -49,6 +50,7 @@ export const FinancialWorker = defineArchetype("FinancialWorker", {
 export const PciVaultWorker = defineArchetype("PciVaultWorker", {
   summary: "Card vault Worker: the only archetype that may hold pci and secret data, and the only one that may cast it.",
   graph: {
+    ingress: "binding-only",
     owns: { maxDomains: 1, tenant: "required", durableObjects: "owned-only" },
     custody: { allowTags: ["pci", "secret"] },
     moneyDoor: MONEY_DOOR,

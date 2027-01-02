@@ -8,7 +8,7 @@ Pragma enforces six static gates over the graph it derives from code. Five run o
 |---|---|---|
 | `G-Boundary` | No raw `.fetch` / `.send` bypasses; boundary types resolve to `@pragma:obj` / `@pragma:wire`; authored `via` / `exposure` agree with infra config; no account-subdomain or Version URL backdoor | `boundary-raw-transport`, `boundary-type-missing`, `obj-type-unresolvable`, `via-config-mismatch`, `ingress-backdoor-url` |
 | `G-Mint` | Only the owning service mints a `minted` state; every transition has an anchor; external `srn:res:` anchors declare a `probe` | `mint-owner-violation`, `mint-unanchored`, `anchor-unprobed`, `anchor-probe-invalid` |
-| `G-Trust` | No unanchored path from an external door to a non-open internal target or `srn:res:public-web/...`; no `observed: false` anchor; no self-forgeable formula on an `independent` state | `trust-unanchored-path`, `trust-anchor-unobserved`, `trust-self-forgeable` |
+| `G-Trust` | No unanchored path from an external door to a non-open internal target or `srn:res:public-web/...`; no `observed: false` anchor (a warning on a client or door anchor, as is a stale one); no self-forgeable formula on an `independent` state | `trust-unanchored-path`, `trust-anchor-unobserved`, `trust-anchor-stale`, `trust-self-forgeable` |
 | `G-Contract` | Caller `in` / `out` / `@ver` / `envelope` match the target door (sync and queue); cross-repo pins verified | `contract-target-missing`, `contract-in-mismatch`, `contract-out-mismatch`, `contract-version-mismatch`, `contract-envelope-mismatch`, `contract-pin-unmeasured` (`--strict`) |
 | `G-Posture` | Base to head: no lost anchors, no `minted` to `entry` or partial-order widening (same or cross object), no removed guards, no new unanchored paths, no unjustified `open` | `posture-trust-lost`, `posture-state-widened`, `posture-guard-removed`, `posture-new-unanchored-path`, `posture-open-unjustified` (`posture-exposure-widened` is an advisory warning) |
 | `G-Coherence` | No orphaned non-terminal minted states; every `derived_from` parameter is read via `@pragma:key`; anchor environments match | `obj-state-orphaned`, `derived-param-missing`, `env-anchor-mismatch` |
@@ -57,7 +57,7 @@ External anchors (`srn:res:...`) can carry observation results. `pragma lint`, `
 }
 ```
 
-An anchor observed `false` is `trust-anchor-unobserved`; anchors from an environment other than their service's are `env-anchor-mismatch`.
+An anchor observed `false` is `trust-anchor-unobserved` (an error on a transition, a warning on a client or door anchor); a stale or expired one on a call warns with `trust-anchor-stale`; anchors from an environment other than their service's are `env-anchor-mismatch`.
 
 ## Cross-Repo Pins (`--strict`)
 

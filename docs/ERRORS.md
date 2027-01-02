@@ -57,6 +57,10 @@ Fix: require a minted object state from an anchored verifier/transition before t
 An external `srn:res:...` trust anchor has `observed: false` in the supplied anchor observations. On a transition this is an error. On an anchor a client or door declares it is a warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`).
 Fix: execute and verify the registered probe for the external anchor before trusting the transition or call.
 
+### trust-anchor-stale
+An external `srn:res:...` trust anchor a client or door declares is marked `stale`, is older than its effective TTL (the tighter value when both declared `ttlSeconds` and observed `ttl_seconds` are set), or is observed with a TTL and no `observed_at`. A warning: the call still counts as anchored, and only `onStale: "freeze"` blocks it (`finance-anchor-frozen`). An anchor observed `false` is `trust-anchor-unobserved` instead.
+Fix: execute the registered probe again and supply the fresh observation.
+
 ### trust-self-forgeable
 A state marked `independent: true` is backed by a boolean `trust_anchors` formula that can be satisfied using only estate-held secrets (for example an `anyOf` branch containing a service-read secret).
 Fix: require an external non-estate-held anchor via `allOf` so estate-held secrets cannot satisfy the formula alone.
@@ -184,6 +188,12 @@ Fix: delete the declaration, or restore the source or Worker config that uses it
 A client factory in a `Hera.createWorker` `clients` bag calls `rpcClient` or `httpRpcClient` on a binding whose resolved target does not match the service declared for that key in `defineService({ clients })`. When a Worker config binds the name, the config's target service is compared against the declared client's service (`srn:door:<svc>/<door>` matches `srn:svc:<svc>`); without a Worker config, the binding name must uniquely match the declared client's key or target service name rather than falling back to the factory key. Swapped bindings between two declared clients and unverified binding names both report the factory key alongside the actual and declared targets. A service with `planned` set is skipped.
 Fix: wire the client factory to the binding that targets the declared client, or update defineService.
 
+### arch-ingress-forbidden
+
+A Worker config opens a way in that the archetype's `graph.ingress` rule forbids. The rule is read from the config alone, so a door that omits or declares `exposure` does not change it, and neither does having no doors. Under both rules every scope (top level, each env or mode) must state `workers_dev: false` and `preview_urls: false`. `binding-only` also forbids routes and custom domains; `custom-domain-only` requires at least one.
+
+**Fix:** state both flags as `false`, then remove the routes (`binding-only`) or add a route or custom domain (`custom-domain-only`). In `cloudflare.config.ts` the keys are `workersDev`, `previewUrls` and `domains`.
+
 ### arch-isolated-call
 A service has a client to a service it lists in `isolatedFrom`.
 Fix: remove the client or the `isolatedFrom` entry.
@@ -295,7 +305,7 @@ A call an archetype's `mintedArgs` rule names (`executePaymentRail` on `Financia
 Fix: pass the payment call a `Minted<...>` value from the mint, with no cast. Where the value is minted and the check cannot see it, annotate the name `Minted<...>`.
 
 ### finance-anchor-frozen
-An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its TTL. Checked only when observations are supplied. No override applies.
+An anchor with `onStale: "freeze"` is unobserved, marked stale or older than its effective TTL (the tighter value when both declared `ttlSeconds` and observed `ttl_seconds` are set). Checked only when observations are supplied. No override applies.
 Fix: refresh the anchor observation before relying on it.
 
 ### finance-hal-door-missing

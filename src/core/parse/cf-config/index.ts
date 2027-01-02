@@ -1,14 +1,15 @@
 /**
  * Reads a `cloudflare.config.ts` as the wrangler document the binding and exposure facts come from:
- * the default mode at the top level, each other mode as a scope of its own. The module is read
+ * the default mode at the top level, each other mode as a scope of its own, and a reachability-only
+ * scope for a mode it does not name. The module is read
  * as text and never executed, so linting a pull request cannot run its code. Pure (zero I/O).
  */
 
-import { ConfigUnreadable } from "./ast";
+import { ConfigUnreadable, ModeRefused, OTHER_MODE } from "./ast";
 import { Evaluator, isRecord, OPAQUE } from "./evaluate";
 import { parseConfigModule } from "./parse";
 
-export { ConfigUnreadable } from "./ast";
+export { ConfigUnreadable, OTHER_MODE } from "./ast";
 export const CLOUDFLARE_CONFIG_FILENAME = "cloudflare.config.ts";
 
 const MAX_MODES = 64;
@@ -25,7 +26,8 @@ class WorkerReader {
   constructor(private readonly ev: Evaluator, private readonly mode: string | undefined) {}
 
   private refuse(path: string): never {
-    const where = this.mode === undefined ? "the default mode" : `mode "${this.mode}"`;
+    const named = this.mode === OTHER_MODE ? "a mode it does not name" : `mode "${this.mode}"`;
+    const where = this.mode === undefined ? "the default mode" : named;
     throw new ConfigUnreadable(`${path} is not a static value in ${where}`);
   }
 
@@ -48,29 +50,48 @@ class WorkerReader {
     return this.optional(rec, key, "string", path) ?? this.refuse(`${path}.${key}`);
   }
 
-  read(): Record<string, unknown> {
+  private worker(): Record<string, unknown> {
     const config = this.ev.config(this.mode);
     if (!isRecord(config)) return this.refuse("the config");
     const value = Object.hasOwn(config, "worker") || !this.ev.isPartial(config) ? config.worker : OPAQUE;
-    const worker = this.record(this.ev.resolve(value, this.mode), "worker");
+    return this.record(this.ev.resolve(value, this.mode), "worker");
+  }
+
+  /** The fields that say how the Worker is reached from outside. */
+  reach(worker = this.worker()) {
     const workersDev = this.optional(worker, "workersDev", "boolean", "worker");
     const previewUrls = this.optional(worker, "previewUrls", "boolean", "worker");
 
     const routes = this.list(worker.domains, "worker.domains").map(() => ({ custom_domain: true }) as object);
-    const consumers: object[] = [];
-    this.list(worker.triggers, "worker.triggers").forEach((t, i) => {
+    this.triggers(worker).forEach(({ t }) => {
+      if (t.type === "fetch") routes.push({});
+    });
+    return {
+      ...(workersDev !== undefined ? { workers_dev: workersDev } : {}),
+      ...(previewUrls !== undefined ? { preview_urls: previewUrls } : {}),
+      routes,
+    };
+  }
+
+  private triggers(worker: Record<string, unknown>) {
+    return this.list(worker.triggers, "worker.triggers").map((t, i) => {
       const path = `worker.triggers[${i}]`;
       if (!isRecord(t) || typeof t.type !== "string") return this.refuse(path);
-      if (t.type === "fetch") routes.push({});
+      return { t, path };
+    });
+  }
+
+  read(): Record<string, unknown> {
+    const worker = this.worker();
+    const consumers: object[] = [];
+    this.triggers(worker).forEach(({ t, path }) => {
       if (t.type === "queue") {
         const dlq = this.optional(t, "deadLetterQueue", "string", path);
         consumers.push({ queue: this.required(t, "name", path), ...(dlq ? { dead_letter_queue: dlq } : {}) });
       }
     });
     return {
-      ...(workersDev !== undefined ? { workers_dev: workersDev } : {}),
-      ...(previewUrls !== undefined ? { preview_urls: previewUrls } : {}),
-      routes,
+      ...this.reach(worker),
       ...this.bindings(worker, consumers),
       ...this.exportsOf(worker.exports),
     };
@@ -115,11 +136,31 @@ class WorkerReader {
   }
 }
 
+/**
+ * How a mode the config does not name is reached, when that differs from the default. Bindings are
+ * left out: a templated name would invent a resource. A config that rejects such a mode has none.
+ */
+function otherMode(ev: Evaluator): CloudflareMode[] {
+  const base = new WorkerReader(ev, undefined).reach();
+  ev.probing = true;
+  ev.missedMode = false;
+  try {
+    const doc = new WorkerReader(ev, OTHER_MODE).reach();
+    return JSON.stringify(doc) === JSON.stringify(base) ? [] : [{ mode: OTHER_MODE, doc }];
+  } catch (err) {
+    if (err instanceof ModeRefused || (err instanceof ConfigUnreadable && ev.missedMode)) return [];
+    throw err;
+  } finally {
+    ev.probing = false;
+  }
+}
+
 /** Every mode of a `cloudflare.config.ts`. Throws `ConfigUnreadable` when a needed field is not static. */
 export function readCloudflareConfig(source: string): CloudflareMode[] {
   const ev = new Evaluator(parseConfigModule(source));
   const base = new WorkerReader(ev, undefined).read();
   const out: CloudflareMode[] = [{ mode: "", doc: base }];
+  const other = otherMode(ev);
   // `literals` grows as modes are read. One that reads like the default mode is not a mode of its own.
   for (const mode of ev.literals) {
     if (mode === "") continue;
@@ -127,5 +168,5 @@ export function readCloudflareConfig(source: string): CloudflareMode[] {
     const doc = new WorkerReader(ev, mode).read();
     if (JSON.stringify(doc) !== JSON.stringify(base)) out.push({ mode, doc });
   }
-  return out;
+  return [...out, ...other];
 }

@@ -37,3 +37,13 @@ export type Stmt =
 
 /** Why a config cannot be read statically. The message names a line or a key path, never a value. */
 export class ConfigUnreadable extends Error {}
+
+/** The config reached a `throw`, so it does not accept the mode it was read in. */
+export class ModeRefused extends ConfigUnreadable {}
+
+/** A mode no config names: it finds what `mode` does when it matches none of the literals. */
+export const OTHER_MODE = "(other)";
+
+export const CONFIG_MODULES = new Set(["cf/config", "@cloudflare/config", "@cloudflare/config/public"]);
+export const IDENTITIES = new Set(["defineConfig", "defineWorker", "defineContainer"]);
+export const BUILDERS = new Set(["bindings", "triggers", "exports"]);

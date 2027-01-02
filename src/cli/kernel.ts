@@ -1,7 +1,7 @@
 /** Connects the `pragma.ts` kernel to the CLI commands and the GitHub Action. */
 
 import { PragmaCliError } from "../contracts/errors";
-import type { GraphV1, V1Observations } from "../contracts/index";
+import type { GraphV1, V1Finding, V1Observations } from "../contracts/index";
 import type { AstGrepHit } from "../core/v2/verify/ast-grep";
 import { checkV2Change, verifyV2, type V2Workspace, type VerifyV2Result } from "../core/index";
 import { isWithin } from "../core/v2/paths";
@@ -10,6 +10,11 @@ import { isWithin } from "../core/v2/paths";
 export function withinOnly(onlyDirs: readonly string[] | undefined): (x: { readonly file: string }) => boolean {
   const dirs = (onlyDirs ?? []).map((d) => d.replace(/^\.?\/+|\/+$/g, ""));
   return (x) => dirs.length === 0 || dirs.some((d) => isWithin(x.file, d));
+}
+
+/** Leaves out an unreadable Worker config the kernel already reports. */
+export function unreportedByKernel(ws: V2Workspace, findings: readonly V1Finding[]): V1Finding[] {
+  return findings.filter((f) => f.slug !== "wrangler-invalid" || !ws.infraProblems.some((p) => p.file === f.file));
 }
 
 /** `--only` narrows what is reported. Reading stays repository-wide, since rules cascade. */
