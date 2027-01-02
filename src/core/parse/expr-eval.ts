@@ -3,6 +3,7 @@
  * Never evaluates or imports target code. Zero I/O.
  */
 
+import { declarationsIn } from "../v2/named-calls";
 import { literalOf, type LexTok } from "./lex";
 import { TokenCursor } from "./static-value";
 import { readFnParams, readTypeArgs, readTypeText, type FnParamSig } from "./fn-sig";
@@ -258,6 +259,7 @@ function bindingSymbolBefore(toks: readonly LexTok[], at: number): string {
 /** Find all bare or qualified (`HeraV1.defineDoor(...)`) calls to named primitives. */
 export function findPrimitiveCalls(toks: readonly LexTok[], callees: ReadonlySet<string>): PrimitiveCallSite[] {
   const out: PrimitiveCallSite[] = [];
+  const declared = declarationsIn(toks);
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i]!;
     if (t.kind !== "ident" || !callees.has(t.value)) continue;
@@ -273,21 +275,19 @@ export function findPrimitiveCalls(toks: readonly LexTok[], callees: ReadonlySet
       start -= 2;
     }
     const prev = toks[start - 1];
-    if (prev?.kind === "ident" && (prev.value === "function" || prev.value === "typeof")) continue;
+    if (prev?.kind === "ident" && prev.value === "typeof") continue;
 
     const probe = new TokenCursor(toks, i + 1);
     const typeArgs = probe.isPunct("<") ? readTypeArgs(probe) : [];
-    if (typeArgs === null || !probe.isPunct("(")) continue;
+    if (typeArgs === null || !probe.isPunct("(") || declared(i)) continue;
     let argsStart = probe.pos; probe.skipGroup();
     const curried = probe.pos === argsStart + 2 && probe.isPunct("(");
     if (curried) { argsStart = probe.pos; probe.skipGroup(); }
     const endPos = probe.pos;
-    if (probe.isPunct("{") || probe.isPunct(":") || probe.isPunct("=>")) continue;
 
-    const reader = new TokenCursor(toks, argsStart);
     out.push({
       callee: t.value, fullCallee: parts.join("."), line: t.line, startPos: start, endPos,
-      symbol: bindingSymbolBefore(toks, start), typeArgs, args: readExprArgs(reader), curried,
+      symbol: bindingSymbolBefore(toks, start), typeArgs, args: readExprArgs(new TokenCursor(toks, argsStart)), curried,
     });
   }
   return out;

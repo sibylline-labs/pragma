@@ -237,8 +237,8 @@ export class NamedCalls {
 
 /** Answers whether the name at a position is declared there, so that the `(` after it is not a call. */
 export function declarationsIn(toks: readonly LexTok[]): (pos: number) => boolean {
-  const calls = new NamedCalls(toks, new Scopes(toks), "");
-  return (pos) => calls.declares(pos);
+  let calls: NamedCalls | undefined;
+  return (pos) => (calls ??= new NamedCalls(toks, new Scopes(toks), "")).declares(pos);
 }
 
 /** Could a file with these tokens use `name`? */
