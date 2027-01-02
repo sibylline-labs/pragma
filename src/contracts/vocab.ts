@@ -139,6 +139,7 @@ export const V1_FINDING_SLUGS = [
   "via-config-mismatch",
   "ingress-backdoor-url",
   "source-unreadable",
+  "srn-kind-invalid",
   "mint-owner-violation",
   "obj-state-owner-conflict",
   "mint-unanchored",

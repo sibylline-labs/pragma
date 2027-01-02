@@ -1,17 +1,21 @@
 ---
 name: pragma
+kind: workflow
 description: >-
-  Use when authoring, modifying, or verifying `@sibylline-labs/pragma`
-  `1.0.0-alpha1` typed state-machine primitives (`defineObject`/`@pragma:obj`,
+  Use when authoring, modifying, or verifying Pragma 2.0 (`@sibylline-labs/pragma`)
+  typed state-machine primitives (`defineObject`/`@pragma:obj`,
   `defineEnvelope`/`@pragma:wire`, `@pragma:key`, `defineDoor`, `defineClient`,
   `verifier`/`defineTransition`, Python `@door`/`@client`/`@verifier`),
-  directory-level `pragma.ts` files (`defineService`, `defineArchetype`,
-  `defineZone`, `// @pragma-allow`), resolving the six enforcement gates (`G-Boundary`, `G-Mint`, `G-Trust`,
-  `G-Contract`, `G-Posture`, `G-Coherence`), checking cross-repo pins
-  (`--strict`), or rendering architecture graphs and diffs with `pragma`.
+  directory-level `pragma.ts` files (`defineEstate`, `defineService`,
+  `defineArchetype`, `defineZone`, packs from `@sibylline-labs/pragma/arch` and
+  `/finance`, `// @pragma-allow`), the agent verbs `pragma inspect|add|scaffold`, the browser entry
+  `@sibylline-labs/pragma/browser`, resolving the six enforcement gates
+  (`G-Boundary`, `G-Mint`, `G-Trust`, `G-Contract`, `G-Posture`, `G-Coherence`),
+  checking cross-repo pins (`--strict`), or rendering architecture graphs and
+  diffs with `pragma`.
 ---
 
-# Pragma 2.0 (`graph-schema 1.0.0-alpha1`)
+# Pragma 2.0 (`@sibylline-labs/pragma`, `graph-schema 1.0.0-alpha1`)
 
 `@sibylline-labs/pragma` (install prereleases via `bun add -d @sibylline-labs/pragma@next`) layers cascading directory-level `pragma.ts` rules over a `1.0.0-alpha1` typed state-machine architecture graph derived directly from TypeScript and Python source code using bounded pure-AST scanning (zero `tsc`, zero `mypy`, zero user-code evaluation, zero accounts or network calls).
 
@@ -60,6 +64,7 @@ A `pragma.ts` declares a service (`defineService`), the archetype it must obey (
 
 - Write literals and declared symbols only. A spread, variable or unknown field fails as `pragma-ts-unreadable`.
 - Fix a finding by moving the code to the service that may do it. Use `// @pragma-allow <slug>: <reason>` (`# @pragma-allow …` in `.py` files) on the line or the line above only for a real exception, and only where the archetype allows overrides.
+- `ArchPropertyPack` (`@sibylline-labs/pragma/arch`) and `FinancePropertyPack` (`/finance`) are listed in `defineEstate({ packs })`; those two ship with the package, and the linter loads no other pack from `node_modules` ([`references/pragma-ts.md`](references/pragma-ts.md)). `verifyVirtualRepo` (`@sibylline-labs/pragma/browser`) runs the same check on a `path -> source` map with no Node API.
 - Never add a `pragma.yaml`, `eris.yaml` or `pragma.boundaries.yaml`; they fail as `yaml-manifest-deprecated`.
 
 ## Verify Before Opening a PR

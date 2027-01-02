@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assembleV1Graph, diffV1Graphs, verifyV1, verifyV2 } from "../src/core/index";
-import type { V1Observations } from "../src/contracts/index";
+import { validateGraphV1, type V1Observations } from "../src/contracts/index";
 import { loadV1Workspace, loadV2Workspace } from "../src/io/index";
 
 const dirs: string[] = [];
@@ -150,6 +150,18 @@ describe("declared anchors in GraphV1", () => {
     expect(g.node(schedule.srn)).toMatchObject(seen);
     expect(g.anchors(MAIL_EDGE)).toEqual({ ...mail, ...seen });
     expect(g.anchors(CRON_EDGE)).toEqual({ ...schedule, ...seen });
+  });
+
+  // admits: integration: an anchor observed false counted as an anchor on the call, so no gate said it was never observed
+  test("an anchor observed false warns on the call it anchors, in both verifiers", () => {
+    const observations: V1Observations = { anchors: [{ srn: mail.srn, observed: false }, { srn: schedule.srn, observed: true }], service_envs: {} };
+    const ws = loadV1Workspace(tree({ ...SHARED, "apps/jobs/pragma.ts": ANCHORED }), { sourceName: "acme" });
+    const assembled = assembleV1Graph(ws, { observations });
+    const result = verifyV1(ws, assembled, { observations });
+    const unobserved = result.findings.filter((f) => f.slug === "trust-anchor-unobserved");
+    expect(unobserved.map((f) => [f.tier, f.file, f.symbol])).toEqual([["warn", "apps/jobs/pragma.ts", expect.any(String)]]);
+    expect(result.errors).toEqual(verifyV1(ws, assembleV1Graph(ws)).errors);
+    expect(validateGraphV1(assembled.graph, observations).filter((f) => f.slug === "trust-anchor-unobserved")).toEqual(unobserved);
   });
 
   // admits: algorithmic: the source declaration wins the dedupe and source cannot express an anchor, so it would be lost

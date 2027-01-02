@@ -20,7 +20,7 @@ export const V2_FIXES = {
   "arch-ownership-violation": "move the object into the service that owns its domain",
   "arch-tenant-required": "declare `tenant` on the service",
   "arch-key-forbidden": "move the key to a service whose archetype allows it",
-  "arch-ingest-must-queue": "publish to a queue client (`via: \"queue:push\"`) in place of a synchronous call",
+  "arch-ingest-must-queue": "publish to a queue client (`via: \"queue:push\"`) in place of a synchronous call, or make the call from a queue door and declare it with `from`",
   "arch-declaration-missing": "declare the vendor, client, key or Durable Object in the service's defineService, or remove it from the source or Worker config",
   "arch-declaration-stale": "delete the declaration, or restore the source or Worker config that uses it",
   "arch-client-binding-mismatch": "wire the client factory to the binding that targets the declared client, or update defineService",

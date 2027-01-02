@@ -41,6 +41,79 @@ const SHAPES = [
   "const a = `${ids.map((i) => { return `'${i}'`; })} GROUP BY ${c}`;",
 ];
 
+/** Cast shapes the custody rule file's own cases leave out. */
+const CAST_SHAPES = [
+  "const a = y as () => void as any;",
+  "const a = x++ as any;",
+  "const a = 1\n`t` as any",
+  "import q from \"m\"\n<any>x",
+  "import q from \"m\"\n(x) as any",
+  "const a = <any>() => v;",
+  "const a = <CustodyTagged>() => v;",
+  "const a = y ||\n new C() as any;",
+  "const a = y ||\n await x as any;",
+  "type K = { readonly [K in keyof T as any]?: T };",
+  "const a = x as any[];",
+  "const a = x as CustodyTagged<T>;",
+  "const a = x as ns.CustodyTagged;",
+  "const a = x as (any);",
+  "const a = x as any | string;",
+  "const a = x as | any;",
+  "const a = x as A & CustodyTagged;",
+  "const a = x as keyof any;",
+  "const a = x as any < y;",
+  "const a = x as CustodyTagged < y;",
+  "const a = x as any\n[1];",
+  "const a = x! as any;",
+  "const a = x as const as any;",
+  "const a = x as A<B> as any;",
+  "const a = x as unknown[] as CustodyTagged;",
+  "const a = o.default as any;",
+  "const a = o.new as any;",
+  "const a = new Foo() as any;",
+  "const a = new\nFoo() as any;",
+  "const a = await\nx as any;",
+  "const a = p +\nq as any;",
+  "const a = p <<\nq as any;",
+  "const a = p >>\nq as any;",
+  "const a = p >>>\nq as any;",
+  "const a = !\nq as any;",
+  "const a = [x in y as any];",
+  "type M<T> = { [K in keyof T as any]: T[K] };",
+  "const a = y\nas any;",
+  "import a from \"b\"\nf(a as any)",
+  "import a from \"b\"\nlet c\nc as any",
+  "import { x as any } from \"m\";",
+  "export * as any from \"m\";",
+  "export type { x as CustodyTagged };",
+  "const a = f(<any>x);",
+  "const a = <any[]>x;",
+  "const a = <Array<any>>x;",
+  "const a = <any>(x);",
+  "return <CustodyTagged>x;",
+  "const a = `${x as any}`;",
+  "const a = x as any satisfies T;",
+  "const a = (x as any).y;",
+  "const a = x as any as string;",
+  "const a = x as any extends B ? 1 : 2;",
+  "function f<T = any>(a: <U>(u: U) => any) {}",
+  "const a = {\n  b: 1,\n} as any;",
+  "const a = () => {\n  return 1;\n} \n",
+  "const a = foo<any>(x);",
+  "const a: any = x;",
+  "const a = x?.y\n  .z() as any;",
+  "const a = <any><unknown>x;",
+  "const a = x as typeof any;",
+  "const a = x as any\nfoo()",
+  "const a = x as any!;",
+];
+
+/** Makes `apps/checks` a `FinancialWorker`, which attaches the custody cast rule. */
+const FINANCE: Parameters<typeof archWith>[0] = {
+  "pragma.ts": [["packs: [ArchPropertyPack]", "packs: [ArchPropertyPack, FinancePropertyPack]"]],
+  "apps/checks/pragma.ts": [["archetype: DomainWorker", "archetype: FinancialWorker"]],
+};
+
 const ALLOW_ORIGIN = "access-control-allow-origin";
 const N = `"${ALLOW_ORIGIN}"`;
 /** CORS shapes beyond the rule files' cases: parents, computed keys, arrays, casts and line breaks. */
@@ -89,11 +162,14 @@ describe("shipped ast-grep rules in memory", () => {
     });
     const cases = ["sec-empty-secret-compare", "sec-raw-sql-interpolation"].flatMap(casesOf);
     const cors = [...new Set([...["sec-no-wildcard-cors", "sec-no-unvalidated-origin-reflect"].flatMap(casesOf), ...CORS_SHAPES])];
+    const casts = [...casesOf("finance-no-custody-cast"), ...CAST_SHAPES];
     const files = Object.fromEntries([
+      ...casts.flatMap((s, i) => [[`apps/checks/src/cast-${i}.ts`, s], [`apps/checks/src/cast-view-${i}.tsx`, s]]),
       ...[...cases, ...SHAPES].map((s, i) => [`apps/checks/src/case-${i}.ts`, s]),
       ...cors.flatMap((s, i) => [[`apps/gateway/src/case-${i}.ts`, s], [`apps/gateway/src/view-${i}.tsx`, s]]),
     ]);
     const root = repo(archWith({
+      ...FINANCE,
       ...files,
       "apps/checks/src/deep/er/a.ts": BAD_SECRET, "apps/checks/src/view.tsx": BAD_SECRET, "apps/checks/lib/a.ts": BAD_SECRET,
       "apps/checks/src/test/a.ts": BAD_SECRET, "apps/agents/src/a.ts": BAD_SECRET,
