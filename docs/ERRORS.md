@@ -26,7 +26,7 @@ A `cloudflare.config.ts` or `wrangler.{json,jsonc,toml}` scope leaves an account
 - a scope with a route or custom domain must state both `workers_dev: false` and `preview_urls: false` (`workersDev` / `previewUrls` in `cloudflare.config.ts`);
 - a scope with `workers_dev: false` and no route must state `preview_urls: false`.
 
-Omitting `preview_urls` keeps whatever Version URL setting the deployed Worker already has, and `workers_dev: false` does not change it. An omitted `workers_dev` leaves the dashboard able to turn the URL on between deploys. A Worker with no route that is served from its account subdomain is not reported.
+Omitting `preview_urls` keeps whatever Version URL setting the deployed Worker already has, and `workers_dev: false` does not change it. An omitted `workers_dev` leaves the dashboard able to turn the URL on between deploys. A Worker with no route that is served from its account subdomain is not reported. Only configs pragma finds and reads are checked: one it cannot read is skipped unless a `pragma.ts` declares the service.
 Fix: set `workers_dev: false` and `preview_urls: false` in the named scope.
 
 ### mint-owner-violation

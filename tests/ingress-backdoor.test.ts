@@ -64,6 +64,16 @@ describe("ingress-backdoor-url scopes", () => {
     expect(got.map((f) => f.message)).toEqual([expect.stringContaining("wrangler.jsonc env.open")]);
   });
 
+  // admits: algorithmic: `routes: []` in an env replaces the top-level routes, so it is not routed
+  test("an env that empties routes", () => {
+    const got = findings(
+      "apps/acme-api/wrangler.jsonc",
+      `{ "routes": ["a.acme.test/*"], "workers_dev": false, "preview_urls": false,
+        "env": { "dev": { "routes": [], "workers_dev": true } } }`,
+    );
+    expect(got).toEqual([]);
+  });
+
   // admits: algorithmic: a cloudflare.config.ts mode inherits nothing from the default mode
   test("standalone mode", () => {
     const got = findings(

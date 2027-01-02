@@ -18,6 +18,8 @@ export interface WranglerQueueConsumer {
 export interface WranglerReach {
   /** Count of `routes` entries plus a `route`, custom domains included. */
   readonly routes: number;
+  /** The scope states `routes` or `route`, so an env does not inherit them, even when empty. */
+  readonly routes_stated?: boolean;
   readonly workers_dev?: boolean;
   readonly preview_urls?: boolean;
   /** A `cloudflare.config.ts` mode states its whole config, so it inherits nothing from the default one. */
@@ -96,7 +98,7 @@ function scopeIngress(cfg: ServiceWranglerConfig): ScopeIngress[] {
     const top: WranglerReach = own.standalone ? { routes: 0 } : shared;
     return {
       where: s.scope === "" ? cfg.file : `${cfg.file} ${own.standalone ? "mode " : "env."}${s.scope}`,
-      routes: s.scope === "" || own.routes > 0 ? own.routes : top.routes,
+      routes: s.scope === "" || own.routes_stated ? own.routes : top.routes,
       workersDev: stated(own.workers_dev ?? top.workers_dev),
       previewUrls: stated(own.preview_urls ?? top.preview_urls),
     };
